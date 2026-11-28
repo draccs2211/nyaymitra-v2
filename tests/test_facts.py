@@ -4,6 +4,8 @@ Run: pytest tests/test_facts.py -v
 """
 import json
 
+import pytest
+
 from backend.agents import facts
 from backend.agents.schemas import MAX_FACT_CHARS, MAX_FACT_ITEMS, CaseFacts
 from backend.state import initial_state
@@ -96,3 +98,55 @@ def test_format_facts():
     assert text.startswith("Known facts of the matter:")
     assert "- [place] Factory in Lucknow (entered by lawyer)" in text
     assert facts.format_facts({}) == ""
+
+
+class TestFactsInPipeline:
+
+    @pytest.mark.asyncio
+    async def test_sheet_reaches_orchestrator_and_analysis(self, monkeypatch):
+        from backend.agents import analysis, orchestrator, research
+        from backend.pipeline import run_pipeline
+        from tests.test_agent_outputs import analysis_json
+
+        prompts = {}
+
+        def spy(name, reply):
+            def answer(kw):
+                prompts[name] = kw["messages"][-1]["content"]
+                return reply
+            return fake_openai(answer)
+
+        updated = {**SHEET, "items": SHEET["items"] + [{"category": "documents", "text": "Has appointment letter"}],
+                   "changes": ["Added appointment letter"]}
+        monkeypatch.setattr(facts, "OpenAI", spy("facts", json.dumps(updated)))
+        monkeypatch.setattr(orchestrator, "OpenAI", spy("orchestrator", json.dumps(
+            {"legal_domain": "labour", "requested_actions": ["research"], "language": "en"})))
+        monkeypatch.setattr(analysis, "OpenAI", spy("analysis", analysis_json()))
+        monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: [
+            {"id": "a:1", "content": "Retrenchment compensation", "metadata": {"domain": "labour"}}])
+
+        r = await run_pipeline("He has his appointment letter", "s", "u", case_facts=SHEET)
+        assert r["facts_status"] == "updated"
+        assert r["facts_changes"] == ["Added appointment letter"]
+        assert len(r["case_facts"]["items"]) == 4
+        # orchestrator saw the sheet as it was; analysis sees the updated one
+        assert "Worked 3 years" in prompts["orchestrator"]
+        assert "Has appointment letter" not in prompts["orchestrator"]
+        assert "Has appointment letter" in prompts["analysis"]
+        assert "Do not list them as missing facts" in prompts["analysis"]
+
+    @pytest.mark.asyncio
+    async def test_facts_failure_does_not_stop_pipeline(self, monkeypatch):
+        from backend.agents import analysis, orchestrator, research
+        from backend.pipeline import run_pipeline
+        from tests.test_agent_outputs import analysis_json
+
+        # facts OpenAI stays blocked by conftest -> agent fails safe
+        monkeypatch.setattr(orchestrator, "OpenAI", fake_openai(json.dumps(
+            {"legal_domain": "labour", "requested_actions": ["research"], "language": "en"})))
+        monkeypatch.setattr(analysis, "OpenAI", fake_openai(analysis_json()))
+        monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: [])
+        r = await run_pipeline("fired without notice", "s", "u", case_facts=SHEET)
+        assert r["facts_status"] == "unavailable"
+        assert r["case_facts"] == CaseFacts.model_validate(SHEET).model_dump()
+        assert r["case_analysis"]

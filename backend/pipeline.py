@@ -1,6 +1,7 @@
 from langgraph.graph import END, START, StateGraph
 from backend.state import NyayMitraState, initial_state
 from backend.agents.guardian import guardian_agent
+from backend.agents.facts import facts_agent
 from backend.agents.orchestrator import orchestrator_agent
 from backend.agents.research import research_agent
 from backend.agents.drafting import drafting_agent
@@ -100,6 +101,7 @@ def build_graph(checkpointer=None):
     # Add all nodes
     workflow.add_node("guardian", guardian_agent)
     workflow.add_node("orchestrator", orchestrator_agent)
+    workflow.add_node("facts", facts_agent)
     workflow.add_node("research", research_agent)
     workflow.add_node("analysis", analysis_agent)
     workflow.add_node("drafting", drafting_agent)
@@ -108,11 +110,13 @@ def build_graph(checkpointer=None):
     workflow.add_node("human_approval", human_approval_node)
     workflow.add_node("dispatch", dispatch_node)
 
-    # Guardian (urgency) and orchestrator (classification) are independent LLM
-    # calls: run them in parallel, join at dispatch. Emergencies continue too.
+    # Guardian (urgency), orchestrator (classification) and facts (case facts
+    # sheet) are independent LLM calls: run them in parallel, join at dispatch.
+    # The orchestrator reads the sheet as it was before this message.
     workflow.add_edge(START, "guardian")
     workflow.add_edge(START, "orchestrator")
-    workflow.add_edge(["guardian", "orchestrator"], "dispatch")
+    workflow.add_edge(START, "facts")
+    workflow.add_edge(["guardian", "orchestrator", "facts"], "dispatch")
 
     # Dispatch → research or referral only
     workflow.add_conditional_edges(
@@ -191,6 +195,7 @@ async def run_pipeline(
     conversation_history: list = None,
     run_id: Optional[str] = None,
     jurisdiction: str = "IN",
+    case_facts: Optional[dict] = None,
 ) -> dict:
     """Run the graph. If approval is needed, returns with approval_status='pending'."""
     run_id = run_id or str(uuid.uuid4())
@@ -200,6 +205,7 @@ async def run_pipeline(
         user_id=user_id,
         conversation_history=conversation_history or [],
         jurisdiction=jurisdiction,
+        case_facts=case_facts or {},
     )
     # Sync invoke in a worker thread: agents are sync (would block the event
     # loop) and interrupt() needs contextvars that ainvoke loses on Python 3.10
@@ -217,7 +223,7 @@ async def get_run(run_id: str) -> Optional[dict]:
 
 # Human-readable stage for progress UIs, keyed by the node about to run.
 STAGES = {
-    "guardian": "screening", "orchestrator": "classifying", "dispatch": "classifying",
+    "guardian": "screening", "orchestrator": "classifying", "facts": "classifying", "dispatch": "classifying",
     "research": "researching", "analysis": "analysing", "drafting": "drafting",
     "referral": "finding_legal_aid", "verification": "verifying", "human_approval": "awaiting_approval",
 }

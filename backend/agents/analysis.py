@@ -13,6 +13,7 @@ from langsmith import traceable
 from openai import OpenAI
 
 from backend.agents.schemas import AnalysisDetail, AnalysisLLMOutput, AnalysisOutput, to_state
+from backend.agents.facts import format_facts
 from backend.llm import chat_json
 from backend.state import NyayMitraState
 from backend.utils.citations import find_unverified_citations, research_context
@@ -136,9 +137,14 @@ def _build_prompt(state: NyayMitraState) -> str:
     jurisdiction = state.get("jurisdiction") or "IN"
     jurisdiction_line = (f"Jurisdiction: {jurisdiction}\n" if jurisdiction != "IN" else
                          "Jurisdiction: not specified (treat state-specific sources as possibly inapplicable)\n")
+    facts_block = format_facts(state.get("case_facts") or {})
+    if facts_block:
+        facts_block = (f"\n{facts_block}\n(Facts given across the conversation, including this message. "
+                       "Do not list them as missing facts. If the user query contradicts them, "
+                       "state the contradiction as an uncertainty.)\n")
     return (
-        f"Legal Domain: {domain}\nUser Query: {query}\nLanguage: {language}\n{jurisdiction_line}{issues_block}\n"
-        f"LEGAL CONTEXT:\n{context}"
+        f"Legal Domain: {domain}\nUser Query: {query}\nLanguage: {language}\n{jurisdiction_line}{issues_block}"
+        f"{facts_block}\nLEGAL CONTEXT:\n{context}"
     )
 
 

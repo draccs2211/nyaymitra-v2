@@ -9,6 +9,7 @@ Falls back to deterministic template filling if the LLM fails.
 """
 from backend.state import NyayMitraState, initial_state
 from backend.llm import Usage, chat_json
+from backend.agents.facts import format_facts
 from backend.agents.schemas import DraftFields, DraftingOutput, DraftLLMOutput, to_state
 from backend.mcp_client import MCPCallError, call_tool, run_sync
 from backend.templates import get_template as load_template
@@ -120,7 +121,7 @@ Return JSON with exactly these keys:
 }
 
 Rules:
-- Use ONLY information explicitly present in the query or conversation. If a value is not stated, use null.
+- Use ONLY information explicitly present in the query, the known facts or the conversation. If a value is not stated, use null.
 - NEVER invent names, addresses, phone numbers, dates, amounts or authorities.
 - Pick document_type from what the user asks to draft; use "other" (with document_title) if none fits.
 Return ONLY JSON."""
@@ -165,6 +166,9 @@ def extract_fields(state: NyayMitraState) -> DraftFields:
     history = state.get("conversation_history", [])[-4:]
     convo = "\n".join(f"{m['role'].upper()}: {m['content'][:300]}" for m in history)
     user = f"Query: {state.get('user_query', '')}\n"
+    facts_block = format_facts(state.get("case_facts") or {})
+    if facts_block:
+        user += f"\n{facts_block}\n"
     if convo:
         user += f"\nRecent conversation:\n{convo}\n"
     data, usage = _llm_json(EXTRACTION_PROMPT, user, 700)

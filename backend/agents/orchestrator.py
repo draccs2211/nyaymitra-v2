@@ -5,6 +5,7 @@ No hardcoded keywords — pure LLM-based classification.
 """
 from backend.state import NyayMitraState, initial_state
 from backend.llm import chat_json
+from backend.agents.facts import format_facts
 from backend.agents.schemas import (
     ClassificationLLMOutput, ClassificationMeta, OrchestratorOutput, to_state
 )
@@ -116,9 +117,11 @@ def orchestrator_agent(state: NyayMitraState) -> dict:
             for msg in recent
         ])
 
+    facts_block = format_facts(state.get("case_facts") or {}, heading="Facts of the matter so far")
+
     user_message = f"""Legal Query: {query}
 
-{f'Recent conversation context:{chr(10)}{context}' if context else ''}
+{f'{facts_block}{chr(10)}' if facts_block else ''}{f'Recent conversation context:{chr(10)}{context}' if context else ''}
 
 Classify this query and return JSON."""
 
