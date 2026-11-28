@@ -364,7 +364,7 @@ mark.blank-filled { background: var(--filled-bg); padding: 0 3px; border-radius:
   border-right: 3px solid var(--gold);
 }
 .auth-hero-inner { position: relative; z-index: 1; max-width: 580px; }
-.auth-logo { display: flex; align-items: center; gap: 10px; margin-bottom: 56px; font: 600 24px var(--serif); color: #fff; }
+.auth-logo { display: flex; width: fit-content; align-items: center; gap: 10px; margin-bottom: 56px; font: 600 24px var(--serif); color: #fff; text-decoration: none; }
 .auth-eyebrow { margin: 0 0 14px; font-size: 12px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #D9B86A; }
 .auth-headline { margin: 0 0 18px; font: 600 clamp(30px, 3.3vw, 44px)/1.14 var(--serif); letter-spacing: -.01em; color: #fff; }
 .auth-lead { margin: 0 0 36px; max-width: 54ch; font-size: 16px; line-height: 1.65; color: #C9D3E0; }

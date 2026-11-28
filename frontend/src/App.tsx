@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from "react";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router-dom";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { Layout } from "./components/Layout";
 import { AuthProvider, useAuth } from "./lib/auth";
 import { I18nProvider, useI18n } from "./lib/i18n";
@@ -7,15 +7,19 @@ import { CaseDetail } from "./pages/CaseDetail";
 import { Cases } from "./pages/Cases";
 import { Firm } from "./pages/Firm";
 import { Invite } from "./pages/Invite";
+import { Landing } from "./pages/Landing";
 import { Login } from "./pages/Login";
 import { Review } from "./pages/Review";
 import { Workspace } from "./pages/Workspace";
 
+/** Signed in: the app. Signed out: the home page at "/", sign-in everywhere else. */
 function RequireAuth({ children }: { children: ReactNode }) {
   const { user, loading } = useAuth();
   const { t } = useI18n();
+  const { pathname } = useLocation();
   if (loading) return <p className="muted pad">{t.loading}</p>;
-  return user ? <>{children}</> : <Navigate to="/login" replace />;
+  if (user) return <>{children}</>;
+  return pathname === "/" ? <Landing /> : <Navigate to="/login" replace />;
 }
 
 function DocumentLang() {

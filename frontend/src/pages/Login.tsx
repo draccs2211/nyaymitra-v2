@@ -58,10 +58,10 @@ export function AuthCard({ title, lead, children }: { title: string; lead?: stri
     <div className="auth-page">
       <section className="auth-hero" aria-labelledby="hero-title">
         <div className="auth-hero-inner">
-          <div className="auth-logo">
+          <Link to="/" className="auth-logo">
             <ScalesIcon size={34} />
             <span>{t.appName}</span>
-          </div>
+          </Link>
           <p className="auth-eyebrow">{t.landingEyebrow}</p>
           <h2 id="hero-title" className="auth-headline">{t.landingTitle}</h2>
           <p className="auth-lead">{t.landingLead}</p>
