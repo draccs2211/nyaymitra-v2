@@ -33,7 +33,7 @@ guardian (urgency, never stops) ‖ orchestrator (`requested_actions`, `search_q
 ## Key modules
 - `backend/state.py` — `NyayMitraState` + `initial_state()` (single source of state keys)
 - `backend/agents/schemas.py` — Pydantic output per agent; agents return `to_state(model)`
-- `backend/agents/facts.py` — case facts memory: LLM merges each message into `CaseFacts` (corrections replace, lawyer-entered items kept, never invents; keeps old sheet on failure). Orchestrator gets the sheet before the message, analysis/drafting the updated one. Stored in the session (1 h; in-process fallback when Redis is down) and on `Case.facts` when a case is attached; editable via `PUT /api/cases/{id}/facts` / `PUT /api/sessions/{id}/facts`, `DELETE /api/sessions/{id}` = new matter
+- `backend/agents/facts.py` — case facts memory: LLM merges each message into `CaseFacts` (corrections replace, lawyer-entered items kept, never invents; keeps old sheet on failure). Orchestrator gets the sheet before the message, analysis/drafting the updated one. Stored in the session (1 h; in-process fallback when Redis is down) and on `Case.facts` when a case is attached; editable via `PUT /api/cases/{id}/facts` / `PUT /api/sessions/{id}/facts`, `DELETE /api/sessions/{id}` = new matter. Real-LLM check 2026-11-29: 5/5 multi-turn cases (correction, addition, Hindi follow-up, no-facts question, nothing invented) in `tests/test_facts_live.py` (paid)
 - `backend/mcp_client.py` — MCP `call_tool` with timeout/retry, `MCPCallError` for fallback
 - `backend/utils/citations.py` — citation guard (provisions not in research context)
 - `backend/rag/provisions.py` — exact lookup of user-cited provisions
