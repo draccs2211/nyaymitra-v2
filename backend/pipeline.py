@@ -69,6 +69,10 @@ def human_approval_node(state: NyayMitraState) -> dict:
     })
     decision = ApprovalDecision.model_validate(raw)
     edited = decision.edited_response is not None
+    new_en = decision.edited_document_english
+    new_hi = decision.edited_document_hindi
+    en_changed = new_en is not None and new_en != state.get("document_english")
+    hi_changed = new_hi is not None and new_hi != state.get("document_hindi")
     return to_state(HumanApprovalOutput(
         approval_status=decision.decision,
         approval=ApprovalRecord(
@@ -76,8 +80,11 @@ def human_approval_node(state: NyayMitraState) -> dict:
             notes=decision.notes,
             decided_at=datetime.now(timezone.utc).isoformat(),
             edited=edited,
+            edited_document=en_changed or hi_changed,
         ),
         final_response=decision.edited_response if edited else None,
+        document_english=new_en if en_changed else None,
+        document_hindi=new_hi if hi_changed else None,
     ))
 
 

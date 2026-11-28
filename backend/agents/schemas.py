@@ -478,11 +478,15 @@ class ApprovalDecision(_Base):
     reviewer_id: str = Field(min_length=1)
     notes: str = ""
     edited_response: Optional[str] = None   # approved only: reviewer's corrected text
+    # approved only: the draft with its blanks filled (by the requester and/or reviewer)
+    edited_document_english: Optional[str] = None
+    edited_document_hindi: Optional[str] = None
 
     @model_validator(mode="after")
     def _edit_only_on_approve(self):
-        if self.edited_response is not None and self.decision != "approved":
-            raise ValueError("edited_response is only allowed when approving")
+        edits = (self.edited_response, self.edited_document_english, self.edited_document_hindi)
+        if any(e is not None for e in edits) and self.decision != "approved":
+            raise ValueError("edits are only allowed when approving")
         if self.decision == "rejected" and not self.notes.strip():
             raise ValueError("notes are required when rejecting")
         return self
@@ -493,9 +497,12 @@ class ApprovalRecord(_Base):
     notes: str = ""
     decided_at: str              # ISO-8601 UTC
     edited: bool = False
+    edited_document: bool = False   # approved draft differs from the generated one (blanks filled / edited)
 
 
 class HumanApprovalOutput(_Base):
     approval_status: Literal["approved", "rejected"]
     approval: ApprovalRecord
     final_response: Optional[str] = None    # set only when reviewer edited
+    document_english: Optional[str] = None  # set only when the approved draft was edited
+    document_hindi: Optional[str] = None

@@ -192,10 +192,22 @@ class QueryResponse(BaseModel):
     facts_status: str = ""                   # updated / unchanged / unavailable
     response_time_ms: int
 
+MAX_DOCUMENT_CHARS = 50_000
+
+
 class ApprovalRequest(BaseModel):
     decision: str                       # approved / rejected
     notes: str = ""
     edited_response: Optional[str] = None
+    # approved only: the draft with its blanks filled; omitted = the saved/generated draft
+    edited_document_english: Optional[str] = Field(default=None, max_length=MAX_DOCUMENT_CHARS)
+    edited_document_hindi: Optional[str] = Field(default=None, max_length=MAX_DOCUMENT_CHARS)
+
+
+class DraftSaveRequest(BaseModel):
+    """The draft with blanks filled in, saved while the run awaits review."""
+    document_english: Optional[str] = Field(default=None, max_length=MAX_DOCUMENT_CHARS)
+    document_hindi: Optional[str] = Field(default=None, max_length=MAX_DOCUMENT_CHARS)
 
 
 class CreateCaseRequest(BaseModel):
@@ -646,7 +658,58 @@ async def get_approval(
             _expire(db, row)
         raise HTTPException(status_code=410, detail=_EXPIRED_DETAIL)
     audit(db_factory, "approval.view", user_id=current_user.id, resource=f"run:{run_id}", ip=client_ip(http))
-    return _to_response(run, run.get("session_id", ""), 0)
+    return _to_response(_with_saved_draft(run, _run_document(db, run_id)), run.get("session_id", ""), 0)
+
+
+def _run_document(db: Session, run_id: str) -> Optional[Document]:
+    return db.query(Document).filter(Document.run_id == run_id).order_by(Document.created_at.desc()).first()
+
+
+def _with_saved_draft(run: dict, doc: Optional[Document]) -> dict:
+    """Run state with the requester's saved (blank-filled) draft in place of the generated one."""
+    if doc is None or doc.status != "draft":
+        return run
+    out = dict(run)
+    if doc.content_english is not None:
+        out["document_english"] = doc.content_english
+    if doc.content_hindi is not None:
+        out["document_hindi"] = doc.content_hindi
+    return out
+
+
+@app.put("/api/approvals/{run_id}/draft")
+async def save_draft(
+    run_id: str,
+    request: DraftSaveRequest,
+    http: Request,
+    db_factory=Depends(get_db_factory),
+    current_user: User = Depends(limit_by_user("approval", RATE_LIMIT_APPROVAL_PER_MIN)),
+    db: Session = Depends(get_db),
+):
+    """
+    Save the draft with its blanks filled while it awaits review (requester or
+    eligible reviewer). Stored as a Document with status 'draft', so the work
+    survives even if the pending run expires; approval turns it 'final'.
+    """
+    row = _load_approval(run_id, current_user, db, review=False)
+    if row.status != "pending":
+        raise HTTPException(status_code=409, detail=f"Run is {row.status}, not pending")
+    doc = _run_document(db, run_id)
+    if doc is None:
+        run = await get_run(run_id)
+        if run is None or not run.get("draft_document"):
+            raise HTTPException(status_code=409, detail="This run has no draft to save")
+        doc = Document(case_id=row.case_id, user_id=row.requester_id, run_id=run_id,
+                       doc_type=run.get("document_type"), content_english=run.get("document_english"),
+                       content_hindi=run.get("document_hindi"), status="draft")
+        db.add(doc)
+    if request.document_english is not None:
+        doc.content_english = request.document_english
+    if request.document_hindi is not None:
+        doc.content_hindi = request.document_hindi
+    db.commit()
+    audit(db_factory, "approval.draft_save", user_id=current_user.id, resource=f"run:{run_id}", ip=client_ip(http))
+    return {"run_id": run_id, "document_id": doc.id, "status": "draft"}
 
 
 @app.post("/api/approvals/{run_id}", response_model=QueryResponse)
@@ -667,12 +730,22 @@ async def decide_approval(
     if await get_run(run_id) is None:
         _expire(db, row)
         raise HTTPException(status_code=410, detail=_EXPIRED_DETAIL)
+    saved = _run_document(db, run_id)
+    saved = saved if saved is not None and saved.status == "draft" else None
+    approving = request.decision == "approved"
+    doc_en = request.edited_document_english
+    doc_hi = request.edited_document_hindi
+    if approving and saved is not None:
+        doc_en = saved.content_english if doc_en is None else doc_en
+        doc_hi = saved.content_hindi if doc_hi is None else doc_hi
     try:
         result = await resume_pipeline(run_id, {
             "decision": request.decision,
             "reviewer_id": current_user.id,      # from token, never from body
             "notes": request.notes,
             "edited_response": request.edited_response,
+            "edited_document_english": doc_en if approving else request.edited_document_english,
+            "edited_document_hindi": doc_hi if approving else request.edited_document_hindi,
         })
     except ValidationError as e:
         raise HTTPException(status_code=422, detail=e.errors(include_url=False, include_context=False))
@@ -683,17 +756,21 @@ async def decide_approval(
     row.reviewer_id = current_user.id
     row.decided_at = datetime.utcnow()
     if result.get("draft_document"):
-        db.add(Document(
-            case_id=row.case_id, user_id=row.requester_id, run_id=run_id,
-            doc_type=result.get("document_type"),
-            content_hindi=result.get("document_hindi"), content_english=result.get("document_english"),
-            status="final" if row.status == "approved" else "rejected",
-        ))
+        # Approved: the final text (filled blanks included). Rejected: keep what was saved/generated.
+        doc = saved or Document(case_id=row.case_id, user_id=row.requester_id, run_id=run_id,
+                                doc_type=result.get("document_type"))
+        if saved is None:
+            db.add(doc)
+        if row.status == "approved" or saved is None:
+            doc.content_english = result.get("document_english")
+            doc.content_hindi = result.get("document_hindi")
+        doc.status = "final" if row.status == "approved" else "rejected"
     db.commit()
 
     audit(db_factory, "approval.decide", user_id=current_user.id, resource=f"run:{run_id}",
           ip=client_ip(http), details={"decision": request.decision,
                                        "edited": request.edited_response is not None,
+                                       "edited_document": bool((result.get("approval") or {}).get("edited_document")),
                                        "requester_id": row.requester_id})
     return _to_response(result, result.get("session_id", ""), 0)
 
