@@ -51,7 +51,7 @@ export function Login() {
 
 const FEATURE_ICONS = [BookIcon, ShieldCheckIcon, DocIcon, LockIcon];
 
-/** Split page for signed-out visitors: product panel (navy) + the form card. */
+/** Split page for signed-out visitors: product panel (bottle green) + the form card. */
 export function AuthCard({ title, lead, children }: { title: string; lead?: string; children: ReactNode }) {
   const { t } = useI18n();
   return (
