@@ -179,6 +179,11 @@ export function Workspace() {
               key={result.run_id ?? ""}
               english={result.document_english}
               hindi={result.document_hindi}
+              onSave={result.approval_status === "pending" && result.run_id ? async (en, hi) => {
+                await api.saveDraft(result.run_id as string, {
+                  document_english: en ?? undefined, document_hindi: hi ?? undefined,
+                });
+              } : undefined}
               footer={result.approval_status !== "not_required" && (
                 <p className={`status status-${result.approval_status}`}>{t.approval[result.approval_status]}</p>
               )}

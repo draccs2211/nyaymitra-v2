@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { DraftPanel } from "../components/DraftPanel";
 import { Progress, stageIndex } from "../components/Progress";
 import { canDecide } from "../lib/auth";
@@ -45,5 +45,26 @@ describe("canDecide (mirrors backend can_review)", () => {
   it("solo users decide only their own", () => {
     expect(canDecide(me("associate", null), "u1")).toBe(true);
     expect(canDecide(me("associate", null), "u2")).toBe(false);
+  });
+});
+
+describe("DraftPanel saving filled blanks", () => {
+  it("saves both languages with the blanks filled", async () => {
+    const onSave = vi.fn(async (_en: string | null, _hi: string | null) => {});
+    render(<DraftPanel english={"To [Employer Name]."} hindi={"सेवा में [नियोक्ता]"} onSave={onSave} />);
+    fireEvent.change(screen.getByLabelText("Employer Name"), { target: { value: "ABC Ltd" } });
+    fireEvent.click(screen.getByRole("tab", { name: "हिंदी" }));
+    fireEvent.change(screen.getByLabelText("नियोक्ता"), { target: { value: "एबीसी लिमिटेड" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save filled draft" }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith("To ABC Ltd.", "सेवा में एबीसी लिमिटेड"));
+    await waitFor(() => expect(screen.getByText(/The reviewer will see/)).toBeTruthy());
+  });
+
+  it("reports filled text to the reviewer page", () => {
+    const onChange = vi.fn();
+    render(<DraftPanel english={"Pay [Amount]"} hindi={null} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText("Amount"), { target: { value: "Rs 50,000" } });
+    expect(onChange).toHaveBeenLastCalledWith("Pay Rs 50,000", null);
+    expect(screen.queryByRole("button", { name: "Save filled draft" })).toBeNull();
   });
 });

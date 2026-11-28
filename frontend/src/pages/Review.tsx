@@ -16,6 +16,7 @@ export function Review() {
   const [selected, setSelected] = useState<ApprovalRow | null>(null);
   const [detail, setDetail] = useState<QueryResponse | null>(null);
   const [text, setText] = useState("");
+  const [docs, setDocs] = useState<{ en: string | null; hi: string | null }>({ en: null, hi: null });
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
@@ -53,6 +54,11 @@ export function Review() {
         decision,
         notes: notes.trim(),
         edited_response: decision === "approved" && text !== detail.response ? text : undefined,
+        // blanks the reviewer filled in the draft (only when approving, only if changed)
+        edited_document_english: decision === "approved" && docs.en !== null && docs.en !== detail.document_english
+          ? docs.en : undefined,
+        edited_document_hindi: decision === "approved" && docs.hi !== null && docs.hi !== detail.document_hindi
+          ? docs.hi : undefined,
       });
       setInfo(t.decided);
       setSelected(null);
@@ -130,7 +136,8 @@ export function Review() {
                 onChange={(e) => setText(e.target.value)} />
               {detail.has_document && (
                 <DraftPanel key={selected.run_id} english={detail.document_english}
-                  hindi={detail.document_hindi} editable={false} />
+                  hindi={detail.document_hindi} editable={mayDecide}
+                  onChange={(en, hi) => setDocs({ en, hi })} />
               )}
               {mayDecide ? (
                 <>

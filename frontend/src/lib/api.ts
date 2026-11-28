@@ -103,6 +103,9 @@ export interface Decision {
   decision: "approved" | "rejected";
   notes: string;
   edited_response?: string;
+  /** Approve only: the draft with its blanks filled. */
+  edited_document_english?: string;
+  edited_document_hindi?: string;
 }
 
 export class ApiError extends Error {
@@ -197,5 +200,7 @@ export const api = {
   caseFacts: (caseId: string) => request<CaseFacts>(`/api/cases/${seg(caseId)}/facts`),
   saveCaseFacts: (caseId: string, f: CaseFacts) => put<CaseFacts>(`/api/cases/${seg(caseId)}/facts`, f),
   saveSessionFacts: (sessionId: string, f: CaseFacts) => put<CaseFacts>(`/api/sessions/${seg(sessionId)}/facts`, f),
+  saveDraft: (runId: string, d: { document_english?: string; document_hindi?: string }) =>
+    put<{ run_id: string; document_id: string; status: string }>(`/api/approvals/${seg(runId)}/draft`, d),
   endSession: (sessionId: string) => request<null>(`/api/sessions/${seg(sessionId)}`, { method: "DELETE" }),
 };

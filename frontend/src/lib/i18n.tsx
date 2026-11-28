@@ -57,6 +57,8 @@ const en = {
   allFilled: "All blanks filled",
   copyDraft: "Copy draft",
   copied: "Copied",
+  saveDraft: "Save filled draft",
+  draftSaved: "Saved. The reviewer will see the draft with these blanks filled.",
   approval: {
     pending: "Sent to the review queue. A senior lawyer must approve it before use.",
     approved: "Approved",
@@ -160,6 +162,8 @@ const hi: Labels = {
   allFilled: "सभी रिक्त स्थान भरे गए",
   copyDraft: "मसौदा कॉपी करें",
   copied: "कॉपी हो गया",
+  saveDraft: "भरा हुआ मसौदा सहेजें",
+  draftSaved: "सहेजा गया। समीक्षक को भरे हुए रिक्त स्थानों के साथ मसौदा दिखेगा।",
   approval: {
     pending: "समीक्षा कतार में भेजा गया। उपयोग से पहले वरिष्ठ वकील की स्वीकृति ज़रूरी है।",
     approved: "स्वीकृत",
