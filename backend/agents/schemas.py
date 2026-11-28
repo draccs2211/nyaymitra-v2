@@ -197,6 +197,85 @@ class OrchestratorOutput(_Base):
     classification: ClassificationMeta
 
 
+# ─── Case facts (memory across messages) ──────────────────────────────────────
+
+FactCategory = Literal["parties", "dates", "amounts", "place", "events",
+                       "documents", "client_goal", "other"]
+FactSource = Literal["user", "lawyer"]     # lawyer = typed/edited by the lawyer in the facts panel
+MAX_FACT_ITEMS = 40
+MAX_FACT_CHARS = 300
+MAX_FACT_SUMMARY_CHARS = 600
+
+
+class FactItem(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    category: str = "other"
+    text: str = Field(min_length=1)
+    source: FactSource = "user"
+
+    @field_validator("category", mode="before")
+    @classmethod
+    def _category(cls, v):
+        return _coerce_choice(v, get_args(FactCategory), "other")
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _source(cls, v):
+        return v if v in get_args(FactSource) else "user"
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return " ".join(str(v or "").split())[:MAX_FACT_CHARS]
+
+
+class CaseFacts(BaseModel):
+    """The running facts sheet of a matter: built from the conversation, editable by the lawyer."""
+    model_config = ConfigDict(extra="ignore")
+
+    summary: str = ""
+    items: List[FactItem] = Field(default_factory=list)
+
+    @field_validator("summary", mode="before")
+    @classmethod
+    def _summary(cls, v):
+        return " ".join(str(v or "").split())[:MAX_FACT_SUMMARY_CHARS]
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _items(cls, v):
+        # Drop malformed/empty entries instead of failing the whole sheet; dedupe; cap
+        out, seen = [], set()
+        for raw in v or []:
+            try:
+                item = FactItem.model_validate(raw)
+            except Exception:
+                continue
+            key = item.text.casefold()
+            if key in seen:
+                continue
+            seen.add(key)
+            out.append(item)
+        return out[:MAX_FACT_ITEMS]
+
+
+class FactsLLMOutput(CaseFacts):
+    changes: List[str] = Field(default_factory=list)   # what the newest message added or corrected
+
+    @field_validator("changes", mode="before")
+    @classmethod
+    def _changes(cls, v):
+        return [" ".join(str(c).split())[:MAX_FACT_CHARS] for c in (v or []) if str(c).strip()][:10]
+
+
+class FactsOutput(_Base):
+    tokens_used: Optional[int] = None
+    case_facts: Dict[str, Any]                 # CaseFacts.model_dump()
+    facts_changes: List[str] = Field(default_factory=list)
+    facts_status: Literal["updated", "unchanged", "unavailable"]
+
+
 # ─── Research ─────────────────────────────────────────────────────────────────
 
 class RetrievedDoc(BaseModel):

@@ -23,6 +23,7 @@ _LLM_MODULES = (
     "backend.agents.orchestrator",
     "backend.agents.analysis",
     "backend.agents.drafting",
+    "backend.agents.facts",
 )
 
 

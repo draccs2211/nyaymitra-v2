@@ -13,6 +13,11 @@ class NyayMitraState(TypedDict):
 
     # Conversation
     conversation_history: List[Dict[str, str]]
+    # Facts sheet of the matter (CaseFacts dict). Input = sheet so far; the facts
+    # agent replaces it with the sheet updated by the newest message.
+    case_facts: Dict[str, Any]
+    facts_changes: List[str]         # what the newest message added or corrected
+    facts_status: str                # updated / unchanged / unavailable
 
     # Routing (set by orchestrator)
     legal_domain: str                # criminal, civil, family, etc.
@@ -88,6 +93,9 @@ def initial_state(**overrides) -> NyayMitraState:
         "jurisdiction": "IN",
         "district": "",
         "conversation_history": [],
+        "case_facts": {},
+        "facts_changes": [],
+        "facts_status": "",
         "legal_domain": "general",
         "requested_actions": [],
         "search_query_en": "",
