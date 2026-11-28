@@ -133,6 +133,44 @@ export interface CaseDetail {
   query_text_stored: boolean;
 }
 
+export interface FirmSummary {
+  id: string;
+  name: string;
+  plan: string;
+  members: number;
+  active_members: number;
+  tokens_used_today: number;
+  queries_today: number;
+  /** 0 = no limit */
+  daily_token_budget: number;
+}
+
+export interface Member {
+  id: string;
+  name: string;
+  email: string;
+  role: Role;
+  is_active: boolean;
+  created_at: string | null;
+  last_active: string | null;
+  queries_30d: number;
+}
+
+export interface InviteRow {
+  id: string;
+  email: string;
+  role: Role;
+  status: "open" | "used" | "expired";
+  expires_at: string;
+}
+
+export interface NewInvite {
+  invite_token: string;
+  email: string;
+  role: Role;
+  expires_at: string;
+}
+
 export interface Decision {
   decision: "approved" | "rejected";
   notes: string;
@@ -240,5 +278,12 @@ export const api = {
   saveSessionFacts: (sessionId: string, f: CaseFacts) => put<CaseFacts>(`/api/sessions/${seg(sessionId)}/facts`, f),
   saveDraft: (runId: string, d: { document_english?: string; document_hindi?: string }) =>
     put<{ run_id: string; document_id: string; status: string }>(`/api/approvals/${seg(runId)}/draft`, d),
+  firm: () => request<FirmSummary>("/api/firms/me"),
+  members: () => request<Member[]>("/api/firms/users"),
+  updateMember: (userId: string, d: { role?: Role; is_active?: boolean }) =>
+    post<{ id: string; role: Role; is_active: boolean }>(`/api/firms/users/${seg(userId)}`, d),
+  invites: () => request<InviteRow[]>("/api/firms/invites"),
+  invite: (email: string, role: Role) => post<NewInvite>("/api/firms/invites", { email, role }),
+  cancelInvite: (inviteId: string) => request<null>(`/api/firms/invites/${seg(inviteId)}`, { method: "DELETE" }),
   endSession: (sessionId: string) => request<null>(`/api/sessions/${seg(sessionId)}`, { method: "DELETE" }),
 };

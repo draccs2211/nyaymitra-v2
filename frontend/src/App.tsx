@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./lib/auth";
 import { I18nProvider, useI18n } from "./lib/i18n";
 import { CaseDetail } from "./pages/CaseDetail";
 import { Cases } from "./pages/Cases";
+import { Firm } from "./pages/Firm";
 import { Invite } from "./pages/Invite";
 import { Login } from "./pages/Login";
 import { Review } from "./pages/Review";
@@ -37,6 +38,7 @@ export function App() {
               <Route path="cases" element={<Cases />} />
               <Route path="cases/:id" element={<CaseDetail />} />
               <Route path="review" element={<Review />} />
+              <Route path="firm" element={<Firm />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

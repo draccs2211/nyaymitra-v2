@@ -39,6 +39,9 @@ export function Layout() {
             <CheckIcon />{t.review}
             {pending ? <span className="badge" aria-label={`${pending}`}>{pending}</span> : null}
           </NavLink>
+          {user?.role === "admin" && user.firm_id && (
+            <NavLink to="/firm" className="navlink"><PeopleIcon />{t.firm}</NavLink>
+          )}
         </nav>
         <main className="content">
           <Outlet />
@@ -70,6 +73,16 @@ function FolderIcon() {
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
+  );
+}
+
+function PeopleIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <circle cx="9" cy="8" r="3.5" /><path d="M2.5 20a6.5 6.5 0 0 1 13 0" />
+      <path d="M16 4.5a3.5 3.5 0 0 1 0 7" /><path d="M18 14a6 6 0 0 1 3.5 6" />
     </svg>
   );
 }

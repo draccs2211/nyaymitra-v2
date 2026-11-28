@@ -134,6 +134,28 @@ textarea[readonly] { background: #F7F6F2; }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .chip-danger { margin-left: 6px; background: var(--danger-bg); color: var(--danger); }
 
+/* ---- firm admin ---- */
+.grow { flex: 1 1 240px; }
+.invite-result { display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 8px;
+  background: var(--amber-bg); border: 1px solid var(--amber-line); }
+.invite-result p { margin: 0; }
+.invite-code { display: block; padding: 8px 10px; border-radius: 6px; background: #fff; border: 1px solid var(--amber-line);
+  overflow-wrap: anywhere; user-select: all; }
+.member-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.member-list > li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px;
+  padding: 12px 0; border-top: 1px solid #EEEBE3; }
+.member-list > li:first-child { border-top: 0; padding-top: 0; }
+.member-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.member-inactive .member-main { opacity: .65; }
+.confirm { padding: 6px 10px; border-radius: 8px; background: var(--danger-bg); max-width: 420px; }
+.usage-figure { margin: 0; font: 600 18px var(--serif); color: var(--ink-strong); }
+.meter { height: 10px; border-radius: 5px; background: var(--navy-soft); overflow: hidden; }
+.meter-fill { display: block; height: 100%; background: var(--navy); }
+.meter-high { background: var(--danger-btn); }
+.invite-open { background: var(--amber-bg); color: var(--gold-ink); }
+.invite-used { background: var(--filled-bg); color: var(--ok); }
+.invite-expired { background: var(--danger-bg); color: var(--danger); }
+
 /* ---- cases ---- */
 .search { flex: 1 1 260px; max-width: 420px; }
 .case-list { flex: none; }
