@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Depends, HTTPException, Query, status, BackgroundTasks, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, field_validator
@@ -1055,6 +1055,48 @@ async def list_my_documents(
          "status": d.status, "created_at": d.created_at.isoformat() if d.created_at else None}
         for d in docs
     ]
+
+
+DOCX_MEDIA_TYPE = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+DRAFT_BANNER = {"en": "DRAFT — NOT APPROVED. Do not send.", "hi": "मसौदा — स्वीकृत नहीं। न भेजें।"}
+
+
+def _download_name(doc: Document, case: Optional[Case], lang: str) -> str:
+    """ASCII file name, e.g. legal_notice_Ramesh_v_ABC_2026-11-29_en.docx (Hindi titles drop out)."""
+    parts = [doc.doc_type or "document"]
+    if case is not None:
+        parts.append(case.title)
+    parts += [(doc.created_at or datetime.utcnow()).strftime("%Y-%m-%d"), lang]
+    name = "_".join(re.sub(r"[^A-Za-z0-9]+", "_", p).strip("_") for p in parts)
+    return re.sub(r"_+", "_", name).strip("_")[:120] + ".docx"
+
+
+@app.get("/api/documents/{doc_id}/download")
+async def download_document(
+    doc_id: str,
+    http: Request,
+    lang: Literal["en", "hi"] = "en",
+    db_factory=Depends(get_db_factory),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """The document as Word (.docx). Anything not approved carries a DRAFT banner."""
+    from backend.utils.docx import build_docx
+    doc = db.query(Document).filter(Document.id == doc_id, Document.user_id == current_user.id).first()
+    if doc is None:
+        raise HTTPException(status_code=404, detail="Document not found")
+    text = doc.content_hindi if lang == "hi" else doc.content_english
+    if not text:
+        raise HTTPException(status_code=404, detail="No text in this language")
+    case = db.get(Case, doc.case_id) if doc.case_id else None
+    name = _download_name(doc, case, lang)
+    data = build_docx(text, title=(doc.doc_type or "document").replace("_", " ").title(), lang=lang,
+                      banner="" if doc.status == "final" else DRAFT_BANNER[lang])
+    audit(db_factory, "document.download", user_id=current_user.id, resource=f"document:{doc_id}",
+          ip=client_ip(http), details={"lang": lang, "status": doc.status})
+    return Response(content=data, media_type=DOCX_MEDIA_TYPE,
+                    headers={"Content-Disposition": f'attachment; filename="{name}"',
+                             "Cache-Control": "no-store"})
 
 
 @app.get("/api/documents/{case_id}")
