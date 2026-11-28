@@ -4,6 +4,7 @@ import { DraftPanel } from "../components/DraftPanel";
 import { FactsPanel, toFacts } from "../components/FactsPanel";
 import { api, ApiError, type CaseDetail as Detail, type CaseFacts, type CaseStatus } from "../lib/api";
 import { humanize } from "../lib/draft";
+import { printDocument } from "../lib/print";
 import { fmtDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 
@@ -36,6 +37,7 @@ export function CaseDetail() {
   const [busy, setBusy] = useState(false);
   const [info, setInfo] = useState("");
   const [openDoc, setOpenDoc] = useState<string | null>(null);
+  const [docError, setDocError] = useState("");
 
   useEffect(() => {
     let live = true;
@@ -80,6 +82,27 @@ export function CaseDetail() {
   };
 
   const history = caseHistory(detail);
+
+  const downloadWord = async (docId: string, lang: "en" | "hi") => {
+    setDocError("");
+    try {
+      const { blob, filename } = await api.downloadDocx(docId, lang);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+      setDocError((err as Error).message);
+    }
+  };
+
+  const savePdf = (title: string, status: string, lang: "en" | "hi", text: string) => {
+    setDocError("");
+    const banner = status === "final" ? undefined : t.draftBanner[lang];
+    if (!printDocument({ text, title, lang, banner })) setDocError(t.popupBlocked);
+  };
 
   return (
     <div className="stack">
@@ -141,7 +164,19 @@ export function CaseDetail() {
                     </div>
                     {openDoc === d.id && (
                       <DraftPanel key={d.id} english={d.content_english} hindi={d.content_hindi}
-                        editable={false} copyable title={d.doc_type ? humanize(d.doc_type) : t.draft} />
+                        editable={false} copyable title={d.doc_type ? humanize(d.doc_type) : t.draft}
+                        actions={(lang, text) => (
+                          <>
+                            <button type="button" className="btn-secondary"
+                              onClick={() => void downloadWord(d.id, lang)}>{t.downloadWord}</button>
+                            <button type="button" className="btn-secondary" title={t.pdfHint}
+                              onClick={() => savePdf(d.doc_type ? humanize(d.doc_type) : t.draft, d.status, lang, text)}>
+                              {t.savePdf}
+                            </button>
+                          </>
+                        )}
+                        footer={docError ? <p className="alert alert-danger" role="alert">{docError}</p>
+                          : d.status !== "final" ? <p className="muted small">{t.draftExportNote}</p> : null} />
                     )}
                   </li>
                 ))}

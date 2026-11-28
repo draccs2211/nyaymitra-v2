@@ -79,3 +79,22 @@ describe("CaseDetail", () => {
     expect(await screen.findByText("Case saved.")).toBeTruthy();
   });
 });
+
+describe("CaseDetail downloads", () => {
+  it("downloads the open document as Word in the shown language", async () => {
+    vi.spyOn(api, "caseDetail").mockResolvedValue(detail);
+    const dl = vi.spyOn(api, "downloadDocx").mockResolvedValue({ blob: new Blob(["x"]), filename: "n.docx" });
+    const create = vi.fn(() => "blob:1");
+    Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() });
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(
+      <MemoryRouter initialEntries={["/cases/c1"]}>
+        <Routes><Route path="/cases/:id" element={<CaseDetail />} /></Routes>
+      </MemoryRouter>,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "Download Word" }));
+    await waitFor(() => expect(dl).toHaveBeenCalledWith("d1", "en"));
+    await waitFor(() => expect(click).toHaveBeenCalled());
+    expect(screen.queryByText(/DRAFT — NOT APPROVED/)).toBeNull();     // final document: no draft note
+  });
+});

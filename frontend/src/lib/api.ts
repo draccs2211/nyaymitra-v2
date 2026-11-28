@@ -241,6 +241,22 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+/** Binary download (e.g. .docx). File name from Content-Disposition when readable. */
+async function requestFile(path: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
+  const headers = new Headers();
+  const token = getToken();
+  if (token) headers.set("Authorization", `Bearer ${token}`);
+  const res = await fetch(BASE + path, { headers });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    if (res.status === 401 && token) onUnauthorized();
+    throw new ApiError(res.status, errorMessage(body, `Request failed (${res.status})`));
+  }
+  const cd = res.headers.get("Content-Disposition") ?? "";
+  const filename = /filename="([^"]+)"/.exec(cd)?.[1] ?? fallbackName;
+  return { blob: await res.blob(), filename };
+}
+
 const post = <T>(path: string, data?: unknown) =>
   request<T>(path, { method: "POST", body: data === undefined ? undefined : JSON.stringify(data) });
 const put = <T>(path: string, data: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(data) });
@@ -278,6 +294,8 @@ export const api = {
   saveSessionFacts: (sessionId: string, f: CaseFacts) => put<CaseFacts>(`/api/sessions/${seg(sessionId)}/facts`, f),
   saveDraft: (runId: string, d: { document_english?: string; document_hindi?: string }) =>
     put<{ run_id: string; document_id: string; status: string }>(`/api/approvals/${seg(runId)}/draft`, d),
+  downloadDocx: (docId: string, lang: "en" | "hi") =>
+    requestFile(`/api/documents/${seg(docId)}/download?lang=${lang}`, `document_${lang}.docx`),
   firm: () => request<FirmSummary>("/api/firms/me"),
   members: () => request<Member[]>("/api/firms/users"),
   updateMember: (userId: string, d: { role?: Role; is_active?: boolean }) =>

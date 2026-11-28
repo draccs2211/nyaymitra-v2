@@ -12,13 +12,15 @@ interface Props {
   copyable?: boolean;
   /** Heading; defaults to "Draft". */
   title?: string;
+  /** Extra buttons for the language tab being shown (e.g. downloads). */
+  actions?: (lang: "en" | "hi", text: string) => ReactNode;
   /** Shows "Save filled draft": stores both languages with the blanks filled so far. */
   onSave?: (english: string | null, hindi: string | null) => Promise<void>;
   /** Called with the filled text of both languages whenever a blank changes. */
   onChange?: (english: string | null, hindi: string | null) => void;
 }
 
-export function DraftPanel({ english, hindi, editable = true, footer, copyable = editable, title, onSave, onChange }: Props) {
+export function DraftPanel({ english, hindi, editable = true, footer, copyable = editable, title, actions, onSave, onChange }: Props) {
   const { t } = useI18n();
   const [tab, setTab] = useState<"en" | "hi">(english ? "en" : "hi");
   const [values, setValues] = useState<Record<string, string>>({});
@@ -107,6 +109,7 @@ export function DraftPanel({ english, hindi, editable = true, footer, copyable =
           <button type="button" className="btn-secondary" onClick={() => void copy()}>
             {copied ? t.copied : t.copyDraft}
           </button>
+          {actions?.(tab, fill(text, values))}
         </div>
       )}
       {saveState === "saved" && <p className="alert alert-ok small" role="status">{t.draftSaved}</p>}
