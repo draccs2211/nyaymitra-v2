@@ -215,6 +215,13 @@ class CreateCaseRequest(BaseModel):
     legal_domain: Optional[str] = "general"
     notes: Optional[str] = ""
 
+
+class UpdateCaseRequest(BaseModel):
+    """Fields left out stay as they are."""
+    title: Optional[str] = Field(default=None, min_length=1, max_length=300)
+    notes: Optional[str] = Field(default=None, max_length=10_000)
+    status: Optional[Literal["active", "closed", "archived"]] = None
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str
@@ -860,14 +867,34 @@ async def create_case(
     return {"id": case.id, "title": case.title, "status": "created"}
 
 
+def _iso(dt) -> Optional[str]:
+    return dt.isoformat() if dt else None
+
+
 @app.get("/api/cases")
 async def get_cases(
+    status_filter: Literal["active", "closed", "archived", "all"] = Query("all", alias="status"),
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    cases = db.query(Case).filter(
-        Case.user_id == current_user.id
-    ).order_by(Case.created_at.desc()).limit(50).all()
+    """The user's cases with activity counts (no client text beyond the title)."""
+    q = db.query(Case).filter(Case.user_id == current_user.id)
+    if status_filter != "all":
+        q = q.filter(Case.status == status_filter)
+    cases = q.order_by(Case.updated_at.desc(), Case.created_at.desc()).limit(200).all()
+    ids = [c.id for c in cases]
+    def counts(model, col):
+        if not ids:
+            return {}
+        rows = db.query(col, func.count(), func.max(model.created_at)).filter(col.in_(ids)).group_by(col).all()
+        return {cid: (n, last) for cid, n, last in rows}
+    queries = counts(QueryLog, QueryLog.case_id)
+    docs = counts(Document, Document.case_id)
+
+    def last_activity(c):
+        times = [t for t in (c.updated_at, c.created_at, queries.get(c.id, (0, None))[1],
+                             docs.get(c.id, (0, None))[1]) if t]
+        return _iso(max(times)) if times else None
 
     return [
         {
@@ -875,7 +902,11 @@ async def get_cases(
             "title": c.title,
             "legal_domain": c.legal_domain,
             "status": c.status,
-            "created_at": c.created_at.isoformat()
+            "created_at": _iso(c.created_at),
+            "last_activity": last_activity(c),
+            "query_count": queries.get(c.id, (0, None))[0],
+            "document_count": docs.get(c.id, (0, None))[0],
+            "fact_count": len((c.facts or {}).get("items") or []),
         }
         for c in cases
     ]
@@ -889,17 +920,64 @@ async def get_case(
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
+    """Everything about one case: details, facts sheet, documents, reviews and question history."""
     case = get_owned_case(db, case_id, current_user)
     audit(db_factory, "case.view", user_id=current_user.id, resource=f"case:{case_id}", ip=client_ip(http))
-
+    docs = db.query(Document).filter(Document.case_id == case_id, Document.user_id == current_user.id)         .order_by(Document.created_at.desc()).all()
+    reviews = db.query(Approval).filter(Approval.case_id == case_id, Approval.requester_id == current_user.id)         .order_by(Approval.created_at.desc()).limit(100).all()
+    questions = db.query(QueryLog).filter(QueryLog.case_id == case_id, QueryLog.user_id == current_user.id)         .order_by(QueryLog.created_at.desc()).limit(100).all()
     return {
         "id": case.id,
         "title": case.title,
         "legal_domain": case.legal_domain,
         "status": case.status,
         "notes": case.notes,
-        "created_at": case.created_at.isoformat()
+        "created_at": _iso(case.created_at),
+        "updated_at": _iso(case.updated_at),
+        "facts": _facts_payload(case.facts),
+        "documents": [
+            {"id": d.id, "run_id": d.run_id, "doc_type": d.doc_type, "status": d.status,
+             "content_english": d.content_english, "content_hindi": d.content_hindi,
+             "created_at": _iso(d.created_at)}
+            for d in docs
+        ],
+        "reviews": [
+            {"run_id": r.run_id, "status": r.status, "document_type": r.document_type,
+             "created_at": _iso(r.created_at), "decided_at": _iso(r.decided_at)}
+            for r in reviews
+        ],
+        # Question text only when STORE_QUERY_TEXT is on (data minimisation: off by default)
+        "questions": [
+            {"created_at": _iso(q.created_at), "language": q.language, "legal_domain": q.legal_domain,
+             "is_emergency": bool(q.is_emergency), "query": q.query}
+            for q in questions
+        ],
+        "query_text_stored": bool(STORE_QUERY_TEXT),
     }
+
+
+@app.patch("/api/cases/{case_id}")
+async def update_case(
+    case_id: str,
+    request: UpdateCaseRequest,
+    http: Request,
+    db_factory=Depends(get_db_factory),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = get_owned_case(db, case_id, current_user)
+    changes = request.model_dump(exclude_none=True)
+    if "title" in changes:
+        changes["title"] = changes["title"].strip()
+        if not changes["title"]:
+            raise HTTPException(status_code=422, detail="title must not be empty")
+    for field, value in changes.items():
+        setattr(case, field, value)
+    db.commit()
+    audit(db_factory, "case.update", user_id=current_user.id, resource=f"case:{case_id}", ip=client_ip(http),
+          details={"fields": sorted(changes)})
+    return {"id": case.id, "title": case.title, "status": case.status, "notes": case.notes,
+            "updated_at": _iso(case.updated_at)}
 
 
 class FactsRequest(BaseModel):
