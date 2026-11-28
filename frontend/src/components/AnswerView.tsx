@@ -1,12 +1,13 @@
 import type { QueryResponse } from "../lib/api";
 import { CARD_HEADINGS, inlineBold, parseAnswer } from "../lib/answer";
+import { humanize } from "../lib/draft";
 import { useI18n } from "../lib/i18n";
 
 function Inline({ text }: { text: string }) {
   return <>{inlineBold(text).map(([s, bold], i) => (bold ? <strong key={i}>{s}</strong> : <span key={i}>{s}</span>))}</>;
 }
 
-export function AnswerView({ result }: { result: QueryResponse }) {
+export function AnswerView({ result, question }: { result: QueryResponse; question?: string }) {
   const { t } = useI18n();
   const sections = parseAnswer(result.response).filter((s) => !(s.heading && CARD_HEADINGS.has(s.heading)));
   const cards: Array<[string, string[], string]> = [
@@ -17,8 +18,16 @@ export function AnswerView({ result }: { result: QueryResponse }) {
 
   return (
     <article className="card answer">
+      {question && (
+        <header className="answer-q">
+          <span className="eyebrow">{t.youAsked}</span>
+          <p>{question}</p>
+        </header>
+      )}
       <div className="chips">
-        <span className="chip">{t.area}: {result.legal_domain}</span>
+        <span className="chip">{t.area}: {humanize(result.legal_domain || "general")}</span>
+        {result.approval_status === "pending" && <span className="chip chip-amber">{t.statuses.pending}</span>}
+        {result.approval_status === "approved" && <span className="chip chip-ok">{t.statuses.approved}</span>}
       </div>
 
       {result.is_emergency && (
@@ -34,8 +43,8 @@ export function AnswerView({ result }: { result: QueryResponse }) {
       )}
 
       {sections.map((s, i) => (
-        <section key={i}>
-          {s.heading && <h2 className="h-serif">{s.heading}</h2>}
+        <section key={i} className={i === 0 ? "answer-lead" : undefined}>
+          {s.heading && <h2 className="answer-h">{s.heading}</h2>}
           {s.kind === "bullets" && <ul>{s.items.map((it, j) => <li key={j}><Inline text={it} /></li>)}</ul>}
           {s.kind === "numbered" && <ol>{s.items.map((it, j) => <li key={j}><Inline text={it} /></li>)}</ol>}
           {s.kind === "text" && s.items.map((it, j) => <p key={j}><Inline text={it} /></p>)}

@@ -16,7 +16,7 @@ export function Progress({ stage }: { stage: string | null }) {
   const { t } = useI18n();
   const current = stageIndex(stage);
   return (
-    <ol className="progress card" aria-label={t.progress}>
+    <ol className="progress" aria-label={t.progress}>
       {STAGE_ORDER.map((s, i) => {
         const state = i < current ? "done" : i === current ? "active" : "todo";
         return (
