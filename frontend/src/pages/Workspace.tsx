@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { AnswerView, SourcesPanel } from "../components/AnswerView";
 import { DraftPanel } from "../components/DraftPanel";
+import { EMPTY_FACTS, FactsPanel, toFacts } from "../components/FactsPanel";
 import { Progress } from "../components/Progress";
-import { api, ApiError, type CaseRow, type QueryResponse } from "../lib/api";
+import { api, ApiError, type CaseFacts, type CaseRow, type QueryResponse } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { JURISDICTIONS } from "../lib/jurisdictions";
 
@@ -20,11 +21,54 @@ export function Workspace() {
   const [stage, setStage] = useState<string | null>(null);
   const [result, setResult] = useState<QueryResponse | null>(null);
   const [error, setError] = useState("");
+  const [facts, setFacts] = useState<CaseFacts>(EMPTY_FACTS);
+  const [factsChanges, setFactsChanges] = useState<string[]>([]);
+  const [factsStatus, setFactsStatus] = useState("");
   const sessionRef = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     api.cases().then(setCases).catch(() => setCases([]));
   }, []);
+
+  // A case keeps its facts sheet: show it when the case is picked. An empty case
+  // keeps the current chat's facts (the server carries them over on the next question).
+  useEffect(() => {
+    if (!caseId) return;
+    let live = true;
+    api.caseFacts(caseId).then((f) => {
+      if (!live) return;
+      const sheet = toFacts(f);
+      if (sheet.items.length || sheet.summary) {
+        setFacts(sheet);
+        setFactsChanges([]);
+        setFactsStatus("");
+      }
+    }).catch(() => { /* panel keeps what it shows */ });
+    return () => { live = false; };
+  }, [caseId]);
+
+  const saveFacts = async (f: CaseFacts) => {
+    const savedSheet = caseId
+      ? await api.saveCaseFacts(caseId, f)
+      : await api.saveSessionFacts(sessionRef.current as string, f);
+    // a case without a session yet: also keep the chat's copy in step
+    if (caseId && sessionRef.current) await api.saveSessionFacts(sessionRef.current, f).catch(() => undefined);
+    setFacts(toFacts(savedSheet));
+    setFactsChanges([]);
+  };
+
+  const newMatter = async () => {
+    if (sessionRef.current) await api.endSession(sessionRef.current).catch(() => undefined);
+    sessionRef.current = undefined;
+    setResult(null);
+    setStage(null);
+    setError("");
+    setQuery("");
+    setCaseId("");
+    setFacts(EMPTY_FACTS);
+    setFactsChanges([]);
+    setFactsStatus("");
+  };
 
   const saveCase = async () => {
     if (!caseTitle.trim()) return;
@@ -57,6 +101,9 @@ export function Workspace() {
       });
       sessionRef.current = res.session_id;  // follow-up questions keep the conversation
       setResult(res);
+      setFacts(toFacts(res.case_facts));
+      setFactsChanges(res.facts_changes ?? []);
+      setFactsStatus(res.facts_status ?? "");
       setStage("completed");
     } catch (err) {
       setStage(null);
@@ -102,11 +149,22 @@ export function Workspace() {
                 </div>
               )}
             </div>
-            <button type="submit" className="btn-primary push-right" disabled={busy || !query.trim()}>
-              {busy ? t.asking : t.ask}
-            </button>
+            <div className="inline push-right">
+              {(sessionRef.current || facts.items.length > 0) && (
+                <button type="button" className="btn-secondary" title={t.newMatterHint} disabled={busy}
+                  onClick={() => void newMatter()}>{t.newMatter}</button>
+              )}
+              <button type="submit" className="btn-primary" disabled={busy || !query.trim()}>
+                {busy ? t.asking : t.ask}
+              </button>
+            </div>
           </div>
         </form>
+
+        {(facts.items.length > 0 || caseId || sessionRef.current) && (
+          <FactsPanel facts={facts} changes={factsChanges} status={factsStatus}
+            onSave={caseId || sessionRef.current ? saveFacts : undefined} />
+        )}
 
         {stage && <Progress stage={stage} />}
         {error && <p className="alert alert-danger" role="alert">{error}</p>}

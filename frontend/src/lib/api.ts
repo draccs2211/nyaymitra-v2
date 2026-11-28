@@ -19,6 +19,24 @@ export interface TokenResponse {
 
 export type ApprovalStatus = "not_required" | "pending" | "approved" | "rejected" | "expired";
 
+export const FACT_CATEGORIES = [
+  "parties", "dates", "amounts", "place", "events", "documents", "client_goal", "other",
+] as const;
+export type FactCategory = (typeof FACT_CATEGORIES)[number];
+
+/** One fact of the matter. source "lawyer" = typed or edited by the lawyer in the facts panel. */
+export interface FactItem {
+  category: FactCategory;
+  text: string;
+  source: "user" | "lawyer";
+}
+
+/** Running facts sheet of a matter (backend CaseFacts). */
+export interface CaseFacts {
+  summary: string;
+  items: FactItem[];
+}
+
 export interface QueryResponse {
   session_id: string;
   response: string;
@@ -41,6 +59,9 @@ export interface QueryResponse {
   tokens_used: number;
   run_id: string | null;
   approval_status: ApprovalStatus;
+  case_facts: Partial<CaseFacts>;
+  facts_changes: string[];
+  facts_status: "" | "updated" | "unchanged" | "unavailable";
   response_time_ms: number;
 }
 
@@ -147,6 +168,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const post = <T>(path: string, data?: unknown) =>
   request<T>(path, { method: "POST", body: data === undefined ? undefined : JSON.stringify(data) });
+const put = <T>(path: string, data: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(data) });
+const seg = encodeURIComponent;
 
 export const api = {
   login(email: string, password: string) {
@@ -171,4 +194,8 @@ export const api = {
   decide: (runId: string, d: Decision) => post<QueryResponse>(`/api/approvals/${encodeURIComponent(runId)}`, d),
   cases: () => request<CaseRow[]>("/api/cases"),
   createCase: (title: string) => post<{ id: string; title: string }>("/api/cases", { title }),
+  caseFacts: (caseId: string) => request<CaseFacts>(`/api/cases/${seg(caseId)}/facts`),
+  saveCaseFacts: (caseId: string, f: CaseFacts) => put<CaseFacts>(`/api/cases/${seg(caseId)}/facts`, f),
+  saveSessionFacts: (sessionId: string, f: CaseFacts) => put<CaseFacts>(`/api/sessions/${seg(sessionId)}/facts`, f),
+  endSession: (sessionId: string) => request<null>(`/api/sessions/${seg(sessionId)}`, { method: "DELETE" }),
 };

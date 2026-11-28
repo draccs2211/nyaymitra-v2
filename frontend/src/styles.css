@@ -131,6 +131,20 @@ textarea[readonly] { background: #F7F6F2; }
 .alert { padding: 10px 14px; border-radius: 8px; font-size: 14px; }
 .alert-danger { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger); }
 .alert-ok { background: var(--filled-bg); border: 1px solid #C5DCCD; color: var(--ok); }
+.alert-warn { background: var(--amber-bg); border: 1px solid var(--amber-line); color: var(--gold-ink); }
+
+/* ---- facts sheet ---- */
+.h-card { font-size: 17px; margin: 0; }
+.facts-summary { margin: 0; color: var(--ink-2); font-style: italic; }
+.facts-changes { padding: 8px 12px; border-radius: 8px; background: var(--amber-bg); border: 1px solid var(--amber-line); }
+.facts-changes ul { margin: 4px 0 0; padding-left: 18px; font-size: 14px; color: var(--ink-body); }
+.facts-list { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px 18px; }
+.facts-group dt { font-size: 12px; font-weight: 600; letter-spacing: .03em; text-transform: uppercase; color: var(--gold-ink); }
+.facts-group dd { margin: 2px 0 0; font-size: 14px; color: var(--ink-body); overflow-wrap: anywhere; }
+.tag { margin-left: 6px; padding: 0 6px; border-radius: 8px; background: var(--navy-soft); color: var(--navy); font-size: 11px; font-weight: 600; }
+.fact-edit { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.fact-edit select { flex: 0 0 150px; }
+.fact-edit input { flex: 1 1 220px; min-width: 0; }
 
 /* ---- workspace ---- */
 .workspace { display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start; }

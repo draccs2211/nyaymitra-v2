@@ -28,11 +28,12 @@ Multi-agent AI legal research assistant for Indian law firms (B2B "Mode 2" first
 FastAPI, LangGraph (interrupt + checkpointer), OpenAI gpt-4o-mini (NOT Groq), Pydantic, FastMCP (in-process client), ChromaDB + BM25 + RRF + Cohere rerank, sentence-transformers multilingual MiniLM, Redis (optional cache, circuit breaker), PostgreSQL/SQLAlchemy, JWT + bcrypt, LangSmith `@traceable`.
 
 ## Pipeline
-guardian (urgency, never stops) ‖ orchestrator (`requested_actions`, `search_query_en`, `search_terms_en`) run in parallel -> dispatch -> research | referral-only -> analysis -> drafting? -> referral? -> verification -> human_approval (interrupt when pending) -> END
+guardian (urgency, never stops) ‖ orchestrator (`requested_actions`, `search_query_en`, `search_terms_en`) ‖ facts (`case_facts` sheet) run in parallel -> dispatch -> research | referral-only -> analysis -> drafting? -> referral? -> verification -> human_approval (interrupt when pending) -> END
 
 ## Key modules
 - `backend/state.py` — `NyayMitraState` + `initial_state()` (single source of state keys)
 - `backend/agents/schemas.py` — Pydantic output per agent; agents return `to_state(model)`
+- `backend/agents/facts.py` — case facts memory: LLM merges each message into `CaseFacts` (corrections replace, lawyer-entered items kept, never invents; keeps old sheet on failure). Orchestrator gets the sheet before the message, analysis/drafting the updated one. Stored in the session (1 h; in-process fallback when Redis is down) and on `Case.facts` when a case is attached; editable via `PUT /api/cases/{id}/facts` / `PUT /api/sessions/{id}/facts`, `DELETE /api/sessions/{id}` = new matter
 - `backend/mcp_client.py` — MCP `call_tool` with timeout/retry, `MCPCallError` for fallback
 - `backend/utils/citations.py` — citation guard (provisions not in research context)
 - `backend/rag/provisions.py` — exact lookup of user-cited provisions
@@ -58,7 +59,7 @@ guardian (urgency, never stops) ‖ orchestrator (`requested_actions`, `search_q
 8. Informal wording ("fired without notice") vs statute terms: mitigated. Orchestrator emits `search_terms_en` (statutory vocabulary; phrases with numbers dropped) as a third retrieval query. Verified 2026-11-28 with real gpt-4o-mini terms (54 calls): hit@5 1.0 in en/hi/hinglish, MRR@10 en 0.963 / hi 0.931 / hinglish 0.880. Re-check after prompt changes: `python -m backend.evaluation.generate_rewrites --out r.json` (paid) then `retrieval_eval --llm-rewrites r.json`
 
 ## Frontend
-Screens: sign-in, invite (paste code), research workspace (split view, progress polling via client `run_id`), review queue. Look: navy #1F3A5F / gold #A07A2C / off-white, Source Serif 4 + Inter + Noto Sans Devanagari; UI labels EN/HI in `src/lib/i18n.tsx`. No UI kit or CSS framework (ask before adding npm deps). Answer text is parsed from `analysis.render` output (`src/lib/answer.ts`; keep `CARD_HEADINGS` in sync with `HEADINGS`). Gap: approval can edit only `final_response`, so blanks filled in the draft are copy-only, not saved.
+Screens: sign-in, invite (paste code), research workspace (split view, progress polling via client `run_id`, editable "Facts so far" panel, New matter), review queue (read-only facts). Look: navy #1F3A5F / gold #A07A2C / off-white, Source Serif 4 + Inter + Noto Sans Devanagari; UI labels EN/HI in `src/lib/i18n.tsx`. No UI kit or CSS framework (ask before adding npm deps). Answer text is parsed from `analysis.render` output (`src/lib/answer.ts`; keep `CARD_HEADINGS` in sync with `HEADINGS`). Gap: approval can edit only `final_response`, so blanks filled in the draft are copy-only, not saved.
 
 ## Later
 Cases page + firm admin screens in the frontend, Sarvam voice, RAGAS + larger legal eval sets, deployment.

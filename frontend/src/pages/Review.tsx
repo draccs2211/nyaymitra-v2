@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { DraftPanel } from "../components/DraftPanel";
+import { FactsPanel, toFacts } from "../components/FactsPanel";
 import { api, ApiError, type ApprovalRow, type ApprovalStatus, type QueryResponse } from "../lib/api";
 import { canDecide, useAuth } from "../lib/auth";
 import { humanize } from "../lib/draft";
@@ -123,6 +124,7 @@ export function Review() {
                   {t.unverified} <span className="mono">{detail.unverified_citations.join("; ")}</span>
                 </div>
               )}
+              {(detail.case_facts?.items?.length ?? 0) > 0 && <FactsPanel facts={toFacts(detail.case_facts)} />}
               <label htmlFor="resp" className="label-strong">{t.responseLabel}</label>
               <textarea id="resp" rows={12} value={text} readOnly={!mayDecide}
                 onChange={(e) => setText(e.target.value)} />
