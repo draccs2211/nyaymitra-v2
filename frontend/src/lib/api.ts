@@ -91,12 +91,46 @@ export interface ApprovalRow {
   reviewer_id: string | null;
 }
 
+export type CaseStatus = "active" | "closed" | "archived";
+
 export interface CaseRow {
   id: string;
   title: string;
   legal_domain: string;
-  status: string;
+  status: CaseStatus;
   created_at: string;
+  last_activity: string | null;
+  query_count: number;
+  document_count: number;
+  fact_count: number;
+}
+
+export interface CaseDocument {
+  id: string;
+  run_id: string | null;
+  doc_type: string | null;
+  status: "draft" | "final" | "rejected" | "sent";
+  content_english: string | null;
+  content_hindi: string | null;
+  created_at: string | null;
+}
+
+export interface CaseDetail {
+  id: string;
+  title: string;
+  legal_domain: string;
+  status: CaseStatus;
+  notes: string | null;
+  created_at: string | null;
+  updated_at: string | null;
+  facts: CaseFacts;
+  documents: CaseDocument[];
+  reviews: { run_id: string; status: ApprovalStatus; document_type: string | null;
+    created_at: string | null; decided_at: string | null }[];
+  /** `query` is null unless the server stores question text (STORE_QUERY_TEXT). */
+  questions: { created_at: string | null; language: string; legal_domain: string;
+    is_emergency: boolean; query: string | null }[];
+  query_text_stored: boolean;
 }
 
 export interface Decision {
@@ -172,6 +206,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const post = <T>(path: string, data?: unknown) =>
   request<T>(path, { method: "POST", body: data === undefined ? undefined : JSON.stringify(data) });
 const put = <T>(path: string, data: unknown) => request<T>(path, { method: "PUT", body: JSON.stringify(data) });
+const patch = <T>(path: string, data: unknown) => request<T>(path, { method: "PATCH", body: JSON.stringify(data) });
 const seg = encodeURIComponent;
 
 export const api = {
@@ -195,7 +230,10 @@ export const api = {
     request<ApprovalRow[]>(`/api/approvals?status=${status}`),
   approval: (runId: string) => request<QueryResponse>(`/api/approvals/${encodeURIComponent(runId)}`),
   decide: (runId: string, d: Decision) => post<QueryResponse>(`/api/approvals/${encodeURIComponent(runId)}`, d),
-  cases: () => request<CaseRow[]>("/api/cases"),
+  cases: (status: CaseStatus | "all" = "all") => request<CaseRow[]>(`/api/cases?status=${status}`),
+  caseDetail: (caseId: string) => request<CaseDetail>(`/api/cases/${seg(caseId)}`),
+  updateCase: (caseId: string, d: { title?: string; notes?: string; status?: CaseStatus }) =>
+    patch<{ id: string; title: string; status: CaseStatus; notes: string | null }>(`/api/cases/${seg(caseId)}`, d),
   createCase: (title: string) => post<{ id: string; title: string }>("/api/cases", { title }),
   caseFacts: (caseId: string) => request<CaseFacts>(`/api/cases/${seg(caseId)}/facts`),
   saveCaseFacts: (caseId: string, f: CaseFacts) => put<CaseFacts>(`/api/cases/${seg(caseId)}/facts`, f),

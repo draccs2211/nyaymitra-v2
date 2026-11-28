@@ -8,13 +8,17 @@ interface Props {
   /** Fill-in fields for blanks; off where the draft is read-only (e.g. a decided review). */
   editable?: boolean;
   footer?: ReactNode;
+  /** Copy button; defaults to `editable`. */
+  copyable?: boolean;
+  /** Heading; defaults to "Draft". */
+  title?: string;
   /** Shows "Save filled draft": stores both languages with the blanks filled so far. */
   onSave?: (english: string | null, hindi: string | null) => Promise<void>;
   /** Called with the filled text of both languages whenever a blank changes. */
   onChange?: (english: string | null, hindi: string | null) => void;
 }
 
-export function DraftPanel({ english, hindi, editable = true, footer, onSave, onChange }: Props) {
+export function DraftPanel({ english, hindi, editable = true, footer, copyable = editable, title, onSave, onChange }: Props) {
   const { t } = useI18n();
   const [tab, setTab] = useState<"en" | "hi">(english ? "en" : "hi");
   const [values, setValues] = useState<Record<string, string>>({});
@@ -63,7 +67,7 @@ export function DraftPanel({ english, hindi, editable = true, footer, onSave, on
   return (
     <section className="card draft">
       <div className="row-between">
-        <h2 className="h-serif h-small">{t.draft}</h2>
+        <h2 className="h-serif h-small">{title ?? t.draft}</h2>
         {english && hindi && (
           <div className="tabs" role="tablist" aria-label={t.draftLang}>
             <button type="button" role="tab" aria-selected={tab === "en"} onClick={() => setTab("en")}>English</button>
@@ -93,9 +97,9 @@ export function DraftPanel({ english, hindi, editable = true, footer, onSave, on
         </fieldset>
       )}
 
-      {editable && (
+      {(editable || copyable) && (
         <div className="inline">
-          {onSave && (
+          {editable && onSave && (
             <button type="button" className="btn-primary" disabled={saveState === "saving"} onClick={() => void save()}>
               {t.saveDraft}
             </button>

@@ -34,6 +34,7 @@ export function Layout() {
       <div className="shell">
         <nav className="sidenav" aria-label={t.mainNav}>
           <NavLink to="/" end className="navlink"><SearchIcon />{t.research}</NavLink>
+          <NavLink to="/cases" className="navlink"><FolderIcon />{t.cases}</NavLink>
           <NavLink to="/review" className="navlink">
             <CheckIcon />{t.review}
             {pending ? <span className="badge" aria-label={`${pending}`}>{pending}</span> : null}
@@ -61,6 +62,15 @@ function SearchIcon() {
   return (
     <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
       strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>
+  );
+}
+
+function FolderIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8"
+      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+    </svg>
   );
 }
 

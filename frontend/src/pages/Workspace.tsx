@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useSearchParams } from "react-router-dom";
 import { AnswerView, SourcesPanel } from "../components/AnswerView";
 import { DraftPanel } from "../components/DraftPanel";
 import { EMPTY_FACTS, FactsPanel, toFacts } from "../components/FactsPanel";
@@ -14,7 +15,8 @@ export function Workspace() {
   const [query, setQuery] = useState("");
   const [jurisdiction, setJurisdiction] = useState("IN");
   const [cases, setCases] = useState<CaseRow[]>([]);
-  const [caseId, setCaseId] = useState("");
+  const [params] = useSearchParams();
+  const [caseId, setCaseId] = useState(params.get("case") ?? "");   // "Continue research" from a case page
   const [creating, setCreating] = useState(false);
   const [caseTitle, setCaseTitle] = useState("");
   const [busy, setBusy] = useState(false);

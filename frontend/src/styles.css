@@ -131,6 +131,27 @@ textarea[readonly] { background: #F7F6F2; }
 .alert { padding: 10px 14px; border-radius: 8px; font-size: 14px; }
 .alert-danger { background: var(--danger-bg); border: 1px solid var(--danger-line); color: var(--danger); }
 .alert-ok { background: var(--filled-bg); border: 1px solid #C5DCCD; color: var(--ok); }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.chip-danger { margin-left: 6px; background: var(--danger-bg); color: var(--danger); }
+
+/* ---- cases ---- */
+.search { flex: 1 1 260px; max-width: 420px; }
+.case-list { flex: none; }
+.case-row { display: flex; flex-direction: column; gap: 4px; padding: 14px 16px 14px 20px; color: inherit; text-decoration: none; }
+.case-row:hover { background: #F7F2E6; }
+.title-input { flex: 1 1 280px; min-width: 0; font-size: 22px; border: 1px solid transparent; background: transparent; padding: 4px 6px; }
+.title-input:hover, .title-input:focus { border-color: var(--line-input); background: #fff; }
+.doc-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
+.doc-list > li { border-top: 1px solid #EEEBE3; padding-top: 12px; display: flex; flex-direction: column; gap: 10px; }
+.doc-list > li:first-child { border-top: 0; padding-top: 0; }
+.doc-list .status { padding: 2px 8px; font-size: 12px; }
+.status-doc-final { background: var(--filled-bg); color: var(--ok); }
+.status-doc-draft { background: var(--amber-bg); color: var(--gold-ink); }
+.status-doc-rejected { background: var(--danger-bg); color: var(--danger); }
+.status-doc-sent { background: var(--navy-soft); color: var(--navy); }
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.timeline li { display: flex; flex-direction: column; gap: 2px; padding-left: 12px; border-left: 2px solid var(--line); font-size: 14px; }
+.timeline .status { padding: 1px 8px; font-size: 12px; }
 .alert-warn { background: var(--amber-bg); border: 1px solid var(--amber-line); color: var(--gold-ink); }
 
 /* ---- facts sheet ---- */
