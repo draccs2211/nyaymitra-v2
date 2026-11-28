@@ -34,8 +34,9 @@ from backend.utils.auth import (
 )
 from backend.utils.cache import (
     get_cached_query, set_cached_query,
-    store_session, get_session
+    store_session, get_session, clear_session
 )
+from backend.agents.schemas import CaseFacts
 from backend.utils.language_detector import detect_language
 from backend.pipeline import get_run, resume_pipeline, run_pipeline, run_progress
 from pydantic import ValidationError
@@ -186,6 +187,9 @@ class QueryResponse(BaseModel):
     tokens_used: int = 0
     run_id: Optional[str] = None
     approval_status: str = "not_required"   # not_required / pending / approved / rejected
+    case_facts: dict = {}                    # facts sheet of the matter after this message
+    facts_changes: List[str] = []            # what this message added or corrected
+    facts_status: str = ""                   # updated / unchanged / unavailable
     response_time_ms: int
 
 class ApprovalRequest(BaseModel):
@@ -230,6 +234,9 @@ def _to_response(result: dict, session_id: str, response_time_ms: int) -> QueryR
         tokens_used=int(result.get("tokens_used") or 0),
         run_id=result.get("run_id"),
         approval_status=result.get("approval_status", "not_required"),
+        case_facts=result.get("case_facts") or {},
+        facts_changes=result.get("facts_changes", []),
+        facts_status=result.get("facts_status", ""),
         response_time_ms=response_time_ms,
     )
 
@@ -461,13 +468,14 @@ async def process_query(
     db_factory=Depends(get_db_factory),
 ):
     start_time = time.time()
-    if request.case_id:
-        get_owned_case(db, request.case_id, current_user)   # 404 if not the user's case
+    case = get_owned_case(db, request.case_id, current_user) if request.case_id else None  # 404 if not theirs
     session_id = request.session_id or str(uuid.uuid4())
 
-    # Get conversation history from session
+    # Conversation history and the facts sheet so far. A case's saved sheet wins;
+    # otherwise the session's (e.g. a chat started before a case was attached).
     session_data = get_session(session_id, user_id=current_user.id) or {}
     conversation_history = session_data.get("history", [])
+    previous_facts = (case.facts if case is not None and case.facts else None) or session_data.get("facts") or {}
 
     # Detect language
     language = detect_language(request.query)
@@ -476,7 +484,8 @@ async def process_query(
     version = cache_version()
     cached = get_cached_query(request.query, scope=current_user.id, language=language,
                               jurisdiction=request.jurisdiction, version=version)
-    if cached and not request.session_id:
+    if cached and not request.session_id and not previous_facts:
+        _save_facts(db, case, session_id, current_user.id, conversation_history, request.query, cached)
         return _to_response(cached, session_id, int((time.time() - start_time) * 1000))
 
     # Daily LLM budget per firm (or per user without a firm)
@@ -498,6 +507,7 @@ async def process_query(
             user_id=current_user.id,
             conversation_history=conversation_history,
             jurisdiction=request.jurisdiction,
+            case_facts=previous_facts,
         )
     except Exception:
         logger.exception("Pipeline failed (user=%s session=%s)", current_user.id, session_id)
@@ -510,10 +520,7 @@ async def process_query(
         "legal_domain": result.get("legal_domain"), "is_emergency": bool(result.get("is_emergency")),
     })
 
-    # Update conversation history
-    conversation_history.append({"role": "user", "content": request.query})
-    conversation_history.append({"role": "assistant", "content": result.get("final_response", "")})
-    store_session(session_id, {"history": conversation_history[-20:]}, user_id=current_user.id)  # Keep last 20 turns
+    _save_facts(db, case, session_id, current_user.id, conversation_history, request.query, result)
 
     if result.get("approval_status") == "pending" and result.get("run_id"):
         db.add(Approval(
@@ -523,7 +530,7 @@ async def process_query(
         db.commit()
 
     # Cache only final, non-emergency responses — never ones awaiting review
-    if (not result.get("is_emergency") and not request.session_id
+    if (not result.get("is_emergency") and not request.session_id and not previous_facts
             and result.get("approval_status") == "not_required"):
         set_cached_query(request.query, result, scope=current_user.id, language=language,
                          jurisdiction=request.jurisdiction, version=version)
@@ -728,6 +735,22 @@ def tokens_used_today(db: Session, user: User) -> int:
     return int(q.scalar() or 0)
 
 
+SESSION_TTL_SECONDS = 3600
+
+
+def _save_facts(db: Session, case: Optional[Case], session_id: str, user_id: str,
+                history: list, query: str, result: dict) -> None:
+    """Store history + facts sheet in the session (1 h); the sheet also on the case if one is attached."""
+    facts = result.get("case_facts") or {}
+    history = history + [{"role": "user", "content": query},
+                         {"role": "assistant", "content": result.get("final_response", "")}]
+    store_session(session_id, {"history": history[-20:], "facts": facts},
+                  user_id=user_id, ttl=SESSION_TTL_SECONDS)
+    if case is not None and facts and facts != (case.facts or {}):
+        case.facts = facts
+        db.commit()
+
+
 def get_owned_case(db: Session, case_id: str, user: User) -> Case:
     """The user's own case, or 404 (never 403: don't reveal other users' cases)."""
     case = db.query(Case).filter(Case.id == case_id, Case.user_id == user.id).first()
@@ -800,6 +823,67 @@ async def get_case(
         "notes": case.notes,
         "created_at": case.created_at.isoformat()
     }
+
+
+class FactsRequest(BaseModel):
+    """The lawyer's edited facts sheet (replaces the stored one). Items they typed carry source='lawyer'."""
+    summary: str = Field(default="", max_length=2000)
+    items: List[dict] = Field(default_factory=list, max_length=200)
+
+
+def _facts_payload(facts: dict) -> dict:
+    return CaseFacts.model_validate(facts or {}).model_dump()
+
+
+@app.get("/api/cases/{case_id}/facts")
+async def get_case_facts(
+    case_id: str,
+    http: Request,
+    db_factory=Depends(get_db_factory),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = get_owned_case(db, case_id, current_user)
+    audit(db_factory, "case.facts_view", user_id=current_user.id, resource=f"case:{case_id}", ip=client_ip(http))
+    return _facts_payload(case.facts)
+
+
+@app.put("/api/cases/{case_id}/facts")
+async def put_case_facts(
+    case_id: str,
+    request: FactsRequest,
+    http: Request,
+    db_factory=Depends(get_db_factory),
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    case = get_owned_case(db, case_id, current_user)
+    case.facts = _facts_payload(request.model_dump())
+    db.commit()
+    audit(db_factory, "case.facts_edit", user_id=current_user.id, resource=f"case:{case_id}", ip=client_ip(http),
+          details={"items": len(case.facts["items"])})
+    return case.facts
+
+
+@app.put("/api/sessions/{session_id}/facts")
+async def put_session_facts(
+    session_id: str,
+    request: FactsRequest,
+    current_user: User = Depends(get_current_user),
+):
+    """Edit the facts sheet of a chat without a case (kept 1 h, like the conversation)."""
+    data = get_session(session_id, user_id=current_user.id)
+    if data is None:
+        raise HTTPException(status_code=404, detail="Session not found or expired")
+    data["facts"] = _facts_payload(request.model_dump())
+    store_session(session_id, data, user_id=current_user.id, ttl=SESSION_TTL_SECONDS)
+    return data["facts"]
+
+
+@app.delete("/api/sessions/{session_id}", status_code=204)
+async def delete_session(session_id: str, current_user: User = Depends(get_current_user)):
+    """Start a new matter: forget this chat's history and facts. Facts saved on a case stay."""
+    clear_session(session_id, user_id=current_user.id)
 
 
 # ─── Document Routes ───────────────────────────────────────────────────────────

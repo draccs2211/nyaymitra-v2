@@ -77,6 +77,9 @@ class Case(Base):
     legal_domain = Column(String)
     status = Column(String, default="active")   # active, closed, archived
     notes = Column(Text)
+    # Facts sheet of the matter (CaseFacts dict): built from the conversation, edited by
+    # the lawyer. Client information — kept with the case, like its documents.
+    facts = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 

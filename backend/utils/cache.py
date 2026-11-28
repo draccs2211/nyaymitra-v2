@@ -4,7 +4,9 @@ from redis.exceptions import ConnectionError as RedisConnectionError
 from redis.exceptions import TimeoutError as RedisTimeoutError
 import hashlib
 import json
+import threading
 import time
+from collections import OrderedDict
 from typing import Optional
 
 
@@ -112,13 +114,52 @@ def _session_key(session_id: str, user_id: str) -> str:
     return make_key("session", user_id, session_id)
 
 
+# Sessions (conversation history + facts sheet) fall back to process memory
+# while Redis is down, so follow-up questions keep their context on a single
+# worker (local dev, or a Redis outage). Bounded and TTL'd like the Redis copy.
+SESSION_LOCAL_MAX = 1000
+_local_sessions: "OrderedDict[str, tuple]" = OrderedDict()
+_local_lock = threading.Lock()
+
+
+def _local_set(key: str, data: dict, ttl: int) -> None:
+    with _local_lock:
+        _local_sessions.pop(key, None)
+        _local_sessions[key] = (time.monotonic() + ttl, json.loads(json.dumps(data, default=str)))
+        while len(_local_sessions) > SESSION_LOCAL_MAX:
+            _local_sessions.popitem(last=False)
+
+
+def _local_get(key: str) -> Optional[dict]:
+    with _local_lock:
+        entry = _local_sessions.get(key)
+        if entry is None:
+            return None
+        expires, data = entry
+        if time.monotonic() >= expires:
+            del _local_sessions[key]
+            return None
+        return data
+
+
 def store_session(session_id: str, data: dict, *, user_id: str, ttl: int = 3600):
-    _set_json(_session_key(session_id, user_id), data, ttl)
+    key = _session_key(session_id, user_id)
+    _set_json(key, data, ttl)
+    if not redis_available():
+        _local_set(key, data, ttl)
 
 
 def get_session(session_id: str, *, user_id: str) -> Optional[dict]:
-    return _get_json(_session_key(session_id, user_id))
+    key = _session_key(session_id, user_id)
+    if redis_available():
+        found = _get_json(key)
+        if found is not None or redis_available():
+            return found
+    return _local_get(key)
 
 
 def clear_session(session_id: str, *, user_id: str):
-    _redis("delete", _session_key(session_id, user_id))
+    key = _session_key(session_id, user_id)
+    _redis("delete", key)
+    with _local_lock:
+        _local_sessions.pop(key, None)
