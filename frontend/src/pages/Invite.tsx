@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Navigate, useSearchParams } from "react-router-dom";
+import { Link, Navigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { AuthCard } from "./Login";
@@ -55,7 +55,8 @@ export function Invite() {
               value={password} onChange={(e) => setPassword(e.target.value)} />
           </div>
           {error && <p className="alert alert-danger" role="alert">{error}</p>}
-          <button type="submit" className="btn-primary" disabled={busy}>{t.createAccount}</button>
+          <button type="submit" className="btn-primary btn-block" disabled={busy}>{t.createAccount}</button>
+          <p className="muted small">{t.haveAccount} <Link to="/login">{t.signIn}</Link></p>
         </form>
     </AuthCard>
   );

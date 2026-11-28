@@ -51,9 +51,9 @@ export function Layout() {
   );
 }
 
-function ScalesIcon() {
+export function ScalesIcon({ size = 28 }: { size?: number }) {
   return (
-    <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="#D9B86A" strokeWidth="1.6"
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="#D9B86A" strokeWidth="1.6"
       strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
       <path d="M12 3v18" /><path d="M5 21h14" /><path d="M4 7h16" />
       <path d="M7 7l-3 7a3 3 0 0 0 6 0z" /><path d="M17 7l-3 7a3 3 0 0 0 6 0z" />
