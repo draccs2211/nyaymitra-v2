@@ -1,0 +1,65 @@
+"""
+Repealed law: corpus metadata marks it, the analysis prompt labels it up front,
+the sources list says so. No paid APIs. Run: pytest tests/test_repealed.py -v
+"""
+import json
+from pathlib import Path
+
+import pytest
+from pydantic import ValidationError
+
+from backend.agents import analysis
+from backend.agents.verification import source_label
+from backend.rag.metadata import DocMetadata
+from backend.state import initial_state
+
+IDA = {"doc_type": "legal_guidance", "domain": "labor", "topic": "wrongful_termination",
+       "act": "The Industrial Disputes Act, 1947", "repealed_from": "2025-11-21",
+       "repealed_by": "The Industrial Relations Code, 2020"}
+
+
+class TestMetadata:
+    def test_valid(self):
+        assert DocMetadata.model_validate(IDA).repealed_by == "The Industrial Relations Code, 2020"
+
+    @pytest.mark.parametrize("bad", [
+        {"repealed_from": "2025-11-21", "repealed_by": ""},
+        {"repealed_from": "", "repealed_by": "The Industrial Relations Code, 2020"},
+        {"repealed_from": "21-11-2025"},
+    ])
+    def test_invalid(self, bad):
+        with pytest.raises(ValidationError):
+            DocMetadata.model_validate({**IDA, **bad})
+
+    def test_corpus_marks_the_repealed_summaries(self):
+        rows = [json.loads(line) for line in
+                Path("data/legal_corpus/curated_summaries.jsonl").read_text(encoding="utf-8").splitlines()]
+        marked = {r["metadata"]["act"]: r["metadata"]["repealed_by"] for r in rows if r["metadata"].get("repealed_by")}
+        assert marked == {"The Payment of Wages Act, 1936": "The Code on Wages, 2019",
+                          "The Industrial Disputes Act, 1947": "The Industrial Relations Code, 2020"}
+        for r in rows:          # the text note and the metadata agree
+            if r["metadata"].get("repealed_by"):
+                assert "Repealed from 21-11-2025" in r["content"]
+
+
+class TestPrompt:
+    def test_label_comes_before_the_truncated_text(self):
+        long_text = "Wrongful termination: " + "x" * 600 + " [Repealed from 21-11-2025 ...]"
+        state = initial_state(user_query="fired", research_results=[
+            {"id": "1", "content": long_text, "metadata": IDA}])
+        prompt = analysis._build_prompt(state)
+        line = next(ln for ln in prompt.splitlines() if "Wrongful termination" in ln)
+        assert line.startswith("- [REPEALED from 2025-11-21 by The Industrial Relations Code, 2020")
+        assert "Repealed from 21-11-2025" not in line            # the text note itself is cut off
+
+    def test_rule_in_system_prompt(self):
+        assert "[REPEALED ...] are no longer current law" in analysis.SYSTEM_PROMPT
+
+    def test_current_law_has_no_label(self):
+        assert analysis.source_tags({"act": "The Industrial Relations Code, 2020"}) == ""
+        assert analysis.source_tags({"jurisdiction": "IN-UP"}) == "[applies only in IN-UP] "
+
+
+def test_sources_label_says_repealed():
+    assert source_label(IDA) == ("Guidance: Wrongful termination — Industrial Disputes Act, 1947 "
+                                 "(repealed 2025-11-21; replaced by Industrial Relations Code, 2020)")

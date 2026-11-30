@@ -41,6 +41,10 @@ Rules:
 - Cite statutory provisions ONLY if they appear in the LEGAL CONTEXT. Never cite case law
   that is not listed there. If another provision might apply, put it in uncertainties as
   something to verify, without asserting it.
+- Sources marked [REPEALED ...] are no longer current law. Never present them as applicable
+  to events on or after the repeal date: cite the replacing law instead if it is in the LEGAL
+  CONTEXT, otherwise say the current provision must be checked. Mention a repealed Act only
+  to note that it was replaced, or for matters that arose before the repeal date.
 - Write all values in the user's language (Hindi in Devanagari for "hi"; English for "en" and "hinglish").
 - Be concise and practical."""
 
@@ -80,6 +84,19 @@ def render(result: AnalysisLLMOutput, language: str) -> str:
         if value:
             parts.append(f"**{h[field]}**\n{value}")
     return "\n\n".join(parts)
+
+
+def source_tags(metadata: dict) -> str:
+    """Labels put in FRONT of a source's text in the prompt (the text itself is truncated)."""
+    m = metadata or {}
+    tags = ""
+    if m.get("repealed_by"):
+        tags += (f"[REPEALED from {m.get('repealed_from', '')} by {m['repealed_by']} — "
+                 "not current law for later events] ")
+    jurisdiction = m.get("jurisdiction", "IN")
+    if jurisdiction and jurisdiction != "IN":
+        tags += f"[applies only in {jurisdiction}] "
+    return tags
 
 
 MAX_RESEARCH_DOCS = 3          # retrieved documents put into the analysis prompt
@@ -122,17 +139,13 @@ def _build_prompt(state: NyayMitraState) -> str:
     if retrieved:
         context_parts.append("\nRelevant Legal Information:")
         for result in retrieved:
-            doc_jur = (result.get("metadata") or {}).get("jurisdiction", "IN")
-            label = f"[applies only in {doc_jur}] " if doc_jur != "IN" else ""
-            context_parts.append(f"- {label}{result.get('content', '')[:400]}")
+            context_parts.append(f"- {source_tags(result.get('metadata'))}{result.get('content', '')[:400]}")
     cited = prompt_cited_docs(state)
     unresolved = state.get("unresolved_provisions", [])
     if cited or unresolved:
         context_parts.append("\nProvisions cited by the user (official text from the corpus):")
         for s in cited:
-            doc_jur = (s.get("metadata") or {}).get("jurisdiction", "IN")
-            label = f"[applies only in {doc_jur}] " if doc_jur != "IN" else ""
-            context_parts.append(f"- {label}{s.get('content', '')[:600]}")
+            context_parts.append(f"- {source_tags(s.get('metadata'))}{s.get('content', '')[:600]}")
         if unresolved:
             context_parts.append("Cited but NOT in the corpus (text not verified; do not state their content): "
                                  + "; ".join(unresolved))

@@ -38,6 +38,10 @@ class DocMetadata(BaseModel):
     source_name: str = ""       # who authored this text, e.g. curated summary vs official
     jurisdiction: str = "IN"    # IN (central) or IN-<state>
     topic: str = ""             # free-text tag for guidance docs
+    # Repealed law: the date it stopped applying and the Act that replaced it (both or neither).
+    # The analysis labels such sources so they are never presented as current law.
+    repealed_from: str = ""     # ISO date, e.g. "2025-11-21"
+    repealed_by: str = ""       # official short title of the replacing Act
 
     @field_validator("domain")
     @classmethod
@@ -51,6 +55,13 @@ class DocMetadata(BaseModel):
     def _date(cls, v: str) -> str:
         if v and not _DATE_RE.match(v):
             raise ValueError(f"date must be ISO (YYYY[-MM[-DD]]), got {v!r}")
+        return v
+
+    @field_validator("repealed_from")
+    @classmethod
+    def _repealed_from(cls, v: str) -> str:
+        if v and not _DATE_RE.match(v):
+            raise ValueError(f"repealed_from must be ISO (YYYY[-MM[-DD]]), got {v!r}")
         return v
 
     @field_validator("source_url")
@@ -77,6 +88,8 @@ class DocMetadata(BaseModel):
             raise ValueError("ipc_section requires section")
         if self.doc_type == "statute_section" and not (self.act and self.section and self.source_url):
             raise ValueError("statute_section requires act, section and source_url (official text only)")
+        if bool(self.repealed_from) != bool(self.repealed_by):
+            raise ValueError("repealed_from and repealed_by go together (date and replacing Act)")
         return self
 
     def to_chroma(self) -> dict:

@@ -58,6 +58,7 @@ Metadata fields (validated by `backend/rag/metadata.py`):
 | `court`, `date`, `source_url` | for `case_law` | never add a judgment without its source |
 | `jurisdiction` | no (default `IN`) | `IN` or `IN-XX` |
 | `source_name`, `topic` | no | |
+| `repealed_from`, `repealed_by` | no (both or neither) | repealed law: ISO date it stopped applying and the replacing Act's title. The analysis labels such sources `[REPEALED ...]` and must not present them as current law |
 
 Unknown keys, invalid values, duplicate text and missing required fields fail validation
 with the file and line number.

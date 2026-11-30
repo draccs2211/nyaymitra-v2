@@ -93,12 +93,14 @@ def source_label(metadata: Dict) -> str:
     elif doc_type == "helplines":
         label = f"{topic} helplines" if topic else "Helplines"
     elif topic:
-        label = f"Guidance: {topic}"
+        label = f"Guidance: {topic}" + (f" — {act}" if act else "")
     else:
         label = m.get("source_name") or act or "NyayMitra legal corpus"
     jurisdiction = m.get("jurisdiction", "IN")
     if jurisdiction and jurisdiction != "IN":
         label += f" [{jurisdiction.removeprefix('IN-')} only]"
+    if m.get("repealed_by"):
+        label += f" (repealed {m.get('repealed_from', '')}; replaced by {_act_name(m['repealed_by'])})"
     return label
 
 
