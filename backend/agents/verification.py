@@ -5,6 +5,7 @@ Checks confidence, detects hallucinations, adds disclaimers and sources.
 from backend.state import NyayMitraState, initial_state
 from backend.config import CONFIDENCE_THRESHOLD
 from backend.agents.schemas import VerificationOutput, to_state
+from backend.agents.analysis import context_documents
 from langsmith import traceable
 import logging
 
@@ -65,18 +66,58 @@ def calculate_confidence(
     return min(0.98, max(0.30, round(score, 2)))
 
 
-def build_sources_list(
-    kanoon_cases: List[Dict],
-    research_results: List[Dict]
-) -> List[str]:
-    sources = []
+MAX_SOURCES = 8
+
+
+def _act_name(act: str) -> str:
+    """"The Industrial Relations Code, 2020" -> "Industrial Relations Code, 2020"."""
+    act = (act or "").strip()
+    return act[4:] if act.lower().startswith("the ") else act
+
+
+def source_label(metadata: Dict) -> str:
+    """Human-readable name of one corpus document, from its metadata (never invented)."""
+    m = metadata or {}
+    doc_type = m.get("doc_type", "")
+    act, section = _act_name(m.get("act", "")), (m.get("section") or "").strip()
+    topic = (m.get("topic") or "").replace("_", " ").strip().capitalize()
+    if doc_type == "statute_section" and act and section:
+        label = f"{act} — Section {section}"
+    elif doc_type == "ipc_section" and act and section:
+        label = f"{act} — Section {section} (with BNS equivalent)"
+    elif doc_type == "act" and act:
+        curated = "curated" in (m.get("source_name") or "").lower()
+        label = f"{act} — " + ("curated summary (unverified)" if curated else "summary")
+    elif doc_type == "case_law":
+        label = " ".join(x for x in (m.get("court", ""), m.get("date", "")) if x) or "Judgment"
+    elif doc_type == "helplines":
+        label = f"{topic} helplines" if topic else "Helplines"
+    elif topic:
+        label = f"Guidance: {topic}"
+    else:
+        label = m.get("source_name") or act or "NyayMitra legal corpus"
+    jurisdiction = m.get("jurisdiction", "IN")
+    if jurisdiction and jurisdiction != "IN":
+        label += f" [{jurisdiction.removeprefix('IN-')} only]"
+    return label
+
+
+def build_sources_list(kanoon_cases: List[Dict], documents: List[Dict]) -> List[str]:
+    """
+    Sources the answer was grounded on: Kanoon discovery links first, then each
+    corpus document given to the analysis (deduplicated, in prompt order).
+    """
+    sources: List[str] = []
     for case in kanoon_cases[:3]:
         url = case.get("url", "")
         title = case.get("title", "Unknown Case")
         if url:
             sources.append(f"{title} — {url} (Discovery only — verify before citing)")
-    if research_results:
-        sources.append("NyayMitra Legal Database (IPC/BNS sections and legal corpus)")
+    for doc in documents:
+        label = source_label(doc.get("metadata") or {})
+        if label not in sources:
+            sources.append(label)
+    sources = sources[:MAX_SOURCES]
     if not sources:
         sources.append("General legal knowledge — verify from official sources")
     return sources
@@ -106,7 +147,8 @@ def verification_agent(state: NyayMitraState) -> dict:
         confidence = min(confidence, 0.55)
 
     # Build sources
-    sources = build_sources_list(kanoon_cases, research_results)
+    # Name the documents the analysis was actually given (not just "the corpus")
+    sources = build_sources_list(kanoon_cases, context_documents(state))
     kanoon_status = (state.get("source_status") or {}).get("indian_kanoon")
     if kanoon_status and kanoon_status != "ok":
         reason = {

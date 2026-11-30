@@ -16,7 +16,7 @@ from backend.agents.schemas import AnalysisDetail, AnalysisLLMOutput, AnalysisOu
 from backend.agents.facts import format_facts
 from backend.llm import chat_json
 from backend.state import NyayMitraState
-from backend.utils.citations import find_unverified_citations, research_context
+from backend.utils.citations import find_unverified_acts, find_unverified_citations, research_context
 
 logger = logging.getLogger("nyaymitra.analysis")
 
@@ -82,6 +82,29 @@ def render(result: AnalysisLLMOutput, language: str) -> str:
     return "\n\n".join(parts)
 
 
+MAX_RESEARCH_DOCS = 3          # retrieved documents put into the analysis prompt
+MAX_CITED_PROVISIONS = 4       # user-cited provisions, first 2 chunks of each
+
+
+def prompt_research_docs(state: NyayMitraState) -> list:
+    """The retrieved documents the analysis prompt is given."""
+    return list(state.get("research_results", []))[:MAX_RESEARCH_DOCS]
+
+
+def prompt_cited_docs(state: NyayMitraState) -> list:
+    """Chunks of the provisions the user cited that go into the prompt (first 2 per provision, max 4 provisions)."""
+    per_provision: dict = {}
+    for s in state.get("cited_sections", []):
+        m = s.get("metadata") or {}
+        per_provision.setdefault((m.get("act"), m.get("section")), []).append(s)
+    return [s for chunks in list(per_provision.values())[:MAX_CITED_PROVISIONS] for s in chunks[:2]]
+
+
+def context_documents(state: NyayMitraState) -> list:
+    """Every corpus document the answer was grounded on: cited provisions first, then retrieved ones."""
+    return prompt_cited_docs(state) + prompt_research_docs(state)
+
+
 def _build_prompt(state: NyayMitraState) -> str:
     query = state.get("user_query", "")
     domain = state.get("legal_domain", "general")
@@ -95,25 +118,21 @@ def _build_prompt(state: NyayMitraState) -> str:
         for case in kanoon_cases[:3]:
             context_parts.append(f"- {case.get('title', '')} ({case.get('court', '')})")
             context_parts.append(f"  {case.get('snippet', '')}")
-    if research_results:
+    retrieved = prompt_research_docs(state)
+    if retrieved:
         context_parts.append("\nRelevant Legal Information:")
-        for result in research_results[:3]:
+        for result in retrieved:
             doc_jur = (result.get("metadata") or {}).get("jurisdiction", "IN")
             label = f"[applies only in {doc_jur}] " if doc_jur != "IN" else ""
             context_parts.append(f"- {label}{result.get('content', '')[:400]}")
-    cited = state.get("cited_sections", [])
+    cited = prompt_cited_docs(state)
     unresolved = state.get("unresolved_provisions", [])
     if cited or unresolved:
         context_parts.append("\nProvisions cited by the user (official text from the corpus):")
-        per_provision: dict = {}
-        for s in cited:     # first 2 chunks of each cited provision, max 4 provisions
-            m = s.get("metadata") or {}
-            per_provision.setdefault((m.get("act"), m.get("section")), []).append(s)
-        for chunks in list(per_provision.values())[:4]:
-            for s in chunks[:2]:
-                doc_jur = (s.get("metadata") or {}).get("jurisdiction", "IN")
-                label = f"[applies only in {doc_jur}] " if doc_jur != "IN" else ""
-                context_parts.append(f"- {label}{s.get('content', '')[:600]}")
+        for s in cited:
+            doc_jur = (s.get("metadata") or {}).get("jurisdiction", "IN")
+            label = f"[applies only in {doc_jur}] " if doc_jur != "IN" else ""
+            context_parts.append(f"- {label}{s.get('content', '')[:600]}")
         if unresolved:
             context_parts.append("Cited but NOT in the corpus (text not verified; do not state their content): "
                                  + "; ".join(unresolved))
@@ -160,7 +179,8 @@ def analysis_agent(state: NyayMitraState) -> dict:
                                 max_tokens=1800, temperature=0.3)
         result = AnalysisLLMOutput.model_validate(data)
         text = render(result, language)
-        unverified = find_unverified_citations([text], research_context(state))
+        context = research_context(state)
+        unverified = find_unverified_citations([text], context) + find_unverified_acts([text], context)
 
         return to_state(AnalysisOutput(
             case_analysis=AnalysisDetail(

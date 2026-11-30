@@ -1,19 +1,27 @@
 """
 Citation guard shared by analysis and drafting (CLAUDE.md: never invent citations).
 
-Finds provision numbers (Section / s. / धारा / Article / अनुच्छेद N) in generated
-text that never appear in the retrieved legal context. It compares numbers
-only, not which Act they belong to, so it catches invented provisions but not
-a real number attributed to the wrong Act.
+Two deterministic checks against the retrieved legal context:
+- provision numbers (Section / s. / धारा / Article / अनुच्छेद N) that never appear
+  in the context. Numbers only, not which Act they belong to: catches invented
+  provisions, not a real number attributed to the wrong Act.
+- Act names ("Shops and Establishments Act, 1953", "RTI Act, 2005", "उपभोक्ता
+  संरक्षण अधिनियम, 2019") that match no Act in the context. English names must
+  share the year (when given) and most of their words, or be its abbreviation;
+  Hindi names can't be compared word for word with English titles, so only
+  their year is checked.
+This is string matching against sources, not classification: it flags, it
+never decides what the law is.
 """
 import re
-from typing import Iterable, List, Set
+from typing import Iterable, List, NamedTuple, Optional, Set
 
 _CITE_RE = re.compile(
     r"(?:section|sec\.|s\.|धारा|article|अनुच्छेद)\s*(\d+[A-Z]?)(?:\(\d+\))?",
     re.IGNORECASE,
 )
 
+# ── provision numbers ──────────────────────────────────────────────────────────
 
 def cited_numbers(text: str) -> Set[str]:
     return {m.upper() for m in _CITE_RE.findall(text or "")}
@@ -28,10 +36,143 @@ def find_unverified_citations(texts: Iterable[str], allowed_context: str) -> Lis
     return sorted(cited - allowed)
 
 
+# ── Act names ──────────────────────────────────────────────────────────────────
+
+_ACT_WORDS = ("Act", "Code", "Sanhita", "Adhiniyam")
+_CONNECTORS = {"of", "and", "for", "on", "in", "to", "the", "at", "from", "&"}
+_STOP = _CONNECTORS | {"act", "code", "sanhita", "adhiniyam"}
+_EN_ACT_RE = re.compile(r"\b(" + "|".join(_ACT_WORDS) + r")\b")
+_YEAR_AFTER_RE = re.compile(r"^\s*,?\s*(?:of\s+)?((?:18|19|20)\d{2})\b")
+# "Code on Wages", "Code of Civil Procedure": the name follows the word Code
+_CODE_FORWARD_RE = re.compile(r"^\s+((?:of|on)\s+(?:[A-Z][A-Za-z'’-]*\s*(?:and\s+)?){1,4})")
+_HI_ACT_RE = re.compile(r"([ऀ-ॿ][ऀ-ॿ\s]{0,60}?(?:अधिनियम|संहिता))\s*,?\s*((?:18|19|20)\d{2})?")
+_TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z()'’.&-]*|&")
+
+
+class ActMention(NamedTuple):
+    name: str
+    year: Optional[str]
+    hindi: bool = False
+
+
+def _words(name: str) -> List[str]:
+    return re.findall(r"[a-z0-9]+", name.lower())
+
+
+def _keywords(name: str) -> Set[str]:
+    return {w for w in _words(name) if w not in _STOP and not w.isdigit()}
+
+
+def _initials(name: str) -> Set[str]:
+    """Abbreviations an Act is known by: "Right to Information Act" -> {"rti", "ri"}."""
+    words = [w for w in _words(name) if not w.isdigit() and w not in {"act", "code", "the"}]
+    keys = [w for w in words if w not in _CONNECTORS]
+    return {"".join(w[0] for w in words), "".join(w[0] for w in keys)} - {""}
+
+
+def _clause_before(text: str, end: int, limit: int = 160) -> str:
+    """Text just before `end`, cut at the last , . : ; or line break outside brackets."""
+    seg = text[max(0, end - limit):end]
+    depth = 0
+    for i in range(len(seg) - 1, -1, -1):
+        ch = seg[i]
+        if ch == ")":
+            depth += 1
+        elif ch == "(":
+            depth = max(0, depth - 1)
+        elif depth == 0 and ch in ",.:;\n" and not (ch == "." and i > 0 and seg[i - 1].isupper()):
+            return seg[i + 1:]          # (a "." right after a capital is an initial, as in "U.P.")
+    return seg
+
+
+def find_act_mentions(text: str) -> List[ActMention]:
+    """Act names in `text` (English title-case names and Hindi अधिनियम/संहिता names)."""
+    text = text or ""
+    found: List[ActMention] = []
+    for m in _EN_ACT_RE.finditer(text):
+        tokens = _TOKEN_RE.findall(_clause_before(text, m.start()))
+        name_tokens: List[str] = []
+        for tok in reversed(tokens):
+            if tok[0].isupper() or tok[0] == "(" or tok.lower() in _CONNECTORS:
+                name_tokens.insert(0, tok)
+            else:
+                break
+            if len(name_tokens) >= 14:
+                break
+        # official titles have no "the" in the middle: the name starts after the last one
+        # ("Consider the Limitation Act" -> "Limitation Act")
+        for i in range(len(name_tokens) - 1, -1, -1):
+            if name_tokens[i].lower() == "the":
+                name_tokens = name_tokens[i + 1:]
+                break
+        while name_tokens and name_tokens[0].lower() in _CONNECTORS:
+            name_tokens.pop(0)
+        after = text[m.end():]
+        if m.group(1) == "Code" and not name_tokens:
+            fwd = _CODE_FORWARD_RE.match(after)
+            if not fwd:
+                continue                      # "the Code" on its own names nothing
+            name = "Code " + " ".join(fwd.group(1).split())
+            after = after[fwd.end():]
+        elif not name_tokens:
+            continue
+        else:
+            name = " ".join(name_tokens + [m.group(1)])
+        year = _YEAR_AFTER_RE.match(after)
+        found.append(ActMention(name, year.group(1) if year else None))
+    for m in _HI_ACT_RE.finditer(text):
+        found.append(ActMention(" ".join(m.group(1).split()), m.group(2), hindi=True))
+    return found
+
+
+def _matches(mention: ActMention, allowed: List[ActMention], context_words: Set[str]) -> bool:
+    if mention.hindi:
+        # Hindi name vs English titles: only the year can be compared; no year -> can't judge
+        return mention.year is None or any(a.year == mention.year for a in allowed)
+    # popular short names ("POSH Act, 2013", "RERA Act"): same year as a source Act, or the
+    # short name itself appears in the source text
+    short = [w for w in re.findall(r"[A-Za-z]+", mention.name) if w.lower() not in _STOP]
+    if len(short) == 1 and short[0].isupper() and len(short[0]) >= 2:
+        if short[0].lower() in context_words or (mention.year and any(a.year == mention.year for a in allowed)):
+            return True
+    kw = _keywords(mention.name)
+    abbrevs = {w for w in _words(mention.name) if w not in _STOP}
+    for a in allowed:
+        if a.hindi or (mention.year and a.year and a.year != mention.year):
+            continue
+        akw = _keywords(a.name)
+        if not akw:
+            continue
+        overlap = len(kw & akw) / max(1, min(len(kw), len(akw)))
+        if overlap >= 0.6 or (abbrevs and abbrevs <= (_initials(a.name) | akw)):
+            return True
+    return False
+
+
+def find_unverified_acts(texts: Iterable[str], allowed_context: str) -> List[str]:
+    """Act names in `texts` that match no Act named in `allowed_context`."""
+    allowed = find_act_mentions(allowed_context)
+    context_words = set(_words(allowed_context))
+    out: List[str] = []
+    for t in texts:
+        for mention in find_act_mentions(t):
+            label = mention.name + (f", {mention.year}" if mention.year else "")
+            if label not in out and not _matches(mention, allowed, context_words):
+                out.append(label)
+    return out
+
+
+# ── the context answers may cite from ──────────────────────────────────────────
+
 def research_context(state: dict) -> str:
-    """Text a generated answer may cite from: corpus results, statutory refs, case snippets."""
-    parts = [r.get("content", "") for r in state.get("research_results", [])]
-    parts += [r.get("content", "") for r in state.get("ipc_sections", [])]
-    parts += [r.get("content", "") for r in state.get("cited_sections", [])]
+    """Text a generated answer may cite from: corpus results (with their Act titles), statutory refs, case snippets."""
+    docs = list(state.get("research_results", [])) + list(state.get("ipc_sections", [])) \
+        + list(state.get("cited_sections", []))
+    parts = []
+    for r in docs:
+        act = (r.get("metadata") or {}).get("act")
+        if act:
+            parts.append(f"Source: {act}.")
+        parts.append(r.get("content", ""))
     parts += [c.get("snippet", "") for c in state.get("kanoon_cases", [])]
     return "\n".join(p for p in parts if p)

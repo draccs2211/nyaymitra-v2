@@ -1,0 +1,84 @@
+"""
+Sources list names the documents the answer was grounded on (not just "the corpus").
+No paid APIs. Run: pytest tests/test_sources.py -v
+"""
+import json
+
+import pytest
+
+from backend.agents.analysis import MAX_RESEARCH_DOCS, context_documents
+from backend.agents.verification import MAX_SOURCES, build_sources_list, source_label
+from backend.state import initial_state
+from tests.test_agent_outputs import analysis_json, fake_openai
+
+
+def doc(i, **meta):
+    return {"id": f"d{i}", "content": f"text {i}", "metadata": meta}
+
+
+STATUTE = {"doc_type": "statute_section", "act": "The Industrial Relations Code, 2020", "section": "70",
+           "source_url": "https://example.gov.in", "jurisdiction": "IN"}
+
+
+class TestSourceLabel:
+    @pytest.mark.parametrize("meta, expected", [
+        (STATUTE, "Industrial Relations Code, 2020 — Section 70"),
+        ({"doc_type": "ipc_section", "act": "Indian Penal Code, 1860", "section": "420"},
+         "Indian Penal Code, 1860 — Section 420 (with BNS equivalent)"),
+        ({"doc_type": "act", "act": "Consumer Protection Act, 2019",
+          "source_name": "NyayMitra curated summary (unverified — check official text)"},
+         "Consumer Protection Act, 2019 — curated summary (unverified)"),
+        ({"doc_type": "act", "act": "Right to Information Act, 2005", "source_name": "India Code"},
+         "Right to Information Act, 2005 — summary"),
+        ({"doc_type": "legal_guidance", "topic": "security_deposit", "jurisdiction": "IN-UP"},
+         "Guidance: Security deposit [UP only]"),
+        ({"doc_type": "helplines", "topic": "emergency"}, "Emergency helplines"),
+        ({"doc_type": "case_law", "court": "Supreme Court of India", "date": "2019-04-01"},
+         "Supreme Court of India 2019-04-01"),
+        ({}, "NyayMitra legal corpus"),
+    ])
+    def test_labels(self, meta, expected):
+        assert source_label(meta) == expected
+
+
+class TestBuildSourcesList:
+    def test_named_deduplicated_in_order(self):
+        docs = [doc(1, **STATUTE), doc(2, **STATUTE), doc(3, doc_type="legal_guidance", topic="retrenchment")]
+        assert build_sources_list([], docs) == [
+            "Industrial Relations Code, 2020 — Section 70", "Guidance: Retrenchment"]
+
+    def test_kanoon_first_and_capped(self):
+        kanoon = [{"title": "A v B", "url": "https://indiankanoon.org/doc/1/"}]
+        docs = [doc(i, doc_type="statute_section", act="BNS, 2023", section=str(i), source_url="https://x")
+                for i in range(20)]
+        out = build_sources_list(kanoon, docs)
+        assert out[0].startswith("A v B — https://indiankanoon.org/doc/1/")
+        assert len(out) == MAX_SOURCES
+
+    def test_fallback_when_nothing_retrieved(self):
+        assert build_sources_list([], []) == ["General legal knowledge — verify from official sources"]
+
+
+class TestContextDocuments:
+    def test_cited_first_then_top_research(self):
+        research = [doc(i, doc_type="legal_guidance", topic=f"t{i}") for i in range(6)]
+        cited = [doc(100 + i, **{**STATUTE, "section": "318", "act": "Bharatiya Nyaya Sanhita, 2023"})
+                 for i in range(3)]                          # 3 chunks of one provision -> first 2 used
+        docs = context_documents(initial_state(research_results=research, cited_sections=cited))
+        assert [d["id"] for d in docs] == ["d100", "d101"] + [f"d{i}" for i in range(MAX_RESEARCH_DOCS)]
+
+
+@pytest.mark.asyncio
+async def test_pipeline_answer_lists_named_sources(monkeypatch):
+    from backend.agents import analysis, orchestrator, research
+    from backend.pipeline import run_pipeline
+
+    monkeypatch.setattr(orchestrator, "OpenAI", fake_openai(json.dumps(
+        {"legal_domain": "labour", "requested_actions": ["research"], "language": "en"})))
+    monkeypatch.setattr(analysis, "OpenAI", fake_openai(analysis_json()))
+    monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: [
+        {"id": "irc:70", "content": "No worker ... shall be retrenched ...", "metadata": STATUTE}])
+    r = await run_pipeline("fired without notice after 2 years", "s", "u")
+    assert "Industrial Relations Code, 2020 — Section 70" in r["verified_sources"]
+    assert "Industrial Relations Code, 2020 — Section 70" in r["final_response"]
+    assert "NyayMitra Legal Database" not in r["final_response"]

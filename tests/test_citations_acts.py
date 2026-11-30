@@ -1,0 +1,90 @@
+"""
+Act-level citation guard: Acts named in an answer must be in the research sources.
+Sentences below are from real gpt-4o-mini answers (E2E run 2026-11-29). No paid APIs.
+Run: pytest tests/test_citations_acts.py -v
+"""
+import json
+
+import pytest
+
+from backend.utils.citations import find_act_mentions, find_unverified_acts, research_context
+from backend.state import initial_state
+from tests.test_agent_outputs import analysis_json, fake_openai
+
+CONTEXT = "\n".join([
+    "Source: The Industrial Relations Code, 2020.",
+    "No worker employed in any industry ... shall be retrenched by that employer until ...",
+    "Source: Code on Wages, 2019.",
+    "Source: The Sexual Harassment of Women at Workplace (Prevention, Prohibition and Redressal) Act, 2013.",
+    "The Industrial Disputes Act, 1947 has been repealed and replaced by the Industrial Relations Code, 2020.",
+    "Source: Uttar Pradesh Urban Buildings (Regulation of Letting, Rent and Eviction) Act, 1972.",
+    "Source: The Right to Information Act, 2005.",
+])
+
+
+class TestMentions:
+    def test_names_and_years(self):
+        got = [(m.name, m.year) for m in find_act_mentions(
+            "Under the Code on Wages, 2019 and the Limitation Act 1963. Consider the Code of Civil Procedure.")]
+        assert got == [("Code on Wages", "2019"), ("Limitation Act", "1963"), ("Code of Civil Procedure", None)]
+
+    def test_brackets_and_commas_inside_title(self):
+        [m] = find_act_mentions("UP Urban Buildings (Regulation of Letting, Rent and Eviction) Act, 1972 applies.")
+        assert m.name.startswith("UP Urban Buildings") and m.name.endswith("Act") and m.year == "1972"
+
+    def test_bare_code_is_not_an_act(self):
+        assert find_act_mentions("Under the Code, the employer must pay.") == []
+
+    def test_hindi(self):
+        [m] = find_act_mentions("उपभोक्ता संरक्षण अधिनियम, 2019 के तहत शिकायत करें।")
+        assert m.hindi and m.year == "2019"
+
+
+class TestUnverifiedActs:
+    @pytest.mark.parametrize("answer", [
+        "- The Industrial Disputes Act, 1947 - relevant for wrongful dismissal.",      # in sources (repealed: fix 3)
+        "- The Industrial Relations Code, 2020 - Section 70 outlines conditions.",
+        "File under the RTI Act, 2005.",                                                 # initials
+        "Section 70 of the IR Code applies.",
+        "- UP Urban Buildings Act: यदि मकान मालिक 30 दिनों के भीतर ...",                   # shorter title, no year
+        "Under the Code on Wages, 2019, wages must be paid.",
+        "The POSH Act, 2013 requires an Internal Committee.",                            # popular short name + year
+        "Sexual Harassment of Women at Workplace Act applies.",
+        "Under the Code, an employer must pay.",
+    ])
+    def test_acts_in_sources_pass(self, answer):
+        assert find_unverified_acts([answer], CONTEXT) == []
+
+    @pytest.mark.parametrize("answer, flagged", [
+        ("- The Shops and Establishments Act, 1953 - may provide additional protections.",
+         ["Shops and Establishments Act, 1953"]),
+        ("Consider the Limitation Act, 1963 and the Code of Civil Procedure.",
+         ["Limitation Act, 1963", "Code of Civil Procedure"]),
+        # Hindi names are checked by year only; 1986 matches no source Act (the 1986 Act was repealed)
+        ("उपभोक्ता संरक्षण अधिनियम, 1986 के तहत शिकायत करें।", ["उपभोक्ता संरक्षण अधिनियम, 1986"]),
+        ("The Industrial Relations Code, 2019 applies.", ["Industrial Relations Code, 2019"]),   # wrong year
+    ])
+    def test_acts_not_in_sources_flagged(self, answer, flagged):
+        assert find_unverified_acts([answer], CONTEXT) == flagged
+
+    def test_no_acts_no_flags(self):
+        assert find_unverified_acts(["Send a legal notice and wait 15 days."], CONTEXT) == []
+
+
+def test_research_context_includes_act_titles():
+    state = initial_state(research_results=[
+        {"id": "1", "content": "No worker ... shall be retrenched", "metadata": {"act": "The Industrial Relations Code, 2020"}}])
+    assert "Source: The Industrial Relations Code, 2020." in research_context(state)
+
+
+def test_analysis_flags_act_missing_from_sources(monkeypatch):
+    from backend.agents import analysis
+    monkeypatch.setattr(analysis, "OpenAI", fake_openai(analysis_json(
+        applicable_law=["The Shops and Establishments Act, 1953 - may apply",
+                        "The Industrial Relations Code, 2020 - Section 70"])))
+    state = initial_state(user_query="fired without notice", research_results=[
+        {"id": "1", "content": "Section 70. No worker ... shall be retrenched",
+         "metadata": {"act": "The Industrial Relations Code, 2020", "doc_type": "statute_section"}}])
+    out = analysis.analysis_agent(state)
+    assert "Shops and Establishments Act, 1953" in out["analysis_unverified_citations"]
+    assert not any("Industrial Relations" in c for c in out["analysis_unverified_citations"])
