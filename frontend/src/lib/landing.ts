@@ -13,7 +13,7 @@ export interface LandingCopy {
     sectionsOf: (n: string) => string;
   };
   demo: {
-    label: string; question: string; stages: string[]; summaryLabel: string; summary: string;
+    label: string; question: string; stages: string[];
     lawLabel: string; found: string; flagged: string; missingLabel: string; missing: string[]; replay: string;
   };
   product: {
@@ -44,8 +44,6 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       label: "Example research",
       question: "Client ko 2 saal baad bina notice ke nikaal diya, Kanpur ki factory. Kya remedy hai?",
       stages: ["Reading the question", "Searching the Acts", "Checking citations"],
-      summaryLabel: "Summary",
-      summary: "Retrenching a worker with a year or more of continuous service needs one month's notice, or wages in lieu, and retrenchment compensation.",
       lawLabel: "Applicable law",
       found: "Found in source",
       flagged: "Not in the sources, verify before citing",
@@ -129,8 +127,6 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       label: "शोध का उदाहरण",
       question: "Client ko 2 saal baad bina notice ke nikaal diya, Kanpur ki factory. Kya remedy hai?",
       stages: ["प्रश्न समझना", "अधिनियमों में खोज", "उद्धरणों की जाँच"],
-      summaryLabel: "सारांश",
-      summary: "एक वर्ष या अधिक निरंतर सेवा वाले कर्मकार की छंटनी के लिए एक माह का नोटिस या उसके बदले वेतन, और छंटनी प्रतिकर ज़रूरी है।",
       lawLabel: "लागू क़ानून",
       found: "स्रोत में मिला",
       flagged: "स्रोतों में नहीं, उद्धृत करने से पहले जाँचें",

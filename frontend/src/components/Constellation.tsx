@@ -31,8 +31,9 @@ interface Props {
   onReady?: (ok: boolean) => void;
 }
 
-/** Direction (from the sphere's centre) the cited section turns to: up, left, towards the viewer. */
-const FOCUS_DIR = new Vector3(-0.5, 0.36, 0.79).normalize();
+/** Direction (from the sphere's centre) the cited section turns to: towards the viewer and a little up,
+ *  which lands it in the open sky above the example card. */
+const FOCUS_DIR = new Vector3(0.1, 0.27, 0.96).normalize();
 
 const COLORS = {
   base: new Color("#9DB8A6"),
@@ -183,7 +184,7 @@ export function Constellation({ data, activeAct = null, highlights = [], anchorR
     // wide screens: sit up and to the right, clear of the example card below it
     const place = () => {
       const wide = host.clientWidth / Math.max(1, host.clientHeight) > 1.1;
-      group.position.set(wide ? 0.2 : 0, wide ? 0.6 : 0.4, 0);
+      group.position.set(wide ? 0.9 : 0, wide ? 1.0 : 0.4, 0);
     };
     scene.add(group);
 

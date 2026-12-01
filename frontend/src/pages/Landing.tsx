@@ -338,8 +338,6 @@ function Demo({ c, lang, onStage, anchorRef }: {
           ))}
         </ol>
         <div className={p.summary ? "lp-demo-answer show" : "lp-demo-answer"}>
-          <p className="lp-demo-k">{c.summaryLabel}</p>
-          <p className="lp-demo-summary">{c.summary}</p>
           <p className="lp-demo-k">{c.lawLabel}</p>
           <ul className="lp-demo-laws">
             {laws.map(([name, ok], i) => (

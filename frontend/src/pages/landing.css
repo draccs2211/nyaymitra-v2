@@ -89,7 +89,7 @@ html[lang="hi"] .lp-h2 { line-height: 1.25; letter-spacing: 0; }
 }
 .lp-hero-grid {
   display: grid; grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr); gap: 48px; align-items: end;
-  min-height: 560px;
+  min-height: 620px;
 }
 .lp-hero-copy { display: flex; flex-direction: column; gap: 26px; min-width: 0; align-self: center; }
 .lp-cta-row { display: flex; flex-wrap: wrap; gap: 12px; }
@@ -107,52 +107,59 @@ html[lang="hi"] .lp-h2 { line-height: 1.25; letter-spacing: 0; }
   font-size: 13px; line-height: 1.4; pointer-events: none; white-space: normal;
 }
 
-/* example card */
+/* example card: dark glass, so the constellation stays visible through and around it */
 .lp-demo {
-  margin: 0 0 8px; min-width: 0; max-width: 470px; justify-self: end; border-radius: 16px; overflow: hidden;
-  background: rgba(251, 249, 244, .97); color: var(--lp-text);
-  box-shadow: 0 40px 80px -30px rgba(0, 0, 0, .7), 0 0 0 1px rgba(207, 174, 114, .25);
+  margin: 0 0 8px; min-width: 0; width: 100%; max-width: 400px; justify-self: end; align-self: end;
+  border-radius: 16px; overflow: hidden; color: var(--lp-on-dark);
+  background: rgba(14, 28, 22, .58);
+  -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1);
+  border: 1px solid rgba(207, 174, 114, .22);
+  box-shadow: 0 30px 60px -30px rgba(0, 0, 0, .65);
 }
-.lp-demo-bar { display: flex; align-items: center; gap: 12px; padding: 12px 18px; border-bottom: 1px solid var(--lp-line); }
-.lp-demo-label { font-size: 13px; font-weight: 600; color: var(--lp-muted); }
+.lp-demo-bar { display: flex; align-items: center; gap: 12px; padding: 10px 16px; border-bottom: 1px solid rgba(233, 239, 234, .1); }
+.lp-demo-label { font-size: 13px; font-weight: 600; color: var(--lp-on-dark-muted); }
 .lp-replay {
-  margin-left: auto; min-height: 30px; padding: 0 12px; border: 1px solid var(--lp-line); border-radius: 999px;
-  background: #fff; color: var(--lp-green); font: 600 12px var(--lp-sans); cursor: pointer;
+  margin-left: auto; min-height: 28px; padding: 0 12px; border: 1px solid rgba(207, 174, 114, .35); border-radius: 999px;
+  background: transparent; color: var(--lp-brass); font: 600 12px var(--lp-sans); cursor: pointer;
 }
-.lp-replay:hover { border-color: var(--lp-green); }
-.lp-demo-body { display: flex; flex-direction: column; gap: 12px; padding: 18px 20px 20px; }
-.lp-demo-q { min-height: 3.1em; font-size: 15px; line-height: 1.55; color: var(--lp-text); }
-.lp-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -2px; background: var(--lp-green); animation: lp-blink 1s steps(1) infinite; }
+.lp-replay:hover { border-color: var(--lp-brass); }
+.lp-demo-body { display: flex; flex-direction: column; gap: 11px; padding: 14px 16px 16px; }
+.lp-demo-q { min-height: 3.1em; font-size: 14.5px; line-height: 1.55; color: #F3F1EA; }
+.lp-caret { display: inline-block; width: 2px; height: 1.05em; margin-left: 1px; vertical-align: -2px; background: var(--lp-brass); animation: lp-blink 1s steps(1) infinite; }
 @keyframes lp-blink { 50% { opacity: 0; } }
-.lp-demo-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: #9AA39C; }
+.lp-demo-stages { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12.5px; color: rgba(233, 239, 234, .45); }
 .lp-demo-stages li { display: inline-flex; align-items: center; gap: 6px; transition: color .3s; }
-.lp-demo-stages li.done { color: var(--lp-ok); }
-.lp-demo-stages li.active { color: var(--lp-green); font-weight: 600; }
+.lp-demo-stages li.done { color: #8FD0AE; }
+.lp-demo-stages li.active { color: #F3F1EA; font-weight: 600; }
 .lp-tick { width: 13px; height: 13px; border-radius: 50%; border: 1.5px solid currentColor; position: relative; }
 .lp-demo-stages li.done .lp-tick { background: currentColor; }
 .lp-demo-stages li.done .lp-tick::after {
-  content: ""; position: absolute; left: 3.5px; top: 1px; width: 3px; height: 6px; border: solid #fff; border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
+  content: ""; position: absolute; left: 3.5px; top: 1px; width: 3px; height: 6px; border: solid var(--lp-night); border-width: 0 1.5px 1.5px 0; transform: rotate(45deg);
 }
 .lp-demo-stages li.active .lp-tick { animation: lp-pulse 1s ease-in-out infinite; }
 @keyframes lp-pulse { 50% { transform: scale(.7); } }
-.lp-demo-answer { display: flex; flex-direction: column; gap: 7px; opacity: .14; transition: opacity .5s; }
-.lp-demo-answer.show { opacity: 1; }
-.lp-demo-k { font-size: 12.5px; font-weight: 700; color: var(--lp-brass-deep); }
-.lp-demo-summary { font: 400 16px/1.55 "Source Serif 4", var(--lp-display); color: var(--lp-text); margin-bottom: 4px; }
+/* collapsed while the example searches, so the card stays small and the sky stays open */
+.lp-demo-answer {
+  display: flex; flex-direction: column; gap: 7px; max-height: 0; overflow: hidden; opacity: 0;
+  transition: max-height .6s ease, opacity .5s;
+}
+.lp-demo-answer.show { max-height: 420px; opacity: 1; }
+.lp-demo-k { font-size: 12.5px; font-weight: 600; color: var(--lp-brass); }
 .lp-demo-laws { list-style: none; margin: 0 0 4px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .lp-demo-laws li {
-  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 8px 11px; border-radius: 10px;
-  border: 1px solid var(--lp-line); font-size: 13px; opacity: 0; transform: translateY(5px); transition: opacity .4s, transform .4s;
+  display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 12px; padding: 7px 10px; border-radius: 9px;
+  border: 1px solid rgba(233, 239, 234, .14); background: rgba(255, 255, 255, .03); font-size: 12.5px; color: #F3F1EA;
+  opacity: 0; transform: translateY(5px); transition: opacity .4s, transform .4s;
 }
 .lp-demo-laws li.show { opacity: 1; transform: none; }
 .lp-law { font-weight: 600; }
-.lp-demo-laws li.ok .lp-law-tag { color: var(--lp-ok); }
-.lp-demo-laws li.warn { background: #FBEDEC; border-color: #EBC4C4; }
-.lp-demo-laws li.warn .lp-law, .lp-demo-laws li.warn .lp-law-tag { color: var(--lp-warn); }
-.lp-law-tag { font-size: 12.5px; font-weight: 600; }
+.lp-demo-laws li.ok .lp-law-tag { color: #8FD0AE; }
+.lp-demo-laws li.warn { background: rgba(142, 42, 45, .28); border-color: rgba(235, 140, 140, .35); }
+.lp-demo-laws li.warn .lp-law, .lp-demo-laws li.warn .lp-law-tag { color: #F4B9B6; }
+.lp-law-tag { font-size: 12px; font-weight: 600; }
 .lp-demo-missing { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; opacity: 0; transition: opacity .5s; }
 .lp-demo-missing.show { opacity: 1; }
-.lp-chip { padding: 3px 10px; border-radius: 999px; background: #FBF4E4; border: 1px solid #EEDDB5; color: #6B4E00; font-size: 12.5px; font-weight: 600; }
+.lp-chip { padding: 2px 9px; border-radius: 999px; background: rgba(207, 174, 114, .12); border: 1px solid rgba(207, 174, 114, .35); color: #E8D2A3; font-size: 12px; font-weight: 600; }
 
 /* legend: the Acts, each lighting its cluster */
 .lp-legend-wrap { margin-top: 56px; padding-top: 22px; border-top: 1px solid rgba(233, 239, 234, .12); display: grid; grid-template-columns: minmax(0, 260px) minmax(0, 1fr); gap: 8px 40px; }
