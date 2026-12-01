@@ -102,3 +102,19 @@ class TestSectionNumbers:
     def test_cited_numbers(self, text, numbers):
         from backend.utils.citations import cited_numbers
         assert cited_numbers(text) == numbers
+
+
+class TestHindiActNames:
+    NO_ACTS = "Section 406 IPC / Section 316 BNS - Criminal breach of trust: imprisonment up to 3 years."
+
+    def test_transliterated_act_without_sources_flagged(self):
+        # 2026-12-01 live run: "रेंट कंट्रोल एक्ट" with sources naming no Act
+        answer = "- रेंट कंट्रोल एक्ट - किरायेदार रेंट कंट्रोल कोर्ट में शिकायत कर सकता है।"
+        flagged = find_unverified_acts([answer], self.NO_ACTS)
+        assert len(flagged) == 1 and flagged[0].endswith("रेंट कंट्रोल एक्ट")
+
+    def test_yearless_hindi_name_passes_when_sources_name_acts(self):
+        assert find_unverified_acts(["उपभोक्ता संरक्षण अधिनियम के तहत शिकायत करें।"], CONTEXT) == []
+
+    def test_pin_code_is_not_an_act(self):
+        assert find_unverified_acts(["कृपया पिन कोड लिखें।"], self.NO_ACTS) == []

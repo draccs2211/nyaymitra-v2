@@ -8,8 +8,9 @@ Two deterministic checks against the retrieved legal context:
 - Act names ("Shops and Establishments Act, 1953", "RTI Act, 2005", "उपभोक्ता
   संरक्षण अधिनियम, 2019") that match no Act in the context. English names must
   share the year (when given) and most of their words, or be its abbreviation;
-  Hindi names can't be compared word for word with English titles, so only
-  their year is checked.
+  Hindi names (अधिनियम / संहिता / एक्ट) can't be compared word for word with
+  English titles, so only their year is checked; a Hindi name without a year
+  is flagged only when the sources name no Act at all.
 This is string matching against sources, not classification: it flags, it
 never decides what the law is.
 """
@@ -48,7 +49,7 @@ _EN_ACT_RE = re.compile(r"\b(" + "|".join(_ACT_WORDS) + r")\b")
 _YEAR_AFTER_RE = re.compile(r"^\s*,?\s*(?:of\s+)?((?:18|19|20)\d{2})\b")
 # "Code on Wages", "Code of Civil Procedure": the name follows the word Code
 _CODE_FORWARD_RE = re.compile(r"^\s+((?:of|on)\s+(?:[A-Z][A-Za-z'’-]*\s*(?:and\s+)?){1,4})")
-_HI_ACT_RE = re.compile(r"([ऀ-ॿ][ऀ-ॿ\s]{0,60}?(?:अधिनियम|संहिता))\s*,?\s*((?:18|19|20)\d{2})?")
+_HI_ACT_RE = re.compile(r"([ऀ-ॿ][ऀ-ॿ\s]{0,60}?(?:अधिनियम|संहिता|एक्ट))\s*,?\s*((?:18|19|20)\d{2})?")
 _TOKEN_RE = re.compile(r"[A-Za-z][A-Za-z()'’.&-]*|&")
 
 
@@ -130,8 +131,11 @@ def find_act_mentions(text: str) -> List[ActMention]:
 
 def _matches(mention: ActMention, allowed: List[ActMention], context_words: Set[str]) -> bool:
     if mention.hindi:
-        # Hindi name vs English titles: only the year can be compared; no year -> can't judge
-        return mention.year is None or any(a.year == mention.year for a in allowed)
+        # Hindi name vs English titles: only the year can be compared. Without a year it can't
+        # be matched, but if the sources name no Act at all it cannot have come from them.
+        if mention.year is None:
+            return bool(allowed)
+        return any(a.year == mention.year for a in allowed)
     # popular short names ("POSH Act, 2013", "RERA Act"): same year as a source Act, or the
     # short name itself appears in the source text
     short = [w for w in re.findall(r"[A-Za-z]+", mention.name) if w.lower() not in _STOP]
