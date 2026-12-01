@@ -1,16 +1,41 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
+import type { ConstellationData, SectionRef } from "../components/Constellation";
 import { LangToggle } from "../components/LangToggle";
 import { ScalesIcon } from "../components/Layout";
 import { useI18n } from "../lib/i18n";
-import { ACTS, LANDING, type LandingCopy } from "../lib/landing";
+import { LANDING, LANDING_IMAGES, type LandingCopy } from "../lib/landing";
 import "./landing.css";
+
+// three.js loads only here, after the page itself has rendered
+const Constellation = lazy(() => import("../components/Constellation").then((m) => ({ default: m.Constellation })));
+
+const IRC = "The Industrial Relations Code, 2020";
+const WAGES = "The Code on Wages, 2019";
+/** Sections the example answer cites (both are in the corpus). */
+const DEMO_CITES: SectionRef[] = [{ act: IRC, section: "70" }, { act: WAGES, section: "17" }];
+
+export type DemoStage = "typing" | "searching" | "checking" | "answered";
+
+function reducedMotion(): boolean {
+  try {
+    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  } catch {
+    return false;
+  }
+}
 
 /** Public home page for signed-out visitors. */
 export function Landing() {
   const { lang } = useI18n();
   const c = LANDING[lang];
   const [scrolled, setScrolled] = useState(false);
+  const [data, setData] = useState<ConstellationData | null>(null);
+  const [legendAct, setLegendAct] = useState<string | null>(null);
+  const [scanAct, setScanAct] = useState<string | null>(null);
+  const [stage, setStage] = useState<DemoStage>("answered");
+  const [webgl, setWebgl] = useState(true);
+  const anchorRef = useRef<HTMLLIElement>(null);
 
   useEffect(() => {
     const onScroll = () => setScrolled(window.scrollY > 24);
@@ -19,11 +44,41 @@ export function Landing() {
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
 
+  useEffect(() => {
+    let live = true;
+    fetch("/data/constellation.json")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => { if (live && d?.acts) setData(d); })
+      .catch(() => { /* the page reads fine without the constellation */ });
+    return () => { live = false; };
+  }, []);
+
+  // While the example "searches the Acts", light each Act's cluster in turn
+  useEffect(() => {
+    if (stage !== "searching" || !data) { setScanAct(null); return; }
+    let i = 0;
+    const timer = window.setInterval(() => {
+      setScanAct(data.acts[i % data.acts.length].title);
+      i++;
+    }, 140);
+    return () => window.clearInterval(timer);
+  }, [stage, data]);
+
+  const counts = useMemo(() => {
+    if (!data) return null;
+    const sections = data.acts.reduce((n, a) => n + a.sections.length, 0);
+    return { sections: sections.toLocaleString(lang === "hi" ? "hi-IN" : "en-IN"), acts: data.acts.length };
+  }, [data, lang]);
+
+  const answered = stage === "answered";
+  const activeAct = legendAct ?? scanAct ?? (answered ? IRC : null);
+  const highlights = useMemo(() => (answered ? DEMO_CITES : []), [answered]);
+
   return (
     <div className="lp">
       <header className={scrolled ? "lp-nav lp-nav-solid" : "lp-nav"}>
         <div className="lp-wrap lp-nav-inner">
-          <a href="#top" className="lp-logo"><ScalesIcon size={30} /><span>NyayMitra</span></a>
+          <a href="#top" className="lp-logo"><ScalesIcon size={28} /><span>NyayMitra</span></a>
           <nav className="lp-links" aria-label={c.nav.menu}>
             <a href="#product">{c.nav.product}</a>
             <a href="#how">{c.nav.how}</a>
@@ -32,72 +87,109 @@ export function Landing() {
           </nav>
           <div className="lp-nav-actions">
             <LangToggle />
-            <Link to="/login" className="lp-btn lp-btn-ghost">{c.nav.signIn}</Link>
-            <Link to="/invite" className="lp-btn lp-btn-gold lp-hide-sm">{c.nav.join}</Link>
+            <Link to="/login" className="lp-btn lp-btn-quiet">{c.nav.signIn}</Link>
+            <Link to="/invite" className="lp-btn lp-btn-brass lp-hide-sm">{c.nav.join}</Link>
           </div>
         </div>
       </header>
 
       <main>
         <section className="lp-hero" id="top">
+          <div className="lp-sky" aria-hidden={!data}>
+            {data && webgl && (
+              <Suspense fallback={null}>
+                <Constellation data={data} activeAct={activeAct} highlights={highlights} anchorRef={anchorRef}
+                  anchorLabel={`Industrial Relations Code 2020, ${lang === "hi" ? "धारा" : "s."}${lang === "hi" ? " " : ""}70`}
+                  onReady={setWebgl}
+                  describe={(act, [num, title]) =>
+                    `${act.short}, ${lang === "hi" ? "धारा" : "Section"} ${num}${title ? `: ${title}` : ""}`} />
+              </Suspense>
+            )}
+          </div>
+
           <div className="lp-wrap lp-hero-grid">
             <div className="lp-hero-copy">
-              <p className="lp-eyebrow">{c.hero.eyebrow}</p>
-              <h1 className="lp-display">
-                {c.hero.titleA}<em>{c.hero.titleEm}</em>{c.hero.titleB}
-              </h1>
-              <p className="lp-lead">{c.hero.lead}</p>
+              <h1 className="lp-display">{c.hero.title}</h1>
+              {counts && <p className="lp-lead">{c.hero.lead(counts.sections, counts.acts)}</p>}
               <div className="lp-cta-row">
-                <Link to="/login" className="lp-btn lp-btn-gold lp-btn-lg">{c.nav.signIn}</Link>
-                <Link to="/invite" className="lp-btn lp-btn-outline lp-btn-lg">{c.nav.join}</Link>
+                <Link to="/login" className="lp-btn lp-btn-brass lp-btn-lg">{c.nav.signIn}</Link>
+                <Link to="/invite" className="lp-btn lp-btn-line lp-btn-lg">{c.nav.join}</Link>
               </div>
-              <p className="lp-langs" lang="hi">{c.hero.langs}</p>
             </div>
-            <Demo c={c.demo} lang={lang} />
+            <Demo c={c.demo} lang={lang} onStage={setStage} anchorRef={anchorRef} />
           </div>
+
+          {data && (
+            <div className="lp-wrap lp-legend-wrap">
+              <p className="lp-hint">{c.hero.hint}</p>
+              <h2 className="lp-legend-title">{c.hero.legend}</h2>
+              <ul className="lp-legend">
+                {data.acts.map((a) => (
+                  <li key={a.title}>
+                    <button type="button" aria-pressed={activeAct === a.title}
+                      onMouseEnter={() => setLegendAct(a.title)} onMouseLeave={() => setLegendAct(null)}
+                      onFocus={() => setLegendAct(a.title)} onBlur={() => setLegendAct(null)}
+                      title={a.title}>
+                      <span className="lp-legend-name">{a.short}</span>
+                      <span className="lp-legend-count">
+                        {c.hero.sectionsOf(a.sections.length.toLocaleString(lang === "hi" ? "hi-IN" : "en-IN"))}
+                      </span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
-        <section className="lp-acts" aria-label={c.acts.label}>
-          <p className="lp-acts-label">{c.acts.label}</p>
-          <div className="lp-marquee">
-            <ul className="lp-marquee-track">
-              {[...ACTS, ...ACTS].map((a, i) => (
-                <li key={i} aria-hidden={i >= ACTS.length ? true : undefined}>{a}</li>
-              ))}
-            </ul>
-          </div>
-        </section>
-
-        <section className="lp-section" id="product">
+        <section className="lp-section lp-product" id="product">
           <div className="lp-wrap">
-            <h2 className="lp-h2 lp-h2-wide">{c.features.title}</h2>
-            <div className="lp-features">
-              {c.features.items.map((f, i) => (
-                <article key={f.title} className={i % 2 ? "lp-feature lp-feature-flip" : "lp-feature"}>
-                  <div className="lp-feature-copy">
-                    <p className="lp-kicker">{f.kicker}</p>
-                    <h3 className="lp-h3">{f.title}</h3>
-                    <p className="lp-body">{f.body}</p>
-                  </div>
-                  <div className="lp-feature-visual" aria-hidden="true">
-                    {i === 0 && <SourcesVignette c={c} />}
-                    {i === 1 && <FactsVignette c={c} />}
-                    {i === 2 && <DraftVignette c={c} lang={lang} />}
-                  </div>
-                </article>
-              ))}
+            <div className="lp-section-head">
+              <h2 className="lp-h2">{c.product.title}</h2>
+              <p className="lp-sub">{c.product.lead}</p>
+            </div>
+            <div className="lp-product-grid">
+              <figure className="lp-shot">
+                <div className="lp-shot-frame">
+                  <span className="lp-shot-bar" aria-hidden="true"><i /><i /><i /></span>
+                  <SlotImage src={LANDING_IMAGES.product} alt={c.product.imageAlt} className="lp-shot-img" />
+                  {MARKERS.map((m, i) => (
+                    <span key={i} className="lp-marker" style={{ left: `${m.x}%`, top: `${m.y}%` }} aria-hidden="true">
+                      {i + 1}
+                    </span>
+                  ))}
+                </div>
+                <figcaption>{c.product.caption}</figcaption>
+              </figure>
+              <ol className="lp-callouts">
+                {c.product.callouts.map((co, i) => (
+                  <li key={co.title}>
+                    <span className="lp-marker lp-marker-static" aria-hidden="true">{i + 1}</span>
+                    <div>
+                      <h3>{co.title}</h3>
+                      <p>{co.body}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
             </div>
           </div>
         </section>
 
-        <section className="lp-section lp-how" id="how">
+        <section className="lp-statement" aria-label={c.statement.imageAlt}>
+          <SlotImage src={LANDING_IMAGES.statement} alt={c.statement.imageAlt} className="lp-bg-img" />
+          <div className="lp-wrap">
+            <p className="lp-statement-line">{c.statement.line}</p>
+          </div>
+        </section>
+
+        <section className="lp-section" id="how">
           <div className="lp-wrap">
             <h2 className="lp-h2">{c.how.title}</h2>
-            <p className="lp-sub">{c.how.lead}</p>
             <ol className="lp-steps">
               {c.how.steps.map((s, i) => (
                 <li key={s.title}>
-                  <span className="lp-step-num">{i + 1}</span>
+                  <span className="lp-step-num">{(i + 1).toLocaleString(lang === "hi" ? "hi-IN" : "en-IN")}</span>
                   <h3>{s.title}</h3>
                   <p>{s.body}</p>
                 </li>
@@ -107,18 +199,19 @@ export function Landing() {
         </section>
 
         <section className="lp-section lp-dark" id="safeguards">
-          <div className="lp-wrap">
-            <h2 className="lp-h2">{c.safeguards.title}</h2>
-            <p className="lp-sub">{c.safeguards.lead}</p>
-            <ul className="lp-guards">
-              {c.safeguards.items.map((g, i) => (
-                <li key={g.title}>
-                  <span className="lp-guard-icon">{GUARD_ICONS[i % GUARD_ICONS.length]}</span>
-                  <h3>{g.title}</h3>
-                  <p>{g.body}</p>
-                </li>
+          <div className="lp-wrap lp-guard-grid">
+            <div className="lp-section-head">
+              <h2 className="lp-h2">{c.safeguards.title}</h2>
+              <p className="lp-sub">{c.safeguards.lead}</p>
+            </div>
+            <dl className="lp-guards">
+              {c.safeguards.items.map((g) => (
+                <div key={g.title}>
+                  <dt>{g.title}</dt>
+                  <dd>{g.body}</dd>
+                </div>
               ))}
-            </ul>
+            </dl>
           </div>
         </section>
 
@@ -151,12 +244,13 @@ export function Landing() {
         </section>
 
         <section className="lp-final">
+          <SlotImage src={LANDING_IMAGES.cta} alt={c.cta.imageAlt} className="lp-bg-img" />
           <div className="lp-wrap lp-final-inner">
             <h2 className="lp-display lp-display-sm">{c.cta.title}</h2>
             <p className="lp-lead">{c.cta.body}</p>
             <div className="lp-cta-row">
-              <Link to="/login" className="lp-btn lp-btn-gold lp-btn-lg">{c.nav.signIn}</Link>
-              <Link to="/invite" className="lp-btn lp-btn-outline lp-btn-lg">{c.nav.join}</Link>
+              <Link to="/login" className="lp-btn lp-btn-brass lp-btn-lg">{c.nav.signIn}</Link>
+              <Link to="/invite" className="lp-btn lp-btn-line lp-btn-lg">{c.nav.join}</Link>
             </div>
           </div>
         </section>
@@ -173,20 +267,25 @@ export function Landing() {
   );
 }
 
-// ─── Hero demo: one orchestrated sequence ────────────────────────────────────
+/** Where the numbered markers sit on the product screenshot (percent of the image). */
+const MARKERS = [{ x: 86, y: 17 }, { x: 86, y: 65 }, { x: 86, y: 85 }];
+
+/** An image the owner supplies. If the file is missing, the slot disappears instead of showing a broken image. */
+function SlotImage({ src, alt, className }: { src: string; alt: string; className: string }) {
+  const [missing, setMissing] = useState(false);
+  if (missing) return null;
+  return <img src={src} alt={alt} className={className} loading="lazy" decoding="async" onError={() => setMissing(true)} />;
+}
+
+// ─── Hero example: one orchestrated sequence ────────────────────────────────
 
 const TYPE_MS = 22;
 type Phase = { typed: number; stage: number; summary: boolean; laws: number; missing: boolean };
 
-function reducedMotion(): boolean {
-  try {
-    return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-  } catch {
-    return false;
-  }
-}
-
-function Demo({ c, lang }: { c: LandingCopy["demo"]; lang: string }) {
+function Demo({ c, lang, onStage, anchorRef }: {
+  c: LandingCopy["demo"]; lang: string; onStage: (s: DemoStage) => void;
+  anchorRef: RefObject<HTMLLIElement | null>;
+}) {
   const full: Phase = { typed: c.question.length, stage: c.stages.length, summary: true, laws: 3, missing: true };
   const [p, setP] = useState<Phase>(full);
   const [run, setRun] = useState(0);
@@ -194,36 +293,35 @@ function Demo({ c, lang }: { c: LandingCopy["demo"]; lang: string }) {
   useEffect(() => {
     if (reducedMotion()) {
       setP(full);
+      onStage("answered");
       return;
     }
     const timers: number[] = [];
     const at = (ms: number, fn: () => void) => timers.push(window.setTimeout(fn, ms));
     setP({ typed: 0, stage: 0, summary: false, laws: 0, missing: false });
-    let t = 350;
-    for (let i = 1; i <= c.question.length; i++) {
-      at(t + i * TYPE_MS, () => setP((x) => ({ ...x, typed: i })));
-    }
+    onStage("typing");
+    let t = 500;
+    for (let i = 1; i <= c.question.length; i++) at(t + i * TYPE_MS, () => setP((x) => ({ ...x, typed: i })));
     t += c.question.length * TYPE_MS + 300;
-    c.stages.forEach((_, i) => at(t + i * 650, () => setP((x) => ({ ...x, stage: i + 1 }))));
-    t += c.stages.length * 650 + 150;
-    at(t, () => setP((x) => ({ ...x, summary: true })));
-    [1, 2, 3].forEach((n) => at(t + 500 + n * 420, () => setP((x) => ({ ...x, laws: n }))));
-    at(t + 500 + 4 * 420, () => setP((x) => ({ ...x, missing: true })));
+    at(t, () => { setP((x) => ({ ...x, stage: 1 })); onStage("searching"); });
+    at(t + 1900, () => { setP((x) => ({ ...x, stage: 2 })); onStage("checking"); });
+    at(t + 2600, () => { setP((x) => ({ ...x, stage: 3, summary: true })); onStage("answered"); });
+    [1, 2, 3].forEach((n) => at(t + 2900 + n * 380, () => setP((x) => ({ ...x, laws: n }))));
+    at(t + 2900 + 4 * 380, () => setP((x) => ({ ...x, missing: true })));
     return () => timers.forEach(clearTimeout);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [run, lang]);
 
   const typing = p.typed < c.question.length;
   const laws: [string, boolean][] = [
-    ["Industrial Relations Code, 2020 · s.70", true],
-    ["Code on Wages, 2019 · s.17", true],
-    ["Industrial Disputes Act, 1947 · s.25F", false],
+    ["Industrial Relations Code, 2020, s.70", true],
+    ["Code on Wages, 2019, s.17", true],
+    ["Industrial Disputes Act, 1947, s.25F", false],
   ];
 
   return (
     <figure className="lp-demo" aria-label={c.label}>
       <div className="lp-demo-bar">
-        <span className="lp-demo-dots" aria-hidden="true"><i /><i /><i /></span>
         <span className="lp-demo-label">{c.label}</span>
         <button type="button" className="lp-replay" onClick={() => setRun((r) => r + 1)}>{c.replay}</button>
       </div>
@@ -245,94 +343,25 @@ function Demo({ c, lang }: { c: LandingCopy["demo"]; lang: string }) {
           <p className="lp-demo-k">{c.lawLabel}</p>
           <ul className="lp-demo-laws">
             {laws.map(([name, ok], i) => (
-              <li key={name} className={(i < p.laws ? "show " : "") + (ok ? "ok" : "warn")}>
+              <li key={name} ref={i === 0 ? anchorRef : undefined}
+                className={(i < p.laws ? "show " : "") + (ok ? "ok" : "warn")}>
                 <span className="lp-law">{name}</span>
                 <span className="lp-law-tag">{ok ? c.found : c.flagged}</span>
               </li>
             ))}
           </ul>
-          <div className={p.missing ? "lp-demo-missing show" : "lp-demo-missing"}>
-            <span className="lp-demo-k">{c.missingLabel}</span>
-            {c.missing.map((m) => <span key={m} className="lp-chip">{m}</span>)}
-          </div>
+          <Missing c={c} show={p.missing} />
         </div>
       </div>
     </figure>
   );
 }
 
-// ─── Feature vignettes (illustrations built from the product's own UI) ───────
-
-function Vignette({ title, children, badge }: { title: string; children: ReactNode; badge?: ReactNode }) {
+function Missing({ c, show }: { c: LandingCopy["demo"]; show: boolean }): ReactNode {
   return (
-    <div className="lp-vig">
-      <div className="lp-vig-head"><span>{title}</span>{badge}</div>
-      {children}
+    <div className={show ? "lp-demo-missing show" : "lp-demo-missing"}>
+      <span className="lp-demo-k">{c.missingLabel}</span>
+      {c.missing.map((m) => <span key={m} className="lp-chip">{m}</span>)}
     </div>
   );
 }
-
-function SourcesVignette({ c }: { c: LandingCopy }) {
-  return (
-    <Vignette title={c.features.sources.title}>
-      <ul className="lp-vig-sources">
-        {c.features.sources.rows.map((r) => (
-          <li key={r}><span className="lp-vig-check" />{r}</li>
-        ))}
-      </ul>
-      {/* exact text, data/legal_corpus/industrial_relations_code_2020.md, Section 70(a) */}
-      <blockquote className="lp-vig-quote">
-        “…the worker has been given one month's notice in writing indicating the reasons for retrenchment…”
-        <cite>Industrial Relations Code, 2020 · s.70(a)</cite>
-      </blockquote>
-    </Vignette>
-  );
-}
-
-function FactsVignette({ c }: { c: LandingCopy }) {
-  const f = c.features.facts;
-  return (
-    <Vignette title={f.title}>
-      <div className="lp-vig-correct">
-        <span className="lp-vig-note">{f.corrected}</span>
-        <span><s>{f.old}</s> <strong>{f.now}</strong></span>
-      </div>
-      <ul className="lp-vig-facts">{f.rows.map((r) => <li key={r}>{r}</li>)}</ul>
-    </Vignette>
-  );
-}
-
-function DraftVignette({ c, lang }: { c: LandingCopy; lang: string }) {
-  const d = c.features.draft;
-  return (
-    <Vignette title={d.title} badge={<span className="lp-stamp">{d.approved}</span>}>
-      <div className="lp-vig-paper" lang={lang}>
-        <p className="lp-vig-paper-title">LEGAL NOTICE · कानूनी नोटिस</p>
-        <p>To, The Managing Director, ABC Industries, <mark>Plot 14, Panki Industrial Area, Kanpur</mark></p>
-        <p>My client was employed with you from <mark>3 January 2024</mark> and rendered continuous service…</p>
-      </div>
-      <div className="lp-vig-foot">
-        <span>{d.blanks}</span>
-        <span className="lp-vig-dl"><b>{d.word}</b><b>{d.pdf}</b></span>
-      </div>
-    </Vignette>
-  );
-}
-
-// ─── Icons ───────────────────────────────────────────────────────────────────
-
-function G({ children }: { children: ReactNode }) {
-  return (
-    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6"
-      strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{children}</svg>
-  );
-}
-
-const GUARD_ICONS = [
-  <G key="a"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z" /><path d="M9 12l2 2 4-4" /></G>,
-  <G key="b"><path d="M12 4v16M5 8h14" /><path d="M7 8l-3 6a3 3 0 0 0 6 0zM17 8l-3 6a3 3 0 0 0 6 0z" /></G>,
-  <G key="c"><circle cx="9" cy="8" r="3.5" /><path d="M3 20a6 6 0 0 1 12 0" /><path d="M16 11l2 2 4-4" /></G>,
-  <G key="d"><ellipse cx="12" cy="6" rx="7" ry="3" /><path d="M5 6v6c0 1.7 3.1 3 7 3s7-1.3 7-3V6" /><path d="M5 12v6c0 1.7 3.1 3 7 3" /></G>,
-  <G key="e"><rect x="5" y="11" width="14" height="10" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></G>,
-  <G key="f"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></G>,
-];
