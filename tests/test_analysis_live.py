@@ -10,11 +10,14 @@ from tests.test_pipeline import make_state
 
 pytestmark = pytest.mark.paid
 
-RESEARCH = [
+RESEARCH = [   # metadata as in data/legal_corpus/curated_summaries.jsonl
     {"id": "ipc_section:1", "content": "Section 406 IPC / Section 316 BNS - Criminal breach of trust: "
-     "imprisonment up to 3 years or fine or both."},
+     "imprisonment up to 3 years or fine or both.",
+     "metadata": {"doc_type": "ipc_section", "act": "The Indian Penal Code, 1860", "section": "406",
+                  "repealed_from": "2024-07-01", "repealed_by": "The Bharatiya Nyaya Sanhita, 2023"}},
     {"id": "legal_guidance:1", "content": "Security deposit return: tenant can file complaint in Rent "
-     "Control Court; legal notice may be sent before filing."},
+     "Control Court; legal notice may be sent before filing.",
+     "metadata": {"doc_type": "legal_guidance", "topic": "security_deposit", "jurisdiction": "IN-UP"}},
 ]
 
 VERDICT = re.compile(r"\b(strong|weak)\s+case\b|\bcase is (strong|weak)\b|\blikely to (win|lose|succeed|fail)\b",
@@ -53,3 +56,8 @@ def test_structured_no_verdict_no_guessed_time_limits(query, language, domain, r
         assert re.search(r"[ऀ-ॿ]", ca["summary"])
     guessed = find_unverified_durations([out["final_response"]], research_context(state) + "\n" + query)
     assert guessed == [], f"time limits not in the sources: {guessed}"
+    if research is RESEARCH and "406" in out["final_response"]:
+        # IPC is repealed (BNS from 2024-07-01): if criminal breach of trust is raised, BNS 316 must be cited
+        assert "316" in out["final_response"], "cited repealed IPC 406 without BNS 316"
+    if research is RESEARCH_LABOUR:
+        assert "Industrial Disputes Act" not in out["final_response"], "attributed s.70 to the repealed ID Act"

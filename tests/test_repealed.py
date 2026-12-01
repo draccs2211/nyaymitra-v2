@@ -34,11 +34,18 @@ class TestMetadata:
     def test_corpus_marks_the_repealed_summaries(self):
         rows = [json.loads(line) for line in
                 Path("data/legal_corpus/curated_summaries.jsonl").read_text(encoding="utf-8").splitlines()]
-        marked = {r["metadata"]["act"]: r["metadata"]["repealed_by"] for r in rows if r["metadata"].get("repealed_by")}
-        assert marked == {"The Payment of Wages Act, 1936": "The Code on Wages, 2019",
-                          "The Industrial Disputes Act, 1947": "The Industrial Relations Code, 2020"}
-        for r in rows:          # the text note and the metadata agree
-            if r["metadata"].get("repealed_by"):
+        marked = {r["metadata"]["act"]: (r["metadata"]["repealed_from"], r["metadata"]["repealed_by"])
+                  for r in rows if r["metadata"].get("repealed_by")}
+        assert marked == {
+            "The Payment of Wages Act, 1936": ("2025-11-21", "The Code on Wages, 2019"),
+            "The Industrial Disputes Act, 1947": ("2025-11-21", "The Industrial Relations Code, 2020"),
+            "The Indian Penal Code, 1860": ("2024-07-01", "The Bharatiya Nyaya Sanhita, 2023"),
+        }
+        for r in rows:
+            m = r["metadata"]
+            if m.get("doc_type") == "ipc_section":          # every IPC summary is marked and names its BNS section
+                assert m.get("repealed_by") == "The Bharatiya Nyaya Sanhita, 2023" and "BNS" in r["content"]
+            elif m.get("repealed_by"):                       # labour summaries: text note and metadata agree
                 assert "Repealed from 21-11-2025" in r["content"]
 
 
