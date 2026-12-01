@@ -64,7 +64,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     },
     statement: {
       line: "If NyayMitra cannot find a section for something, it says so instead of guessing.",
-      imageAlt: "Shelves of law reports in a library.",
+      imageAlt: "Old leather-bound books behind the glass door of a library cabinet.",
     },
     how: {
       title: "How a matter moves through NyayMitra",
@@ -108,7 +108,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     cta: {
       title: "Ready when your firm is.",
       body: "Access is by invitation. If your firm already uses NyayMitra, sign in or join with the code your admin sent you. New firms are set up by the NyayMitra team, who send the first admin invite.",
-      imageAlt: "Bound volumes of Indian statutes.",
+      imageAlt: "A gavel on a wooden desk while a judge writes in the background.",
     },
     footer: { note: "For advocates and law firms. NyayMitra assists legal research; it does not replace a lawyer's judgment." },
   },
@@ -147,7 +147,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     },
     statement: {
       line: "अगर NyayMitra को किसी बात के लिए धारा नहीं मिलती, तो वह अनुमान लगाने के बजाय यही बताता है।",
-      imageAlt: "पुस्तकालय में विधि रिपोर्टों की अलमारियाँ।",
+      imageAlt: "पुस्तकालय की अलमारी के शीशे के पीछे चमड़े की जिल्द वाली पुरानी किताबें।",
     },
     how: {
       title: "NyayMitra में एक मामला कैसे आगे बढ़ता है",
@@ -191,7 +191,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     cta: {
       title: "आपकी फ़र्म के लिए तैयार।",
       body: "प्रवेश आमंत्रण से होता है। अगर आपकी फ़र्म पहले से NyayMitra का उपयोग करती है, तो साइन इन करें या एडमिन से मिले कोड से जुड़ें। नई फ़र्मों को NyayMitra टीम जोड़ती है, जो पहला एडमिन आमंत्रण भेजती है।",
-      imageAlt: "भारतीय अधिनियमों के जिल्दबंद खंड।",
+      imageAlt: "लकड़ी की मेज़ पर रखा हथौड़ा, पीछे लिखते हुए न्यायाधीश।",
     },
     footer: { note: "अधिवक्ताओं और विधि फ़र्मों के लिए। NyayMitra कानूनी शोध में सहायता करता है; यह वकील के विवेक का स्थान नहीं लेता।" },
   },
