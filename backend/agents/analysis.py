@@ -44,6 +44,9 @@ Rules:
 - Cite statutory provisions ONLY if they appear in the LEGAL CONTEXT. Never cite case law
   that is not listed there. If another provision might apply, put it in uncertainties as
   something to verify, without asserting it.
+- applicable_law lists Acts and sections named in the LEGAL CONTEXT. Sources marked
+  [Background note ...] are guidance, not provisions: never list the note itself as law; name
+  the Act it refers to only if the context names that Act.
 - Never invent durations, deadlines, limitation periods or response times anywhere in the answer
   (timeline, action_plan, costs or elsewhere). State a time limit only if it appears in the LEGAL
   CONTEXT, and name the provision it comes from. If a time limit matters but is not in the
@@ -101,7 +104,13 @@ def source_tags(metadata: dict) -> str:
     then whether it is repealed or state-only.
     """
     m = metadata or {}
-    tags = f"[{source_label(m, with_status=False)}] " if m.get("act") or m.get("topic") else ""
+    tags = ""
+    if m.get("act") or m.get("topic"):
+        label = source_label(m, with_status=False)
+        if m.get("doc_type") in ("statute_section", "ipc_section"):
+            tags = f"[{label}] "
+        else:   # guidance notes and summaries are background, never a provision to cite
+            tags = f"[Background note ({label}) — not a statutory provision] "
     if m.get("repealed_by"):
         tags += (f"[REPEALED from {m.get('repealed_from', '')} by {m['repealed_by']} — "
                  "not current law for later events] ")

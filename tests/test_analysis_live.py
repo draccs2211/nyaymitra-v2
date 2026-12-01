@@ -59,5 +59,7 @@ def test_structured_no_verdict_no_guessed_time_limits(query, language, domain, r
     if research is RESEARCH and "406" in out["final_response"]:
         # IPC is repealed (BNS from 2024-07-01): if criminal breach of trust is raised, BNS 316 must be cited
         assert "316" in out["final_response"], "cited repealed IPC 406 without BNS 316"
+    assert not any("Guidance:" in law or "Background note" in law for law in ca.get("applicable_law", [])), \
+        "listed a guidance note as applicable law"
     if research is RESEARCH_LABOUR:
         assert "Industrial Disputes Act" not in out["final_response"], "attributed s.70 to the repealed ID Act"

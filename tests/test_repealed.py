@@ -56,7 +56,8 @@ class TestPrompt:
             {"id": "1", "content": long_text, "metadata": IDA}])
         prompt = analysis._build_prompt(state)
         line = next(ln for ln in prompt.splitlines() if "x" * 50 in ln)
-        assert line.startswith("- [Guidance: Wrongful termination — Industrial Disputes Act, 1947] "
+        assert line.startswith("- [Background note (Guidance: Wrongful termination — Industrial Disputes Act, 1947) "
+                               "— not a statutory provision] "
                                "[REPEALED from 2025-11-21 by The Industrial Relations Code, 2020")
         assert "Repealed from 21-11-2025" not in line            # the text note itself is cut off
 
@@ -64,9 +65,16 @@ class TestPrompt:
         assert "[REPEALED ...] are no longer current law" in analysis.SYSTEM_PROMPT
 
     def test_current_law_has_no_repeal_tag(self):
-        assert analysis.source_tags({"act": "The Industrial Relations Code, 2020"}) == \
-            "[Industrial Relations Code, 2020] "
+        assert analysis.source_tags({"doc_type": "statute_section", "act": "The Industrial Relations Code, 2020",
+                                     "section": "70"}) == "[Industrial Relations Code, 2020 — Section 70] "
         assert analysis.source_tags({"jurisdiction": "IN-UP"}) == "[applies only in IN-UP] "
+
+    def test_guidance_is_marked_as_background_not_law(self):
+        # 2026-12-01 live run listed "Guidance: Security deposit" under applicable law
+        tags = analysis.source_tags({"doc_type": "legal_guidance", "topic": "security_deposit", "jurisdiction": "IN-UP"})
+        assert tags == ("[Background note (Guidance: Security deposit) — not a statutory provision] "
+                        "[applies only in IN-UP] ")
+        assert "never list the note itself as law" in analysis.SYSTEM_PROMPT
 
     def test_statute_text_is_named_with_its_act(self):
         # 2026-12-01 live run: bare "Section 70 — ..." text was attributed to the Industrial Disputes Act
