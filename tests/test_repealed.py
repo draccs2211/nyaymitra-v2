@@ -48,16 +48,27 @@ class TestPrompt:
         state = initial_state(user_query="fired", research_results=[
             {"id": "1", "content": long_text, "metadata": IDA}])
         prompt = analysis._build_prompt(state)
-        line = next(ln for ln in prompt.splitlines() if "Wrongful termination" in ln)
-        assert line.startswith("- [REPEALED from 2025-11-21 by The Industrial Relations Code, 2020")
+        line = next(ln for ln in prompt.splitlines() if "x" * 50 in ln)
+        assert line.startswith("- [Guidance: Wrongful termination — Industrial Disputes Act, 1947] "
+                               "[REPEALED from 2025-11-21 by The Industrial Relations Code, 2020")
         assert "Repealed from 21-11-2025" not in line            # the text note itself is cut off
 
     def test_rule_in_system_prompt(self):
         assert "[REPEALED ...] are no longer current law" in analysis.SYSTEM_PROMPT
 
-    def test_current_law_has_no_label(self):
-        assert analysis.source_tags({"act": "The Industrial Relations Code, 2020"}) == ""
+    def test_current_law_has_no_repeal_tag(self):
+        assert analysis.source_tags({"act": "The Industrial Relations Code, 2020"}) == \
+            "[Industrial Relations Code, 2020] "
         assert analysis.source_tags({"jurisdiction": "IN-UP"}) == "[applies only in IN-UP] "
+
+    def test_statute_text_is_named_with_its_act(self):
+        # 2026-12-01 live run: bare "Section 70 — ..." text was attributed to the Industrial Disputes Act
+        state = initial_state(user_query="fired", research_results=[{
+            "id": "irc:70", "content": "Section 70 — Conditions precedent to retrenchment of workers ...",
+            "metadata": {"doc_type": "statute_section", "act": "The Industrial Relations Code, 2020",
+                         "section": "70", "source_url": "https://x"}}])
+        prompt = analysis._build_prompt(state)
+        assert "- [Industrial Relations Code, 2020 — Section 70] Section 70 — Conditions precedent" in prompt
 
 
 def test_sources_label_says_repealed():

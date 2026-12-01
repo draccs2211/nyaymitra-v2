@@ -14,6 +14,7 @@ from openai import OpenAI
 
 from backend.agents.schemas import AnalysisDetail, AnalysisLLMOutput, AnalysisOutput, to_state
 from backend.agents.facts import format_facts
+from backend.utils.sources import source_label
 from backend.llm import chat_json
 from backend.state import NyayMitraState
 from backend.utils.citations import (
@@ -94,9 +95,13 @@ def render(result: AnalysisLLMOutput, language: str) -> str:
 
 
 def source_tags(metadata: dict) -> str:
-    """Labels put in FRONT of a source's text in the prompt (the text itself is truncated)."""
+    """
+    Labels put in FRONT of a source's text in the prompt (the text itself is truncated):
+    which Act and section it is (so the model never has to guess the Act from memory),
+    then whether it is repealed or state-only.
+    """
     m = metadata or {}
-    tags = ""
+    tags = f"[{source_label(m, with_status=False)}] " if m.get("act") or m.get("topic") else ""
     if m.get("repealed_by"):
         tags += (f"[REPEALED from {m.get('repealed_from', '')} by {m['repealed_by']} — "
                  "not current law for later events] ")
