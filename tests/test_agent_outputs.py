@@ -50,7 +50,7 @@ def analysis_json(summary="Analysis summary " * 10, **extra):
         "missing_facts": ["Date the flat was vacated"],
         "uncertainties": ["Whether the agreement allows deductions"],
         "questions_for_lawyer": ["Was the deposit paid by bank transfer?"],
-        "timeline": "Notice period 15 days",
+        "timeline": "Limitation period to be confirmed by the lawyer",   # no guessed durations (see test_timelines)
         "costs": "Court fee depends on claim value",
     }
     payload.update(extra)

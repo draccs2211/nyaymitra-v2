@@ -165,6 +165,48 @@ def find_unverified_acts(texts: Iterable[str], allowed_context: str) -> List[str
     return out
 
 
+# ── durations (time limits) ────────────────────────────────────────────────────
+
+_UNITS = {
+    "day": "day", "days": "day", "दिन": "day", "दिनों": "day",
+    "week": "week", "weeks": "week", "सप्ताह": "week", "हफ्ते": "week", "हफ़्ते": "week", "हफ्तों": "week",
+    "month": "month", "months": "month", "महीने": "month", "महीना": "month", "महीनों": "month", "माह": "month",
+    "year": "year", "years": "year", "वर्ष": "year", "वर्षों": "year", "साल": "year",
+}
+_DURATION_RE = re.compile(
+    r"(\d{1,4})(?:\s*(?:-|–|to|से)\s*(\d{1,4}))?\s*("
+    + "|".join(sorted((re.escape(u) for u in _UNITS), key=len, reverse=True)) + r")(?![A-Za-z])",
+    re.IGNORECASE,
+)
+
+
+def _durations(text: str):
+    """[(as written, {(number, unit), ...})] for every duration in `text`."""
+    out = []
+    for m in _DURATION_RE.finditer(text or ""):
+        unit = _UNITS[m.group(3).lower()]
+        nums = {m.group(1)} | ({m.group(2)} if m.group(2) else set())
+        out.append((m.group(0).strip(), {(n.lstrip("0") or "0", unit) for n in nums}))
+    return out
+
+
+def find_unverified_durations(texts: Iterable[str], allowed_text: str) -> List[str]:
+    """
+    Durations ("15 days", "3-6 months", "30 दिनों") in `texts` that appear nowhere in
+    `allowed_text` (the sources plus what the user told us). Guessed time limits are a
+    legal risk: a wrong limitation period can cost the client the claim.
+    """
+    allowed = set()
+    for _, pairs in _durations(allowed_text):
+        allowed |= pairs
+    out: List[str] = []
+    for t in texts:
+        for written, pairs in _durations(t):
+            if not pairs <= allowed and written not in out:
+                out.append(written)
+    return out
+
+
 # ── the context answers may cite from ──────────────────────────────────────────
 
 def research_context(state: dict) -> str:

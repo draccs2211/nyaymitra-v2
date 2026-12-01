@@ -1,0 +1,68 @@
+"""
+Time limits: the analysis may state only durations from its sources or the user's own
+facts; anything else is flagged. Timeline sentences are from real gpt-4o-mini answers
+(E2E runs 2026-11-29/30). No paid APIs. Run: pytest tests/test_timelines.py -v
+"""
+import pytest
+
+from backend.agents import analysis
+from backend.state import initial_state
+from backend.utils.citations import find_unverified_durations
+from tests.test_agent_outputs import analysis_json, fake_openai
+
+SOURCES = ("Section 70. ... the worker has been given one month's notice in writing ...\n"
+           "Security deposit: landlord must return the deposit within 30 days of vacating.")
+
+
+class TestDurations:
+    @pytest.mark.parametrize("answer, flagged", [
+        ("Legal notice can be sent within 1 week; expect a response within 15 days. "
+         "If no response, file a complaint within 1 month.", ["1 week", "15 days", "1 month"]),
+        ("Approximately 3-6 months for filing a complaint and potential resolution.", ["3-6 months"]),
+        ("कानूनी नोटिस भेजने के बाद 15-30 दिन, शिकायत दर्ज करने में 1-2 महीने लग सकते हैं।", ["15-30 दिन", "1-2 महीने"]),
+    ])
+    def test_guessed_durations_flagged(self, answer, flagged):
+        assert find_unverified_durations([answer], SOURCES) == flagged
+
+    @pytest.mark.parametrize("answer", [
+        "The deposit must be returned within 30 days of vacating.",
+        "मकान मालिक को 30 दिनों के भीतर डिपॉज़िट लौटानी होगी।",          # Hindi unit, same duration as the source
+        "Send a legal notice and ask the lawyer which limitation period applies.",
+    ])
+    def test_durations_in_sources_pass(self, answer):
+        assert find_unverified_durations([answer], SOURCES) == []
+
+    def test_user_facts_count_as_allowed(self):
+        told = SOURCES + "\nClient worked 2 years and was dismissed 3 months ago."
+        assert find_unverified_durations(["After 2 years of service, dismissed 3 months ago."], told) == []
+
+    def test_range_needs_both_ends(self):
+        assert find_unverified_durations(["within 30-45 days"], SOURCES) == ["30-45 days"]
+
+    def test_numbers_without_units_ignored(self):
+        assert find_unverified_durations(["Section 318 and Rs 50,000; step 3."], SOURCES) == []
+
+
+class TestAnalysis:
+    def test_prompt_forbids_guessed_time_limits(self):
+        assert "Never invent durations, deadlines, limitation periods" in analysis.SYSTEM_PROMPT
+        assert "realistic procedural timeline" not in analysis.SYSTEM_PROMPT
+
+    def test_guessed_timeline_flagged_user_facts_not(self, monkeypatch):
+        monkeypatch.setattr(analysis, "OpenAI", fake_openai(analysis_json(
+            summary="Ramesh was dismissed after 2 years of service without notice.",
+            timeline="Approximately 3-6 months for filing a complaint and resolution.")))
+        state = initial_state(user_query="Client worked 2 years and was dismissed without notice",
+                              research_results=[{"id": "1", "content": SOURCES, "metadata": {}}])
+        out = analysis.analysis_agent(state)
+        assert "3-6 months" in out["analysis_unverified_citations"]
+        assert not any("2 years" in u for u in out["analysis_unverified_citations"])
+
+    def test_facts_sheet_durations_allowed(self, monkeypatch):
+        monkeypatch.setattr(analysis, "OpenAI", fake_openai(analysis_json(
+            summary="Employed for 3 years; dismissed last month.", timeline="")))
+        state = initial_state(user_query="what are his remedies?",
+                              case_facts={"summary": "", "items": [{"category": "dates", "text": "Worked 3 years"}]},
+                              research_results=[{"id": "1", "content": SOURCES, "metadata": {}}])
+        out = analysis.analysis_agent(state)
+        assert not any("3 years" in u for u in out["analysis_unverified_citations"])

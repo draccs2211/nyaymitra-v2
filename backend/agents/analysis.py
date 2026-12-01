@@ -16,7 +16,9 @@ from backend.agents.schemas import AnalysisDetail, AnalysisLLMOutput, AnalysisOu
 from backend.agents.facts import format_facts
 from backend.llm import chat_json
 from backend.state import NyayMitraState
-from backend.utils.citations import find_unverified_acts, find_unverified_citations, research_context
+from backend.utils.citations import (
+    find_unverified_acts, find_unverified_citations, find_unverified_durations, research_context,
+)
 
 logger = logging.getLogger("nyaymitra.analysis")
 
@@ -31,7 +33,7 @@ Return ONLY JSON with these keys (lists of short strings unless noted):
   "missing_facts": ["<fact not stated in the query that materially affects the analysis>"],
   "uncertainties": ["<legal or factual point that is unclear or contested>"],
   "questions_for_lawyer": ["<question the lawyer should resolve or ask the client>"],
-  "timeline": "<realistic procedural timeline (string)>",
+  "timeline": "<only time limits stated in the LEGAL CONTEXT, each with the provision it comes from; empty string if none (string)>",
   "costs": "<cost notes incl. free legal aid eligibility if relevant (string)>"
 }
 
@@ -41,6 +43,11 @@ Rules:
 - Cite statutory provisions ONLY if they appear in the LEGAL CONTEXT. Never cite case law
   that is not listed there. If another provision might apply, put it in uncertainties as
   something to verify, without asserting it.
+- Never invent durations, deadlines, limitation periods or response times anywhere in the answer
+  (timeline, action_plan, costs or elsewhere). State a time limit only if it appears in the LEGAL
+  CONTEXT, and name the provision it comes from. If a time limit matters but is not in the
+  context, add a question for the lawyer about it (e.g. which limitation period applies) instead
+  of estimating one.
 - Sources marked [REPEALED ...] are no longer current law. Never present them as applicable
   to events on or after the repeal date: cite the replacing law instead if it is in the LEGAL
   CONTEXT, otherwise say the current provision must be checked. Mention a repealed Act only
@@ -194,6 +201,9 @@ def analysis_agent(state: NyayMitraState) -> dict:
         text = render(result, language)
         context = research_context(state)
         unverified = find_unverified_citations([text], context) + find_unverified_acts([text], context)
+        # durations may come from the sources or from what the user told us ("worked 2 years")
+        told = "\n".join([state.get("user_query", ""), format_facts(state.get("case_facts") or {})])
+        unverified += find_unverified_durations([text], context + "\n" + told)
 
         return to_state(AnalysisOutput(
             case_analysis=AnalysisDetail(
