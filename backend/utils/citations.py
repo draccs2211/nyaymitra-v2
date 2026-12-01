@@ -16,8 +16,11 @@ never decides what the law is.
 import re
 from typing import Iterable, List, NamedTuple, Optional, Set
 
+# "s." counts only as a standalone abbreviation ("s.70", "s. 2(zh)"), never the end of a
+# word, and the number must follow on the same line: "circumstances.\n3. File ..." is a
+# numbered list, not "s. 3" (false alarm seen in the 2026-11-30 E2E run).
 _CITE_RE = re.compile(
-    r"(?:section|sec\.|s\.|धारा|article|अनुच्छेद)\s*(\d+[A-Z]?)(?:\(\d+\))?",
+    r"(?:\bsection|\bsec\.|(?<![A-Za-z])s\.|धारा|\barticle|अनुच्छेद)[ \t]*(\d+[A-Z]?)(?:\(\d+\))?",
     re.IGNORECASE,
 )
 

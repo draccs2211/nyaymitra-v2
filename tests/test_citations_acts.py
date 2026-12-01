@@ -88,3 +88,17 @@ def test_analysis_flags_act_missing_from_sources(monkeypatch):
     out = analysis.analysis_agent(state)
     assert "Shops and Establishments Act, 1953" in out["analysis_unverified_citations"]
     assert not any("Industrial Relations" in c for c in out["analysis_unverified_citations"])
+
+
+class TestSectionNumbers:
+    @pytest.mark.parametrize("text, numbers", [
+        ("Check the dismissal circumstances.\n3. File a complaint.", set()),       # numbered list, not s. 3
+        ("Collect pay slips.\n2. Send notice", set()),
+        ("Under s.70 and s. 2(zh) of the Code", {"70", "2"}),
+        ("Section 318 BNS and Sec. 25F", {"318", "25F"}),
+        ("धारा 318 के अंतर्गत", {"318"}),
+        ("Article 21 of the Constitution", {"21"}),
+    ])
+    def test_cited_numbers(self, text, numbers):
+        from backend.utils.citations import cited_numbers
+        assert cited_numbers(text) == numbers
