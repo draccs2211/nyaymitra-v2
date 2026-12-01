@@ -22,7 +22,7 @@ export interface LandingCopy {
   };
   statement: { line: string; imageAlt: string };
   how: { title: string; steps: { title: string; body: string }[] };
-  safeguards: { title: string; lead: string; items: { title: string; body: string }[] };
+  safeguards: { title: string; lead: string; imageAlt: string; items: { title: string; body: string }[] };
   roles: { title: string; items: { title: string; body: string }[] };
   faq: { title: string; items: { q: string; a: string }[] };
   cta: { title: string; body: string; imageAlt: string };
@@ -78,6 +78,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     safeguards: {
       title: "Built for how law firms are held accountable",
       lead: "The system is designed to make its limits visible.",
+      imageAlt: "An open book and a gavel on a desk.",
       items: [
         { title: "Citation check", body: "Sections, Acts and time limits not found in the sources are flagged before anyone relies on them." },
         { title: "Repealed law marked", body: "Sources that have been repealed, such as the IPC or the Industrial Disputes Act, are labelled as no longer current." },
@@ -161,6 +162,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     safeguards: {
       title: "विधि फ़र्मों की जवाबदेही के अनुसार बनाया गया",
       lead: "यह प्रणाली अपनी सीमाएँ साफ़ दिखाने के लिए बनाई गई है।",
+      imageAlt: "मेज़ पर खुली किताब और हथौड़ा।",
       items: [
         { title: "उद्धरण जाँच", body: "जो धाराएँ, अधिनियम और समय-सीमाएँ स्रोतों में नहीं मिलतीं, उन पर भरोसा करने से पहले उन्हें चिह्नित किया जाता है।" },
         { title: "निरस्त क़ानून चिह्नित", body: "निरस्त हो चुके स्रोत, जैसे IPC या औद्योगिक विवाद अधिनियम, अब लागू नहीं के रूप में चिह्नित होते हैं।" },
@@ -201,5 +203,6 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
 export const LANDING_IMAGES = {
   product: "/images/landing/product-workspace.png",
   statement: "/images/landing/law-library.jpg",
+  safeguards: "/images/landing/law-gavel-book.jpg",
   cta: "/images/landing/law-books.jpg",
 };

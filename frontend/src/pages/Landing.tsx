@@ -198,7 +198,8 @@ export function Landing() {
           </div>
         </section>
 
-        <section className="lp-section lp-dark" id="safeguards">
+        <section className="lp-section lp-dark lp-photo-band" id="safeguards">
+          <SlotImage src={LANDING_IMAGES.safeguards} alt={c.safeguards.imageAlt} className="lp-bg-img lp-duotone" />
           <div className="lp-wrap lp-guard-grid">
             <div className="lp-section-head">
               <h2 className="lp-h2">{c.safeguards.title}</h2>

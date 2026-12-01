@@ -218,6 +218,14 @@ html[lang="hi"] .lp-statement-line { line-height: 1.35; }
 .lp-steps h3 { font: 600 19px var(--lp-sans); }
 .lp-steps p { color: var(--lp-muted); font-size: 15.5px; line-height: 1.65; }
 
+/* safeguards: photo in the brand green (duotone via luminosity blend) under a dark veil */
+.lp-photo-band { position: relative; isolation: isolate; overflow: hidden; }
+.lp-duotone { mix-blend-mode: luminosity; opacity: .6; object-position: 30% 50%; }
+.lp-photo-band::after {
+  content: ""; position: absolute; inset: 0; z-index: -1;
+  background: linear-gradient(90deg, rgba(14, 28, 22, .9) 0%, rgba(14, 28, 22, .8) 45%, rgba(14, 28, 22, .72) 100%);
+}
+
 /* safeguards */
 .lp-dark { background: var(--lp-night); color: var(--lp-on-dark); }
 .lp-dark .lp-h2 { color: #FBF8F1; }

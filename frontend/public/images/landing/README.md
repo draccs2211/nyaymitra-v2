@@ -8,6 +8,7 @@ file simply hides its slot, so the page always looks finished.
 | `product-workspace.png` | "One screen for the whole matter": the product screenshot with markers 1–3 | 1440 × 1300, PNG (already here: the real app with sample data) |
 | `law-library.jpg` | Full-width band behind the line "If NyayMitra cannot find a section…" | 2400 × 1200 or wider, JPG, under 400 KB |
 | `law-books.jpg` | Behind the closing "Ready when your firm is." section | 2400 × 1200 or wider, JPG, under 400 KB |
+| `law-gavel-book.jpg` | Behind "Built for how law firms are held accountable" (safeguards), shown in the brand green (duotone) | 2400 × 1600, grayscale JPG, under 400 KB |
 
 Notes
 - Both law images sit under a dark green overlay, so darker, calm photos work best
