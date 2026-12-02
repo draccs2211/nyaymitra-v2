@@ -123,8 +123,15 @@ def research_agent(state: NyayMitraState) -> dict:
     domain = state.get("legal_domain", "general")
 
     # Original query + orchestrator's English rewrite + statutory terms, fused (helps
-    # Hindi/Hinglish and informal wording against statute text; see retrieval_eval.py)
-    extra = [q for q in (state.get("search_query_en", ""), state.get("search_terms_en", "")) if q]
+    # Hindi/Hinglish and informal wording against statute text; see retrieval_eval.py).
+    # Plus the facts sheet's English summary of the whole matter, so a follow-up such as
+    # "correction: he worked 3 years" still retrieves the law for the matter itself
+    # (E2E 2026-11-30: the follow-up lost IRC s.70 without it).
+    facts_summary = ((state.get("case_facts") or {}).get("summary") or "").strip()
+    extra = []
+    for q in (state.get("search_query_en", ""), state.get("search_terms_en", ""), facts_summary):
+        if q and q not in extra and q != query:
+            extra.append(q)
     rag_results = hybrid_rag.search(query, domain, extra_queries=extra or None,
                                     jurisdiction=state.get("jurisdiction") or "IN")
     # Provisions the user cites by number: exact corpus text, or reported as not in corpus
