@@ -8,6 +8,7 @@ rendered to the response text here; provisions cited that are not in the
 retrieved context are flagged by the citation guard.
 """
 import logging
+import re
 
 from langsmith import traceable
 from openai import OpenAI
@@ -201,6 +202,23 @@ def _build_prompt(state: NyayMitraState) -> str:
     )
 
 
+_DEVANAGARI = re.compile(r"[ऀ-ॿ]")
+_LATIN_WORD = re.compile(r"[A-Za-z]{2,}")
+
+
+def english_values(result: AnalysisLLMOutput) -> list:
+    """
+    Values of a Hindi answer written wholly in English (a script check, not a judgement
+    of content): at least four Latin words and no Devanagari. Act names and section
+    numbers inside Hindi sentences don't count, since the sentence has Devanagari.
+    """
+    values = [result.summary, result.timeline, result.costs]
+    for field in ("applicable_law", "action_plan", "evidence_needed", "missing_facts",
+                  "uncertainties", "questions_for_lawyer"):
+        values += list(getattr(result, field) or [])
+    return [v for v in values if v and not _DEVANAGARI.search(v) and len(_LATIN_WORD.findall(v)) >= 4]
+
+
 @traceable(name="Analysis Agent")
 def analysis_agent(state: NyayMitraState) -> dict:
     domain = state.get("legal_domain", "general")
@@ -209,9 +227,23 @@ def analysis_agent(state: NyayMitraState) -> dict:
     kanoon_cases = state.get("kanoon_cases", [])
 
     try:
-        data, usage = chat_json(OpenAI, SYSTEM_PROMPT, _build_prompt(state),
-                                max_tokens=1800, temperature=0.3)
+        prompt = _build_prompt(state)
+        data, usage = chat_json(OpenAI, SYSTEM_PROMPT, prompt, max_tokens=1800, temperature=0.3)
         result = AnalysisLLMOutput.model_validate(data)
+        if language == "hi":
+            slipped = english_values(result)
+            if slipped:   # one retry, only when the model slipped into English
+                logger.info("Hindi answer had %d English value(s); asking again", len(slipped))
+                try:
+                    retry_prompt = (prompt + "\n\nYour previous reply wrote these values in English:\n"
+                                    + "\n".join(f"- {v[:160]}" for v in slipped)
+                                    + "\nReturn the whole JSON again with every value in Hindi (Devanagari). "
+                                    "Keep Act names and section numbers as they are.")
+                    data2, usage2 = chat_json(OpenAI, SYSTEM_PROMPT, retry_prompt, max_tokens=1800, temperature=0.2)
+                    result = AnalysisLLMOutput.model_validate(data2)
+                    usage = usage + usage2
+                except Exception as e:   # keep the first answer rather than fail
+                    logger.warning("Hindi retry failed: %s", e)
         text = render(result, language)
         context = research_context(state)
         unverified = find_unverified_citations([text], context) + find_unverified_acts([text], context)
