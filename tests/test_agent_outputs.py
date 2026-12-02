@@ -199,7 +199,8 @@ class TestResearchOutput:
              "score": 2.1, "source": "sparse"},
         ]
         monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: docs)
-        out = research.research_agent(make_state(user_query="deposit", legal_domain="property"))
+        out = research.research_agent(make_state(user_query="deposit", legal_domain="property",
+                                                      search_terms_en="security deposit"))
         assert [r["id"] for r in out["research_results"]] == ["act:abc", "legal_guidance:def"]
         assert out["research_results"][1]["metadata"] == {}
         assert "rrf_score" not in out["research_results"][1]   # None dropped

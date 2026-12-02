@@ -143,7 +143,8 @@ class TestSectionExtraction:
 
 class TestResearchAgent:
     def test_real_mcp_servers(self, research):
-        out = research.research_agent(make_state(user_query="landlord kept deposit, Section 420 IPC?"))
+        out = research.research_agent(make_state(user_query="landlord kept deposit, Section 420 IPC?",
+                                                      search_terms_en="refund of security deposit"))
         assert out["source_status"] == {"indian_kanoon": "not_configured", "legal_reference": "ok"}
         assert out["kanoon_cases"] == []
         ids = [s["id"] for s in out["ipc_sections"]]
@@ -162,7 +163,7 @@ class TestResearchAgent:
                     "url": "https://indiankanoon.org/doc/123", "author": "X J"}]}
             return await real(server, tool, args, **kw)
         monkeypatch.setattr(research, "call_tool", fake)
-        out = research.research_agent(make_state(user_query="deposit"))
+        out = research.research_agent(make_state(user_query="deposit", search_terms_en="security deposit"))
         assert out["source_status"]["indian_kanoon"] == "ok"
         case = out["kanoon_cases"][0]
         assert case["tid"] == "123" and "author" not in case
@@ -172,7 +173,7 @@ class TestResearchAgent:
         async def down(*a, **kw):
             raise MCPCallError("connection refused")
         monkeypatch.setattr(research, "call_tool", down)
-        out = research.research_agent(make_state(user_query="Section 420 IPC"))
+        out = research.research_agent(make_state(user_query="Section 420 IPC", search_terms_en="cheating"))
         assert out["source_status"] == {"indian_kanoon": "unavailable", "legal_reference": "unavailable"}
         assert [r["id"] for r in out["research_results"]] == ["ipc_section:a", "legal_guidance:b"]
         assert [s["id"] for s in out["ipc_sections"]] == ["ipc_section:a"]   # corpus only
@@ -181,6 +182,46 @@ class TestResearchAgent:
         monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: RAG[1:])
         out = research.research_agent(make_state(user_query="deposit"))
         assert out["source_status"]["legal_reference"] == "skipped"
+
+
+class TestCaseLawQueryMinimisation:
+    """Indian Kanoon gets the statutory terms / English rewrite, never the client's own words."""
+
+    def _capture(self, research, monkeypatch):
+        sent = []
+
+        async def fake(server, tool, args=None, **kw):
+            if server == "indiankanoon":
+                sent.append(args["query"])
+                return {"status": "success", "results": []}
+            return {"status": "not_found"}
+        monkeypatch.setattr(research, "call_tool", fake)
+        return sent
+
+    def test_statutory_terms_sent_not_user_text(self, research, monkeypatch):
+        sent = self._capture(research, monkeypatch)
+        research.research_agent(make_state(
+            user_query="Ramesh Kumar of 12 Civil Lines was fired by ABC Industries without notice",
+            search_query_en="worker dismissed without notice",
+            search_terms_en="retrenchment, notice of retrenchment, retrenchment compensation"))
+        assert sent == ["retrenchment, notice of retrenchment, retrenchment compensation"]
+
+    def test_falls_back_to_english_rewrite(self, research, monkeypatch):
+        sent = self._capture(research, monkeypatch)
+        research.research_agent(make_state(user_query="Ramesh ka deposit nahi lauta",
+                                           search_query_en="landlord not returning security deposit"))
+        assert sent == ["landlord not returning security deposit"]
+
+    def test_nothing_to_send_means_skipped(self, research, monkeypatch):
+        sent = self._capture(research, monkeypatch)
+        out = research.research_agent(make_state(user_query="Ramesh ka deposit nahi lauta"))
+        assert sent == [] and out["source_status"]["indian_kanoon"] == "skipped"
+
+    def test_skipped_explained_in_sources(self):
+        from backend.agents.verification import verification_agent
+        out = verification_agent(make_state(final_response="x" * 300,
+                                            source_status={"indian_kanoon": "skipped"}))
+        assert any("not run" in s and "no case law was searched" in s for s in out["verified_sources"])
 
 
 class TestVerificationNotesMissingCaseLaw:

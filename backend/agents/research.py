@@ -3,7 +3,8 @@ Research Agent - NyayMitra 2.0
 
 1. Hybrid RAG over the curated corpus (Chroma + BM25 + RRF + rerank)
 2. In parallel via MCP (timeout / retry / fallback):
-   - indiankanoon.search_case_laws  -> case-law DISCOVERY only (verify before citing)
+   - indiankanoon.search_case_laws  -> case-law DISCOVERY only (verify before citing);
+     queried with the statutory terms / English rewrite, never the user's own text
    - legal_reference.get_ipc_section -> IPC -> BNS mapping for IPC sections found
      in corpus metadata or cited (IPC-qualified) in the query
 3. source_status records what each source returned, so the lawyer knows
@@ -57,7 +58,21 @@ def ipc_sections_to_lookup(query: str, rag_results: List[dict]) -> List[str]:
     return found[:MAX_SECTION_LOOKUPS]
 
 
+def case_law_query(state: NyayMitraState) -> str:
+    """What Indian Kanoon is asked: never the client's own words (data minimisation).
+
+    The orchestrator's statutory terms carry no facts or names by design; its English
+    rewrite of the issue is the fallback. With neither, case law is not searched.
+    """
+    for q in (state.get("search_terms_en", ""), state.get("search_query_en", "")):
+        if q and q.strip():
+            return q.strip()
+    return ""
+
+
 async def _search_case_law(query: str) -> Tuple[List[dict], str]:
+    if not query:
+        return [], "skipped"
     try:
         data = await call_tool("indiankanoon", "search_case_laws",
                                {"query": query, "max_results": MAX_KANOON_RESULTS})
@@ -110,9 +125,9 @@ def _combine(statuses: List[str]) -> str:
     return "ok"
 
 
-async def _gather_mcp(query: str, sections: List[str]):
+async def _gather_mcp(kanoon_query: str, sections: List[str]):
     return await asyncio.gather(
-        _search_case_law(query),
+        _search_case_law(kanoon_query),
         *[_lookup_ipc(s) for s in sections],
     )
 
@@ -138,7 +153,7 @@ def research_agent(state: NyayMitraState) -> dict:
     cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
     sections = ipc_sections_to_lookup(query, rag_results)
 
-    (kanoon_cases, kanoon_status), *ipc_lookups = run_sync(_gather_mcp(query, sections))
+    (kanoon_cases, kanoon_status), *ipc_lookups = run_sync(_gather_mcp(case_law_query(state), sections))
     mcp_sections = [doc for doc, _ in ipc_lookups if doc]
 
     # Statutory references: corpus IPC docs from this search + MCP IPC->BNS mappings

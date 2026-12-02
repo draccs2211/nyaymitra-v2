@@ -123,6 +123,7 @@ def verification_agent(state: NyayMitraState) -> dict:
             "not_configured": "not configured",
             "unavailable": "temporarily unavailable",
             "error": "returned an error",
+            "skipped": "not run (no search terms for this question)",
         }.get(kanoon_status, kanoon_status)
         sources.append(f"Case-law search (Indian Kanoon) {reason} — no case law was searched for this answer")
 

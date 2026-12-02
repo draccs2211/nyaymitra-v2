@@ -59,12 +59,12 @@ export const PRIVACY: LegalDoc = {
         { table: [
           ["OpenAI (AI language model)", "The question, the facts sheet and the legal text found for it, to write the answer, the facts sheet and any draft. Servers outside India."],
           ["Cohere (search ranking), if enabled", "The question and passages of legal text, to rank the most relevant law. Servers outside India."],
-          ["Indian Kanoon (case-law search), when enabled", "The question text, to search for related judgments."],
+          ["Indian Kanoon (case-law search), when enabled", "Legal search terms derived from the question (for example \"retrenchment compensation\"), or if there are none a short English restatement of the legal issue; never the question as typed. Used to find related judgments."],
           ["LangSmith (diagnostics), off by default", "If switched on in production, only timings, errors and the order of steps; question and answer contents are hidden."],
           ["Google Fonts", "Your browser downloads the page fonts from Google, which sees your IP address."],
           ["[Hosting provider]", "All stored data, on servers in [location]."],
         ] },
-        { note: "Confirm the current API terms of OpenAI and Cohere (retention period, use for training, data location) and list them here. Under OpenAI's API terms at the time of writing, API data is not used for training by default and may be kept for up to 30 days for abuse monitoring; check before publishing. Consider whether the question sent to Indian Kanoon should be the English search rewrite instead of the client's own words." },
+        { note: "Confirm the current API terms of OpenAI and Cohere (retention period, use for training, data location) and list them here. Under OpenAI's API terms at the time of writing, API data is not used for training by default and may be kept for up to 30 days for abuse monitoring; check before publishing." },
       ],
     },
     {
