@@ -408,25 +408,34 @@ class HybridRAG:
 
         if new_ids:
             vectors = self.embed_many([by_id[i]["content"] for i in new_ids])
-            self.collection.add(
-                ids=new_ids, documents=[by_id[i]["content"] for i in new_ids],
-                metadatas=[by_id[i]["metadata"] for i in new_ids], embeddings=vectors,
-            )
+            self._in_batches(self.collection.add,
+                             ids=new_ids, documents=[by_id[i]["content"] for i in new_ids],
+                             metadatas=[by_id[i]["metadata"] for i in new_ids], embeddings=vectors)
         if update:
-            self.collection.update(ids=update, metadatas=[by_id[i]["metadata"] for i in update])
+            self._in_batches(self.collection.update, ids=update,
+                             metadatas=[by_id[i]["metadata"] for i in update])
         if reinsert:
             vectors = [list(stored[i][1]) for i in reinsert]
-            self.collection.delete(ids=reinsert)
-            self.collection.add(
-                ids=reinsert, documents=[by_id[i]["content"] for i in reinsert],
-                metadatas=[by_id[i]["metadata"] for i in reinsert], embeddings=vectors,
-            )
+            self._in_batches(self.collection.delete, ids=reinsert)
+            self._in_batches(self.collection.add,
+                             ids=reinsert, documents=[by_id[i]["content"] for i in reinsert],
+                             metadatas=[by_id[i]["metadata"] for i in reinsert], embeddings=vectors)
 
         # BM25 mirrors the FULL collection, not just this batch
         self.rebuild_bm25_from_chroma()
         counts = {"embedded": len(new_ids), "updated": len(update), "reinserted": len(reinsert)}
         logger.info("Corpus load: %s — ChromaDB + BM25 in sync", counts)
         return counts
+
+    # Chroma rejects writes above its max batch size (5461 with the bundled SQLite); the
+    # corpus passed that in 2026-12 (5,900+ chunks), so every write goes in slices.
+    WRITE_BATCH = 5000
+
+    def _in_batches(self, op, **lists) -> None:
+        """Call a Chroma write (add/update/delete) with parallel lists, WRITE_BATCH items at a time."""
+        n = len(lists["ids"])
+        for start in range(0, n, self.WRITE_BATCH):
+            op(**{k: v[start:start + self.WRITE_BATCH] for k, v in lists.items()})
 
     def embed_many(self, texts: List[str], batch_size: int = 64) -> List[List[float]]:
         """Batch embedding (much faster than one call per document)."""
@@ -438,7 +447,7 @@ class HybridRAG:
         existing = self.collection.get(include=[])["ids"]
         stale = [i for i in existing if i not in keep]
         if stale:
-            self.collection.delete(ids=stale)
+            self._in_batches(self.collection.delete, ids=stale)
             self.rebuild_bm25_from_chroma()
         return len(stale)
 

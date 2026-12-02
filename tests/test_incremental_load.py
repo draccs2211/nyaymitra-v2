@@ -72,6 +72,31 @@ class TestIncrementalLoad:
         assert out == {"embedded": 1, "updated": 1, "reinserted": 0}
         assert rag._test_calls[-1] == ["gamma"]
 
+    def test_writes_split_into_batches(self, rag, monkeypatch):
+        # Chroma rejects writes above its max batch size (the real corpus passed 5461 chunks)
+        sizes = []
+
+        class Spy:
+            def __init__(self, coll):
+                self._c = coll
+
+            def __getattr__(self, name):
+                fn = getattr(self._c, name)
+                if name not in ("add", "update", "delete"):
+                    return fn
+                def wrapped(**kw):
+                    sizes.append(len(kw["ids"]))
+                    return fn(**kw)
+                return wrapped
+
+        monkeypatch.setattr(rag, "collection", Spy(rag.collection))
+        monkeypatch.setattr(rag, "WRITE_BATCH", 2)
+        docs = [doc(i, f"text {i}") for i in range(5)]
+        assert rag.add_documents(docs)["embedded"] == 5
+        assert rag.add_documents(docs)["updated"] == 5
+        assert sizes == [2, 2, 1, 2, 2, 1]
+        assert rag.collection.count() == 5
+
     def test_duplicate_ids_in_batch_ignored(self, rag):
         out = rag.add_documents([doc(1, "alpha"), doc(1, "alpha")])
         assert out["embedded"] == 1 and rag.collection.count() == 1
