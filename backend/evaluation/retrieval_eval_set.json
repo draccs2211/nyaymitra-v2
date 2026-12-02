@@ -188,6 +188,10 @@
    "relevant": [
     {
      "topic": "custody"
+    },
+    {
+     "act": "Hindu Minority and Guardianship",
+     "section": "6"
     }
    ],
    "en": "Who gets custody of a young child after the parents separate?",
@@ -236,6 +240,10 @@
     {
      "act": "Nyaya Sanhita",
      "section": "86"
+    },
+    {
+     "act": "Dowry Prohibition",
+     "section": "4"
     }
    ],
    "en": "In-laws are harassing the woman for dowry",
@@ -264,6 +272,14 @@
    "relevant": [
     {
      "topic": "legal_aid"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "12"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "13"
     }
    ],
    "en": "I cannot afford a lawyer, how can I get free legal aid?",
@@ -276,6 +292,30 @@
    "relevant": [
     {
      "topic": "lok_adalat"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "19"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "20"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "21"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "22"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "22B"
+    },
+    {
+     "act": "Legal Services Authorities",
+     "section": "22C"
     }
    ],
    "en": "Can my dispute be settled in Lok Adalat without court fees?",

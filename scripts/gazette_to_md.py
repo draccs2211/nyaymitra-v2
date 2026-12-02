@@ -21,6 +21,14 @@ CITATION_TAIL = re.compile(r"(^|\s+)\d{1,3}\s*of\s*\d{4}\.$")
 CITATION_HEAD = re.compile(r"^\d{1,3}\s*of\s*\d{4}\.\s+(?=\S)")
 # italic chapter sub-headings ("Of theft", "of abetment"): indented, short, no closing punctuation
 SUBHEAD = re.compile(r"^[Oo]f [A-Za-z ,]{2,75}[a-z]$")
+# other centred italic sub-headings ("Admissions", "Judgments of Courts when relevant": BSA 2023):
+# deep indent, short, capitalised, letters only (body lines that wrap short end in "; or" etc.)
+HEADING = re.compile(r"^[A-Z][A-Za-z ,'’\-]{2,58}[a-z]$")
+
+
+def is_subheading(t, ind):
+    return (ind >= 30 and bool(SUBHEAD.match(t))) or (
+        ind >= 60 and bool(HEADING.match(t)) and not re.search(r"\s(or|and)$", t))
 WORD = re.compile(r'<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="([\d.]+)">(.*?)</word>')
 
 
@@ -209,7 +217,7 @@ def main():
             _, _, ind, t = rows[idx]
             if idx == i:
                 t = re.sub(rf"^{num}\s?[.,:]\s*", "", t)
-            if CAPS.match(t) or (ind >= 30 and SUBHEAD.match(t)):
+            if CAPS.match(t) or is_subheading(t, ind):
                 continue
             if cur and (ind > 8 or t.startswith("(")):
                 paras.append(join_frags(cur)); cur = []

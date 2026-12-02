@@ -32,6 +32,8 @@ CORPUS_DIR = Path(__file__).resolve().parents[1] / "data" / "legal_corpus"
 MAX_CHUNK_CHARS = 700
 
 _SECTION_RE = re.compile(r"^##\s+(?:Section|Sec\.?|धारा)\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
+# Schedule articles (Limitation Act, 1963): stored with section "Article N"
+_ARTICLE_RE = re.compile(r"^##\s+Article\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
 
 
 class CorpusError(Exception):
@@ -137,8 +139,11 @@ def read_act_markdown(path: Path) -> List[dict]:
     sections: List[Tuple[str, str, List[str]]] = []
     for line in m.group(2).splitlines():
         hm = _SECTION_RE.match(line.strip())
+        am = None if hm else _ARTICLE_RE.match(line.strip())
         if hm:
             sections.append((hm.group(1).upper(), hm.group(2).strip(), []))
+        elif am:
+            sections.append((f"Article {am.group(1).upper()}", am.group(2).strip(), []))
         elif sections:
             sections[-1][2].append(line)
     if not sections:
@@ -148,8 +153,9 @@ def read_act_markdown(path: Path) -> List[dict]:
     for number, title, body_lines in sections:
         body = "\n".join(body_lines).strip()
         if not body:
-            raise CorpusError(f"{path.name}: Section {number} has no text")
-        heading = f"{act} — Section {number}" + (f": {title}" if title else "")
+            raise CorpusError(f"{path.name}: {number if number.startswith('Article') else 'Section ' + number} has no text")
+        provision = number if number.startswith("Article") else f"Section {number}"
+        heading = f"{act} — {provision}" + (f": {title}" if title else "")
         parts = _split_long(body)
         for i, part in enumerate(parts, 1):
             label = heading + (f" (part {i}/{len(parts)})" if len(parts) > 1 else "")

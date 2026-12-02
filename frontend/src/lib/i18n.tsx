@@ -26,7 +26,7 @@ const en = {
   landingLead: "Ask in English, Hindi or Hinglish. NyayMitra finds the statute text, sets out what is missing, and prepares drafts for a senior lawyer to approve.",
   landingFeatures: [
     { title: "Answers from the statute text",
-      body: "BNS and BNSS, the four Labour Codes, consumer, RTI, RERA, POSH and family law. Sections you cite are looked up word for word." },
+      body: "BNS, BNSS and BSA, the Limitation Act, the four Labour Codes, consumer, RTI, RERA, POSH, legal aid and family law. Sections you cite are looked up word for word." },
     { title: "Citations checked",
       body: "Any provision not found in the sources is flagged before anyone relies on it. No “strong case” verdicts — only missing facts and open questions." },
     { title: "Drafts in English and Hindi",
@@ -252,7 +252,7 @@ const hi: Labels = {
   landingLead: "हिंदी, English या Hinglish में पूछें। NyayMitra क़ानून का मूल पाठ खोजता है, बताता है कि कौन-से तथ्य अनुपलब्ध हैं, और वरिष्ठ वकील की स्वीकृति के लिए मसौदे तैयार करता है।",
   landingFeatures: [
     { title: "क़ानून के मूल पाठ से उत्तर",
-      body: "BNS और BNSS, चारों श्रम संहिताएँ, उपभोक्ता, RTI, RERA, POSH और पारिवारिक क़ानून। आपकी बताई धाराओं का पाठ शब्दशः लिया जाता है।" },
+      body: "BNS, BNSS और BSA, परिसीमा अधिनियम, चारों श्रम संहिताएँ, उपभोक्ता, RTI, RERA, POSH, विधिक सहायता और पारिवारिक क़ानून। आपकी बताई धाराओं का पाठ शब्दशः लिया जाता है।" },
     { title: "उद्धरणों की जाँच",
       body: "जो प्रावधान स्रोतों में नहीं मिलता, उसे भरोसा करने से पहले चिह्नित किया जाता है। कोई “मज़बूत केस” जैसा निर्णय नहीं — केवल अनुपलब्ध तथ्य और खुले प्रश्न।" },
     { title: "अंग्रेज़ी और हिंदी में मसौदे",

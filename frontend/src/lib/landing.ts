@@ -35,7 +35,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       signIn: "Sign in", join: "Join with invite", menu: "Main" },
     hero: {
       title: "Behind every answer, a section of law.",
-      lead: (sections, acts) => `NyayMitra searches ${sections} sections across ${acts} Acts, answers in English, Hindi or Hinglish, and shows which section each point comes from, what it could not verify and what it still needs to know.`,
+      lead: (sections, acts) => `NyayMitra searches ${sections} provisions across ${acts} Acts, answers in English, Hindi or Hinglish, and shows which section each point comes from, what it could not verify and what it still needs to know.`,
       hint: "Each point is one section of an Act that NyayMitra searches. Drag to turn it; point at one to read its title.",
       legend: "Acts in the library",
       sectionsOf: (n) => `${n} sections`,
@@ -100,7 +100,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       title: "Questions firms ask",
       items: [
         { q: "Is this legal advice?", a: "No. NyayMitra assists advocates with research and drafting. A lawyer reviews everything before it reaches a client or a court." },
-        { q: "Which laws does it cover?", a: "Central law including BNS and BNSS, the four Labour Codes, consumer protection, RTI, RERA, POSH, domestic violence, Hindu marriage and transfer of property. Anything outside its sources is flagged." },
+        { q: "Which laws does it cover?", a: "Central law including BNS, BNSS and BSA, the Limitation Act, the four Labour Codes, consumer protection, RTI, RERA, POSH, domestic violence, dowry prohibition, Hindu marriage and guardianship, legal services and Lok Adalats, and transfer of property. Anything outside its sources is flagged." },
         { q: "Does it cite case law?", a: "Answers are grounded in statute text today. Case-law search is planned as a discovery aid, and a judgment will always need to be read before it is cited." },
         { q: "Can I work in Hindi?", a: "Yes. Ask in Hindi, English or Hinglish. Answers follow your language, and drafts come in both English and Hindi." },
         { q: "What happens to client information?", a: "Access is by firm invitation only. Question text is not stored unless your firm turns that on, logs are deleted after a set period, and access to cases and documents is audited." },
@@ -119,7 +119,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       signIn: "साइन इन", join: "आमंत्रण से जुड़ें", menu: "मुख्य" },
     hero: {
       title: "हर जवाब के पीछे क़ानून की एक धारा।",
-      lead: (sections, acts) => `NyayMitra ${acts} अधिनियमों की ${sections} धाराओं में खोजता है, हिंदी, English या Hinglish में उत्तर देता है, और बताता है कि हर बात किस धारा से आई, क्या सत्यापित नहीं हो सका और अभी कौन-से तथ्य चाहिए।`,
+      lead: (sections, acts) => `NyayMitra ${acts} अधिनियमों के ${sections} प्रावधानों में खोजता है, हिंदी, English या Hinglish में उत्तर देता है, और बताता है कि हर बात किस धारा से आई, क्या सत्यापित नहीं हो सका और अभी कौन-से तथ्य चाहिए।`,
       hint: "हर बिंदु किसी अधिनियम की एक धारा है जिसमें NyayMitra खोजता है। घुमाने के लिए खींचें; शीर्षक पढ़ने के लिए किसी बिंदु पर ले जाएँ।",
       legend: "पुस्तकालय के अधिनियम",
       sectionsOf: (n) => `${n} धाराएँ`,
@@ -184,7 +184,7 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       title: "फ़र्मों के सामान्य प्रश्न",
       items: [
         { q: "क्या यह कानूनी सलाह है?", a: "नहीं। NyayMitra अधिवक्ताओं को शोध और मसौदा तैयार करने में सहायता करता है। मुवक्किल या अदालत तक पहुँचने से पहले वकील सब कुछ जाँचते हैं।" },
-        { q: "कौन-से क़ानून शामिल हैं?", a: "केंद्रीय क़ानून, जिनमें BNS और BNSS, चारों श्रम संहिताएँ, उपभोक्ता संरक्षण, RTI, RERA, POSH, घरेलू हिंसा, हिंदू विवाह और संपत्ति अंतरण शामिल हैं। स्रोतों से बाहर की बात चिह्नित की जाती है।" },
+        { q: "कौन-से क़ानून शामिल हैं?", a: "केंद्रीय क़ानून, जिनमें BNS, BNSS और BSA, परिसीमा अधिनियम, चारों श्रम संहिताएँ, उपभोक्ता संरक्षण, RTI, RERA, POSH, घरेलू हिंसा, दहेज प्रतिषेध, हिंदू विवाह और संरक्षकता, विधिक सेवाएँ व लोक अदालत, और संपत्ति अंतरण शामिल हैं। स्रोतों से बाहर की बात चिह्नित की जाती है।" },
         { q: "क्या यह केस लॉ उद्धृत करता है?", a: "अभी उत्तर क़ानून के मूल पाठ पर आधारित हैं। केस लॉ खोज को खोज-सहायक के रूप में जोड़ने की योजना है, और किसी निर्णय को उद्धृत करने से पहले उसे पढ़ना हमेशा ज़रूरी रहेगा।" },
         { q: "क्या मैं हिंदी में काम कर सकता हूँ?", a: "हाँ। हिंदी, English या Hinglish में पूछें। उत्तर आपकी भाषा में आते हैं, और मसौदे अंग्रेज़ी और हिंदी दोनों में मिलते हैं।" },
         { q: "मुवक्किल की जानकारी का क्या होता है?", a: "प्रवेश केवल फ़र्म के आमंत्रण से है। प्रश्न का पाठ तब तक सहेजा नहीं जाता जब तक आपकी फ़र्म इसे चालू न करे, लॉग तय अवधि के बाद हटते हैं, और मामलों व दस्तावेज़ों तक पहुँच का ऑडिट होता है।" },

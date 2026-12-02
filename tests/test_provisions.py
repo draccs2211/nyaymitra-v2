@@ -59,6 +59,13 @@ class TestLookup:
         assert all(d["source"] == "exact" for d in found)
         assert unresolved == [f"{BNS} s.999", "Factories Act, 1948 s.2", "unknown Act s.6"]
 
+    def test_schedule_article_found(self):
+        lim = "The Limitation Act, 1963"
+        art = {"id": "s:lim:113", "content": f"{lim} — Article 113: Any suit. Three years.",
+               "metadata": {"act": lim, "section": "Article 113", "doc_type": "statute_section"}}
+        found, unresolved = pv.lookup_cited([{"act": lim, "section": "Article 113"}], DOCS + [art])
+        assert [d["id"] for d in found] == ["s:lim:113"] and unresolved == []
+
     def test_dedup_and_cap(self):
         found, _ = pv.lookup_cited([{"act": BNS, "section": "319"}] * 3, DOCS)
         assert len(found) == 1

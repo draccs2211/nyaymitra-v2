@@ -3,10 +3,14 @@
 Usage: python scripts/pdf_to_md.py <pdf> <out.md> --act "..." --domain criminal --source-url URL --date 2023-12-25 [--jurisdiction IN]
 Prints a validation report: sections parsed vs sections listed in the Act's own arrangement-of-sections.
 """
-import argparse, re, subprocess, sys
+import argparse, os, re, subprocess, sys
 
-SEC = re.compile(r"^\s{0,12}(\d{1,3}[A-Z]{0,2})\.\s+(.{3,250}?)\.\s?[—–-]\s*(.*)$")
-ARR = re.compile(r"^\s{0,12}(\d{1,3}[A-Z]{0,2})\.\s+([A-Z].{2,250})$")
+# Amended sections start "[3. Title.—" (footnote number on a superscript line above) and a title
+# can close an amendment bracket: "22. Powers of 2[Lok Adalat or Permanent Lok Adalat.]—" (LSA 1987)
+SEC = re.compile(r"^\s{0,12}(?:\d{0,2}\[)?(\d{1,3}[A-Z]{0,2})\.\s+(.{3,250}?)\.\]?\s?[—–-]\s*(.*)$")
+ARR = re.compile(r"^\s{0,12}(?:\d{0,2}\[)?(\d{1,3}[A-Z]{0,2})\.\s+([A-Z].{2,250})$")
+MARK = re.compile(r"\d{0,2}\[|\]")          # amendment markers, removed from titles only
+HEADING = re.compile(r"[A-Z][A-Z0-9 ,.'’\-—–()]{2,78}")   # all-caps Part / Chapter headings
 SCHED = re.compile(r"^\s*(THE\s+)?(FIRST\s+|SECOND\s+|THIRD\s+)?SCHEDULE\b")
 NOISE = {"e", "od", "ac", "di", "in", "dia", "ndia", "code", "i", "n", "d", "a", "c", "o"}
 
@@ -35,7 +39,10 @@ def main():
     ap.add_argument("--source-name", default="India Code (official text)")
     a = ap.parse_args()
 
-    raw = subprocess.run(["pdftotext", "-layout", a.pdf, "-"], capture_output=True, text=True, check=True).stdout
+    exe = os.environ.get("PDFTOTEXT", "pdftotext")
+    # explicit UTF-8: with the Windows default code page a decode error silently yields stdout=None
+    raw = subprocess.run([exe, "-layout", "-enc", "UTF-8", a.pdf, "-"], capture_output=True, text=True,
+                         encoding="utf-8", errors="replace", check=True).stdout
     lines = clean_lines(raw)
     # join section headings whose title wraps onto the next line
     WRAP2 = re.compile(r"^[^\n]{0,250}?\.\s?[\u2014\u2013-]")
@@ -64,11 +71,13 @@ def main():
         m = SEC.match(ln)
         if m and key(m.group(1)) > last and key(m.group(1))[0] - last[0] <= 5:
             last = key(m.group(1))
-            cur = {"num": m.group(1), "title": m.group(2).strip(), "body": [m.group(3)]}
+            cur = {"num": m.group(1), "title": MARK.sub("", m.group(2)).strip(), "body": [m.group(3)]}
             secs.append(cur)
         elif cur is not None:
             if SCHED.match(ln) and expected and key(cur["num"]) >= key(expected[-1]):
                 break
+            if HEADING.fullmatch(ln.strip()) and re.search(r"[A-Z]{3,}", ln):
+                continue                    # "PART V", "MISCELLANEOUS", "CHAPTER III": not section text
             cur["body"].append(ln.strip())
 
     with open(a.out, "w", encoding="utf-8") as f:

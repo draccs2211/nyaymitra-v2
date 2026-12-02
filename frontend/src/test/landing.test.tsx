@@ -47,7 +47,7 @@ describe("Landing", () => {
     const shape = (c: typeof LANDING.en) => [c.demo.stages.length, c.demo.missing.length, c.product.callouts.length,
       c.how.steps.length, c.safeguards.items.length, c.roles.items.length, c.faq.items.length];
     expect(shape(LANDING.hi)).toEqual(shape(LANDING.en));
-    expect(LANDING.en.hero.lead("1,850", 13)).toContain("1,850 sections across 13 Acts");
+    expect(LANDING.en.hero.lead("1,850", 13)).toContain("1,850 provisions across 13 Acts");
   });
 });
 

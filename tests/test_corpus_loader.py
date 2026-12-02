@@ -51,6 +51,19 @@ Text of 318A.
         assert meta["topic"] == "Criminal breach of trust" and meta["date"] == "2024-01-01"
         assert all(d["id"].startswith("statute_section:") for d in docs)
 
+    def test_schedule_articles(self, tmp_path):
+        """Limitation Act Schedule: '## Article N' entries stored with section 'Article N'."""
+        write(tmp_path, "lim.md", ACT_HEADER + """
+## Section 3 — Bar of limitation
+Text of section 3.
+
+## Article 113 — Any suit for which no period of limitation is provided elsewhere
+Period of limitation: Three years.
+""")
+        docs = build_documents(tmp_path)
+        assert [d["metadata"]["section"] for d in docs] == ["3", "Article 113"]
+        assert docs[1]["content"].startswith("The Example Act, 2024 — Article 113: Any suit")
+
     def test_long_section_split_with_overlap(self, tmp_path):
         paras = [f"Clause {i}. " + ("word " * 60) for i in range(12)]
         write(tmp_path, "long.md", ACT_HEADER + "## Section 5 — Long\n" + "\n\n".join(paras))

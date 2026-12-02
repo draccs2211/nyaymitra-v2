@@ -23,6 +23,8 @@ STATUTE = {"doc_type": "statute_section", "act": "The Industrial Relations Code,
 class TestSourceLabel:
     @pytest.mark.parametrize("meta, expected", [
         (STATUTE, "Industrial Relations Code, 2020 — Section 70"),
+        ({**STATUTE, "act": "The Limitation Act, 1963", "section": "Article 113"},
+         "Limitation Act, 1963 — Article 113"),
         ({"doc_type": "ipc_section", "act": "Indian Penal Code, 1860", "section": "420"},
          "Indian Penal Code, 1860 — Section 420 (with BNS equivalent)"),
         ({"doc_type": "act", "act": "Consumer Protection Act, 2019",

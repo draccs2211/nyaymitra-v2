@@ -25,7 +25,8 @@ def source_label(metadata: Dict, *, with_status: bool = True) -> str:
     act, section = act_name(m.get("act", "")), (m.get("section") or "").strip()
     topic = (m.get("topic") or "").replace("_", " ").strip().capitalize()
     if doc_type == "statute_section" and act and section:
-        label = f"{act} — Section {section}"
+        # schedule entries are stored as "Article 113" (Limitation Act, 1963)
+        label = f"{act} — {section}" if section[0].isalpha() else f"{act} — Section {section}"
     elif doc_type == "ipc_section" and act and section:
         label = f"{act} — Section {section} (with BNS equivalent)"
     elif doc_type == "act" and act:

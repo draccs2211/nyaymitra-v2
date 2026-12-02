@@ -56,7 +56,8 @@ def section_chunks(act: str, section: str, docs: List[dict]) -> List[dict]:
     """Chunks of one section of one Act, in part order (docs: {'id','content','metadata'})."""
     hits = [d for d in docs
             if (d.get("metadata") or {}).get("act") == act
-            and str((d.get("metadata") or {}).get("section", "")).upper() == section]
+            # spaces ignored: corpus "Article 113" == cited "ARTICLE113" (normalize_section)
+            and str((d.get("metadata") or {}).get("section", "")).upper().replace(" ", "") == section]
 
     def part(d):
         m = _PART.search(d.get("content", "").split("\n", 1)[0])

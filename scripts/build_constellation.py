@@ -30,6 +30,11 @@ SHORT = {
     "The Real Estate (Regulation and Development) Act, 2016": "RERA 2016",
     "The Right to Information Act, 2005": "RTI Act 2005",
     "The Transfer of Property Act, 1882": "Transfer of Property Act 1882",
+    "The Bharatiya Sakshya Adhiniyam, 2023": "BSA 2023",
+    "The Legal Services Authorities Act, 1987": "Legal Services Authorities Act 1987",
+    "The Hindu Minority and Guardianship Act, 1956": "Hindu Minority and Guardianship Act 1956",
+    "The Dowry Prohibition Act, 1961": "Dowry Prohibition Act 1961",
+    "The Limitation Act, 1963": "Limitation Act 1963",
 }
 
 
