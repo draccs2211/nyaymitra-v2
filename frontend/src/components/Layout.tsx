@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { NavLink, Outlet, useLocation } from "react-router-dom";
+import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
@@ -42,6 +42,9 @@ export function Layout() {
           {user?.role === "admin" && user.firm_id && (
             <NavLink to="/firm" className="navlink"><PeopleIcon />{t.firm}</NavLink>
           )}
+          <p className="sidenav-foot small">
+            <Link to="/privacy">{t.privacyPolicy}</Link><br /><Link to="/terms">{t.termsOfUse}</Link>
+          </p>
         </nav>
         <main className="content">
           <Outlet />

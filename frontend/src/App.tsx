@@ -8,6 +8,7 @@ import { Cases } from "./pages/Cases";
 import { Firm } from "./pages/Firm";
 import { Invite } from "./pages/Invite";
 import { Landing } from "./pages/Landing";
+import { Legal } from "./pages/Legal";
 import { Login } from "./pages/Login";
 import { Review } from "./pages/Review";
 import { Workspace } from "./pages/Workspace";
@@ -37,6 +38,8 @@ export function App() {
           <Routes>
             <Route path="/login" element={<Login />} />
             <Route path="/invite" element={<Invite />} />
+            <Route path="/privacy" element={<Legal doc="privacy" />} />
+            <Route path="/terms" element={<Legal doc="terms" />} />
             <Route element={<RequireAuth><Layout /></RequireAuth>}>
               <Route index element={<Workspace />} />
               <Route path="cases" element={<Cases />} />

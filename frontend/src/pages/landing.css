@@ -311,3 +311,5 @@ html[lang="hi"] .lp-statement-line { line-height: 1.35; }
   .lp-caret, .lp-demo-stages li.active .lp-tick { animation: none; }
   .lp *, .lp *::before, .lp *::after { transition: none !important; }
 }
+.lp-copy a { color: inherit; }
+.lp-copy a:hover { color: var(--lp-on-dark, #fff); }

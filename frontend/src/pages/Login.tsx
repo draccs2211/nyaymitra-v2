@@ -91,7 +91,9 @@ export function AuthCard({ title, lead, children }: { title: string; lead?: stri
           {lead && <p className="muted auth-sub">{lead}</p>}
           {children}
         </div>
-        <p className="muted small auth-foot">© {new Date().getFullYear()} {t.appName}</p>
+        <p className="muted small auth-foot">
+          © {new Date().getFullYear()} {t.appName} · <Link to="/privacy">{t.privacyPolicy}</Link> · <Link to="/terms">{t.termsOfUse}</Link>
+        </p>
       </main>
     </div>
   );

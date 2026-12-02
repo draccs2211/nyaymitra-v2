@@ -27,7 +27,7 @@ function reducedMotion(): boolean {
 
 /** Public home page for signed-out visitors. */
 export function Landing() {
-  const { lang } = useI18n();
+  const { lang, t } = useI18n();
   const c = LANDING[lang];
   const [scrolled, setScrolled] = useState(false);
   const [data, setData] = useState<ConstellationData | null>(null);
@@ -261,7 +261,9 @@ export function Landing() {
         <div className="lp-wrap lp-footer-inner">
           <span className="lp-logo lp-logo-sm"><ScalesIcon size={22} /><span>NyayMitra</span></span>
           <p>{c.footer.note}</p>
-          <p className="lp-copy">© {new Date().getFullYear()} NyayMitra</p>
+          <p className="lp-copy">
+            <Link to="/privacy">{t.privacyPolicy}</Link> · <Link to="/terms">{t.termsOfUse}</Link> · © {new Date().getFullYear()} NyayMitra
+          </p>
         </div>
       </footer>
     </div>
