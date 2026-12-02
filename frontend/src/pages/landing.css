@@ -202,11 +202,14 @@ html[lang="hi"] .lp-h2 { line-height: 1.25; letter-spacing: 0; }
 .lp-callouts p { color: var(--lp-muted); line-height: 1.65; }
 
 /* statement over a law image (or plain night green without one) */
-.lp-statement { position: relative; isolation: isolate; overflow: hidden; padding: 150px 0; background: var(--lp-night); }
+.lp-statement { position: relative; isolation: isolate; overflow: hidden; padding: 170px 0; background: var(--lp-night); }
 .lp-bg-img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; }
+/* a veil only where the text sits (left); the photo stays clear on the right */
 .lp-statement::after, .lp-final::after {
   content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, rgba(14, 28, 22, .94) 0%, rgba(14, 28, 22, .84) 50%, rgba(14, 28, 22, .5) 100%);
+  background:
+    linear-gradient(90deg, rgba(14, 28, 22, .88) 0%, rgba(14, 28, 22, .74) 42%, rgba(14, 28, 22, .25) 64%, rgba(14, 28, 22, 0) 84%),
+    linear-gradient(0deg, rgba(14, 28, 22, .35) 0%, rgba(14, 28, 22, 0) 30%);
 }
 .lp-statement-line { max-width: 22ch; font: 400 clamp(32px, 4vw, 56px)/1.15 var(--lp-display); color: #FBF8F1; text-wrap: balance; }
 html[lang="hi"] .lp-statement-line { line-height: 1.35; }
@@ -220,10 +223,14 @@ html[lang="hi"] .lp-statement-line { line-height: 1.35; }
 
 /* safeguards: photo in the brand green (duotone via luminosity blend) under a dark veil */
 .lp-photo-band { position: relative; isolation: isolate; overflow: hidden; }
-.lp-duotone { mix-blend-mode: luminosity; opacity: .6; object-position: 30% 50%; }
+.lp-duotone { mix-blend-mode: luminosity; opacity: .95; object-position: 30% 50%; }
 .lp-photo-band::after {
   content: ""; position: absolute; inset: 0; z-index: -1;
-  background: linear-gradient(90deg, rgba(14, 28, 22, .9) 0%, rgba(14, 28, 22, .8) 45%, rgba(14, 28, 22, .72) 100%);
+  background: linear-gradient(90deg, rgba(14, 28, 22, .78) 0%, rgba(14, 28, 22, .4) 42%, rgba(14, 28, 22, .2) 100%);
+}
+.lp-photo-band .lp-guards {
+  padding: 30px 34px; border-radius: 18px; border: 1px solid rgba(207, 174, 114, .18);
+  background: rgba(14, 28, 22, .74);   /* no backdrop blur: too heavy over a blended photo on slower machines */
 }
 
 /* safeguards */
@@ -262,6 +269,7 @@ html[lang="hi"] .lp-statement-line { line-height: 1.35; }
 /* final call to action */
 .lp-final { position: relative; isolation: isolate; overflow: hidden; padding: 130px 0; color: var(--lp-on-dark); background: var(--lp-green); }
 .lp-final-inner { display: flex; flex-direction: column; gap: 22px; align-items: flex-start; }
+.lp-final .lp-lead { color: #D3DDD6; }   /* brighter over the photo's light paper */
 
 /* footer */
 .lp-footer { background: var(--lp-night); color: var(--lp-on-dark-muted); padding: 40px 0 calc(40px + env(safe-area-inset-bottom, 0px)); }
@@ -294,6 +302,8 @@ html[lang="hi"] .lp-statement-line { line-height: 1.35; }
   .lp-legend button { padding: 4px 8px; font-size: 13px; }
   .lp-section { padding: 64px 0; }
   .lp-statement { padding: 96px 0; }
+  .lp-statement::after, .lp-final::after { background: rgba(14, 28, 22, .7); }
+  .lp-photo-band .lp-guards { padding: 22px 20px; }
   .lp-final { padding: 84px 0; }
   .lp-btn-lg { width: 100%; }
 }
