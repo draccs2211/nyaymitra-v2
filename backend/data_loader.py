@@ -34,6 +34,8 @@ MAX_CHUNK_CHARS = 700
 _SECTION_RE = re.compile(r"^##\s+(?:Section|Sec\.?|धारा)\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
 # Schedule articles (Limitation Act, 1963): stored with section "Article N"
 _ARTICLE_RE = re.compile(r"^##\s+Article\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
+# Schedules with substantive text (UP Tenancy Act 2021, Second Schedule): section "Second Schedule"
+_SCHEDULE_RE = re.compile(r"^##\s+(First|Second|Third|Fourth|Fifth|Sixth)\s+Schedule\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
 
 
 class CorpusError(Exception):
@@ -140,10 +142,13 @@ def read_act_markdown(path: Path) -> List[dict]:
     for line in m.group(2).splitlines():
         hm = _SECTION_RE.match(line.strip())
         am = None if hm else _ARTICLE_RE.match(line.strip())
+        sm = None if hm or am else _SCHEDULE_RE.match(line.strip())
         if hm:
             sections.append((hm.group(1).upper(), hm.group(2).strip(), []))
         elif am:
             sections.append((f"Article {am.group(1).upper()}", am.group(2).strip(), []))
+        elif sm:
+            sections.append((f"{sm.group(1).title()} Schedule", sm.group(2).strip(), []))
         elif sections:
             sections[-1][2].append(line)
     if not sections:
@@ -153,8 +158,8 @@ def read_act_markdown(path: Path) -> List[dict]:
     for number, title, body_lines in sections:
         body = "\n".join(body_lines).strip()
         if not body:
-            raise CorpusError(f"{path.name}: {number if number.startswith('Article') else 'Section ' + number} has no text")
-        provision = number if number.startswith("Article") else f"Section {number}"
+            raise CorpusError(f"{path.name}: {number if number[0].isalpha() else 'Section ' + number} has no text")
+        provision = number if number[0].isalpha() else f"Section {number}"
         heading = f"{act} — {provision}" + (f": {title}" if title else "")
         parts = _split_long(body)
         for i, part in enumerate(parts, 1):

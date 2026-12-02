@@ -40,13 +40,16 @@ class TestMetadata:
             "The Payment of Wages Act, 1936": ("2025-11-21", "The Code on Wages, 2019"),
             "The Industrial Disputes Act, 1947": ("2025-11-21", "The Industrial Relations Code, 2020"),
             "The Indian Penal Code, 1860": ("2024-07-01", "The Bharatiya Nyaya Sanhita, 2023"),
+            "The Uttar Pradesh Urban Buildings (Regulation of Letting, Rent and Eviction) Act, 1972":
+                ("2021-01-11", "The Uttar Pradesh Regulation of Urban Premises Tenancy Act, 2021"),
         }
         for r in rows:
             m = r["metadata"]
             if m.get("doc_type") == "ipc_section":          # every IPC summary is marked and names its BNS section
                 assert m.get("repealed_by") == "The Bharatiya Nyaya Sanhita, 2023" and "BNS" in r["content"]
-            elif m.get("repealed_by"):                       # labour summaries: text note and metadata agree
-                assert "Repealed from 21-11-2025" in r["content"]
+            elif m.get("repealed_by"):                       # labour / UP rent summaries: text note and metadata agree
+                y, mo, d = m["repealed_from"].split("-")
+                assert f"Repealed from {d}-{mo}-{y}" in r["content"]
 
 
 class TestPrompt:

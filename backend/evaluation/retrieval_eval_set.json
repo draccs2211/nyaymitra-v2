@@ -9,6 +9,14 @@
     },
     {
      "act": "Uttar Pradesh Urban Buildings"
+    },
+    {
+     "act": "Urban Premises Tenancy",
+     "section": "11"
+    },
+    {
+     "act": "Urban Premises Tenancy",
+     "section": "24"
     }
    ],
    "en": "Landlord is not returning my security deposit after I vacated the flat",
@@ -21,6 +29,10 @@
    "relevant": [
     {
      "topic": "eviction"
+    },
+    {
+     "act": "Urban Premises Tenancy",
+     "section": "21"
     }
    ],
    "en": "Can my landlord evict me without a court order?",

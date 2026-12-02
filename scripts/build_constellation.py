@@ -35,6 +35,7 @@ SHORT = {
     "The Hindu Minority and Guardianship Act, 1956": "Hindu Minority and Guardianship Act 1956",
     "The Dowry Prohibition Act, 1961": "Dowry Prohibition Act 1961",
     "The Limitation Act, 1963": "Limitation Act 1963",
+    "The Uttar Pradesh Regulation of Urban Premises Tenancy Act, 2021": "UP Tenancy Act 2021",
 }
 
 

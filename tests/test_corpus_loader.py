@@ -64,6 +64,19 @@ Period of limitation: Three years.
         assert [d["metadata"]["section"] for d in docs] == ["3", "Article 113"]
         assert docs[1]["content"].startswith("The Example Act, 2024 — Article 113: Any suit")
 
+    def test_schedule_heading(self, tmp_path):
+        """UP Tenancy Act 2021: '## Second Schedule — ...' stored with section 'Second Schedule'."""
+        write(tmp_path, "sch.md", ACT_HEADER + """
+## Section 15 — Repair and maintenance of property
+As specified in the Second Schedule.
+
+## Second Schedule — Division of maintenance responsibilities
+Part A — Responsibilities of the Landlord
+""")
+        docs = build_documents(tmp_path)
+        assert [d["metadata"]["section"] for d in docs] == ["15", "Second Schedule"]
+        assert docs[1]["content"].startswith("The Example Act, 2024 — Second Schedule: Division")
+
     def test_long_section_split_with_overlap(self, tmp_path):
         paras = [f"Clause {i}. " + ("word " * 60) for i in range(12)]
         write(tmp_path, "long.md", ACT_HEADER + "## Section 5 — Long\n" + "\n\n".join(paras))
