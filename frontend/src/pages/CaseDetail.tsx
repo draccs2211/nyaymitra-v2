@@ -119,7 +119,7 @@ export function CaseDetail() {
         </div>
         <p className="muted small">
           {t.created}: {fmtDate(detail.created_at, lang, false)}
-          {detail.legal_domain && detail.legal_domain !== "general" ? ` · ${humanize(detail.legal_domain)}` : ""}
+          {detail.legal_domain && detail.legal_domain !== "general" ? ` · ${t.domains[detail.legal_domain] ?? humanize(detail.legal_domain)}` : ""}
         </p>
         <div className="form-row">
           <div className="field">
@@ -200,7 +200,7 @@ export function CaseDetail() {
                       <span>
                         <strong>{t.questionAsked}</strong>
                         {h.emergency && <span className="chip chip-danger">{t.emergency}</span>}
-                        {h.text ? `: ${h.text}` : ` · ${humanize(h.domain || "general")} · ${h.language}`}
+                        {h.text ? `: ${h.text}` : ` · ${t.domains[h.domain || "general"] ?? humanize(h.domain)} · ${t.languages[h.language] ?? h.language}`}
                       </span>
                     ) : (
                       <span>

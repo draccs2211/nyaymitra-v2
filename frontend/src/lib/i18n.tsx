@@ -194,6 +194,14 @@ const en = {
   confirmDeactivate: (name: string) => `Deactivate ${name}? They are signed out at once and cannot sign in until reactivated.`,
   confirm: "Confirm",
   roleChangeNote: "Changing a role or deactivating signs that person out everywhere.",
+  // legal areas (backend config.LEGAL_DOMAINS) and question languages
+  domains: {
+    criminal: "Criminal", civil: "Civil", family: "Family", property: "Property", consumer: "Consumer",
+    rti: "RTI", labor: "Labour", constitutional: "Constitutional", general: "General",
+  } as Record<string, string>,
+  languages: { en: "English", hi: "Hindi", hinglish: "Hinglish" } as Record<string, string>,
+  editAnswer: "Edit answer",
+  doneEditing: "Show formatted",
   // review
   reviewTitle: "Review queue",
   reviewHint: "Drafts and answers waiting for a senior lawyer's decision.",
@@ -400,6 +408,13 @@ const hi: Labels = {
   confirmDeactivate: (name: string) => `${name} को निष्क्रिय करें? वे तुरंत साइन आउट हो जाएँगे और फिर सक्रिय होने तक साइन इन नहीं कर पाएँगे।`,
   confirm: "पुष्टि करें",
   roleChangeNote: "भूमिका बदलने या निष्क्रिय करने पर वह व्यक्ति हर जगह से साइन आउट हो जाता है।",
+  domains: {
+    criminal: "आपराधिक", civil: "दीवानी", family: "पारिवारिक", property: "संपत्ति", consumer: "उपभोक्ता",
+    rti: "RTI", labor: "श्रम", constitutional: "संवैधानिक", general: "सामान्य",
+  },
+  languages: { en: "अंग्रेज़ी", hi: "हिंदी", hinglish: "हिंग्लिश" },
+  editAnswer: "उत्तर बदलें",
+  doneEditing: "स्वरूपित देखें",
   reviewTitle: "समीक्षा कतार",
   reviewHint: "वरिष्ठ वकील के निर्णय की प्रतीक्षा में मसौदे और उत्तर।",
   filter: "स्थिति के अनुसार छाँटें",

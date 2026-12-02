@@ -91,14 +91,19 @@ export function Cases() {
                 {shown.map((c) => (
                   <li key={c.id}>
                     <Link to={`/cases/${c.id}`} className="case-row">
-                      <span className="queue-title">{c.title}</span>
-                      <span className="muted small">
-                        {c.legal_domain && c.legal_domain !== "general" ? `${humanize(c.legal_domain)} · ` : ""}
-                        {t.questionsCount(c.query_count)} · {t.documentsCount(c.document_count)}
+                      <span className="case-row-main">
+                        <span className="case-row-title">{c.title}</span>
+                        <span className="inline case-row-tags">
+                          {c.legal_domain && c.legal_domain !== "general" && (
+                            <span className="chip">{t.domains[c.legal_domain] ?? humanize(c.legal_domain)}</span>
+                          )}
+                          {c.status !== "active" && <span className="chip chip-muted">{t.caseStatuses[c.status]}</span>}
+                        </span>
                       </span>
-                      <span className="muted small">
-                        {c.status !== "active" && <span className="chip">{t.caseStatuses[c.status]}</span>}{" "}
-                        {t.lastActivity}: {fmtDate(c.last_activity, lang)}
+                      <span className="case-row-meta">
+                        <span>{t.questionsCount(c.query_count)}</span>
+                        <span>{t.documentsCount(c.document_count)}</span>
+                        <span className="muted small">{fmtDate(c.last_activity, lang)}</span>
                       </span>
                     </Link>
                   </li>

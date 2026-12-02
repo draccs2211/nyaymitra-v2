@@ -42,7 +42,8 @@ describe("Cases list", () => {
     vi.spyOn(api, "cases").mockResolvedValue([row("Ramesh v Factory"), row("Deposit matter")]);
     render(<MemoryRouter><Cases /></MemoryRouter>);
     expect(await screen.findByText("Ramesh v Factory")).toBeTruthy();
-    expect(screen.getAllByText(/2 questions · 1 document/).length).toBe(2);
+    expect(screen.getAllByText("2 questions")).toHaveLength(2);
+    expect(screen.getAllByText("1 document")).toHaveLength(2);
     fireEvent.change(screen.getByLabelText("Search cases"), { target: { value: "deposit" } });
     expect(screen.queryByText("Ramesh v Factory")).toBeNull();
     expect(api.cases).toHaveBeenCalledWith("active");

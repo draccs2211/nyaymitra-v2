@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { AnswerView } from "../components/AnswerView";
 import { DraftPanel } from "../components/DraftPanel";
 import { FactsPanel, toFacts } from "../components/FactsPanel";
 import { api, ApiError, type ApprovalRow, type ApprovalStatus, type QueryResponse } from "../lib/api";
@@ -16,6 +17,7 @@ export function Review() {
   const [selected, setSelected] = useState<ApprovalRow | null>(null);
   const [detail, setDetail] = useState<QueryResponse | null>(null);
   const [text, setText] = useState("");
+  const [editing, setEditing] = useState(false);      // formatted answer by default; raw text only to edit
   const [docs, setDocs] = useState<{ en: string | null; hi: string | null }>({ en: null, hi: null });
   const [notes, setNotes] = useState("");
   const [error, setError] = useState("");
@@ -35,6 +37,7 @@ export function Review() {
     setError("");
     setInfo("");
     setNotes("");
+    setEditing(false);
     try {
       const d = await api.approval(row.run_id);
       setDetail(d);
@@ -125,15 +128,23 @@ export function Review() {
               <h2 className="h-serif">
                 {selected.document_type ? humanize(selected.document_type) : t.answerDoc}
               </h2>
-              {detail.unverified_citations.length > 0 && (
-                <div className="alert alert-danger" role="alert">
-                  {t.unverified} <span className="mono">{detail.unverified_citations.join("; ")}</span>
-                </div>
-              )}
               {(detail.case_facts?.items?.length ?? 0) > 0 && <FactsPanel facts={toFacts(detail.case_facts)} />}
-              <label htmlFor="resp" className="label-strong">{t.responseLabel}</label>
-              <textarea id="resp" rows={12} value={text} readOnly={!mayDecide}
-                onChange={(e) => setText(e.target.value)} />
+              <div className="row-between">
+                <span className="label-strong">{t.answerDoc}</span>
+                {mayDecide && (
+                  <button type="button" className="btn-link" aria-pressed={editing} onClick={() => setEditing((v) => !v)}>
+                    {editing ? t.doneEditing : t.editAnswer}
+                  </button>
+                )}
+              </div>
+              {editing ? (
+                <>
+                  <label htmlFor="resp" className="sr-only">{t.responseLabel}</label>
+                  <textarea id="resp" rows={16} value={text} onChange={(e) => setText(e.target.value)} />
+                </>
+              ) : (
+                <AnswerView result={{ ...detail, response: text }} />
+              )}
               {detail.has_document && (
                 <DraftPanel key={selected.run_id} english={detail.document_english}
                   hindi={detail.document_hindi} editable={mayDecide}
