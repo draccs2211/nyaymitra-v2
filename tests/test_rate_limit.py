@@ -3,6 +3,7 @@ Shared (Redis) rate limiter: workers share one window; while Redis is down each 
 falls back to its own window. The Lua script itself runs only when a Redis server is
 reachable (skipped otherwise).
 """
+import time
 import uuid
 
 import pytest
@@ -80,5 +81,23 @@ def test_lua_script_on_real_redis():
         assert 0 < wait <= 5
         assert client.zcard(rl.KEY_PREFIX + key) == 2
         assert 0 < client.pttl(rl.KEY_PREFIX + key) <= 5000
+    finally:
+        client.delete(rl.KEY_PREFIX + key)
+
+
+def test_real_redis_window_shared_and_slides():
+    """Two limiters (= two workers) share one window, and old hits leave it."""
+    client = _live_redis()
+    if client is None:
+        pytest.skip("no Redis server reachable")
+    key = f"test:{uuid.uuid4().hex}"
+    worker_a, worker_b = rl.SharedLimiter("redis"), rl.SharedLimiter("redis")
+    try:
+        assert worker_a.hit(key, 2, 0.5) == 0
+        assert worker_b.hit(key, 2, 0.5) == 0
+        assert worker_a.hit(key, 2, 0.5) > 0          # limit reached across both workers
+        assert worker_b.hit(key, 2, 0.5) > 0
+        time.sleep(0.6)
+        assert worker_b.hit(key, 2, 0.5) == 0          # window slid
     finally:
         client.delete(rl.KEY_PREFIX + key)

@@ -111,11 +111,14 @@ CI (GitHub Actions) runs the free tests and builds the Docker image on every pus
 
 ## Known limitations
 
-- **Legal content is unreviewed**: the corpus is 26 hand-written summaries and an IPC→BNS quick
-  table; some mappings need a lawyer's check before real use (see `CLAUDE.md`).
+- **Legal content needs a lawyer's review** before real use: 19 Acts (Gazette / India Code text,
+  one OCR'd UP Gazette), curated summaries and an IPC→BNS table (see `CLAUDE.md`).
 - Pending approvals: with `CHECKPOINTER=postgres` (production default) they survive restarts;
-  with `memory` (development) a restart marks them `expired`. Untested locally against a real
-  PostgreSQL server (`tests/test_checkpointer.py` round trip skips without one).
+  with `memory` (development) a restart marks them `expired`. The Postgres tests in
+  `tests/test_checkpointer.py` (and the real-Redis tests in `tests/test_rate_limit.py`) skip
+  without a server; to run them, start one, e.g.
+  `docker run -d -p 5433:5432 -e POSTGRES_USER=nm -e POSTGRES_PASSWORD=nmtest -e POSTGRES_DB=nm postgres:16`
+  and set `DATABASE_URL=postgresql://nm:nmtest@localhost:5433/nm` for the test run.
 - Run progress (polling) is per process with `CHECKPOINTER=memory`; with `postgres` it is shared. Rate limits are shared through Redis (`RATE_LIMIT_BACKEND`), per process while Redis is down.
 - Indian Kanoon case-law search needs an API key (reported as `not_configured` until then).
 

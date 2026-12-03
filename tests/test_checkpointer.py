@@ -126,3 +126,43 @@ def test_postgres_round_trip():
     finally:
         saver.delete_thread(run_id)
         saver.conn.close()
+
+
+@pytest.mark.asyncio
+async def test_postgres_review_survives_restart(mocked_agents, monkeypatch):  # noqa: F811
+    """
+    A real (mocked-LLM) run paused for review is stored in Postgres, resumed by a fresh
+    graph + saver (as after a restart), and a run that needs no review leaves no state.
+    Needs a reachable DATABASE_URL.
+    """
+    saver = _postgres_saver()
+    if saver is None:
+        pytest.skip("no PostgreSQL server reachable at DATABASE_URL")
+    savers = [saver]
+    try:
+        saver.setup()
+        monkeypatch.setattr(pipeline, "nyaymitra_graph", pipeline.build_graph(checkpointer=saver))
+        mocked_agents(["research", "drafting"])
+        paused = await pipeline.run_pipeline("draft a notice", "s", "u")
+        assert paused["approval_status"] == "pending"
+
+        restarted = pipeline.get_checkpointer("postgres")
+        savers.append(restarted)
+        monkeypatch.setattr(pipeline, "nyaymitra_graph", pipeline.build_graph(checkpointer=restarted))
+        again = await pipeline.get_run(paused["run_id"])
+        assert again["approval_status"] == "pending"
+        assert again["draft_document"] == paused["draft_document"]
+        assert (await pipeline.run_progress(paused["run_id"]))["status"] == "awaiting_approval"
+
+        done = await pipeline.resume_pipeline(paused["run_id"], {"decision": "approved", "reviewer_id": "rev-1"})
+        assert done["approval_status"] == "approved"
+
+        mocked_agents(["research"])
+        plain = await pipeline.run_pipeline("what is section 406", "s", "u")
+        assert plain["approval_status"] != "pending"
+        assert await pipeline.get_run(plain["run_id"]) is None      # forgotten, not stored
+    finally:
+        if "paused" in locals():
+            saver.delete_thread(paused["run_id"])
+        for s in savers:
+            s.conn.close()
