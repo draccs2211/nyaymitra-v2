@@ -17,6 +17,8 @@ os.environ["LANGSMITH_TRACING"] = "false"
 # Test-only JWT key (forced, so tests never sign with the real one from .env)
 os.environ["SECRET_KEY"] = "test-only-secret-key-" + "x" * 40
 os.environ["APP_ENV"] = "test"
+# Per-process rate limits: a local Redis must not carry limiter state between tests
+os.environ["RATE_LIMIT_BACKEND"] = "memory"
 
 _LLM_MODULES = (
     "backend.agents.guardian",

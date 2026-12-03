@@ -67,7 +67,8 @@ All settings are environment variables; `.env.example` documents each one. The i
 | `SECRET_KEY` | JWT signing key, ≥ 32 random chars — the API refuses to start without it |
 | `OPENAI_API_KEY` | LLM calls (required) |
 | `APP_ENV` | `production` (default: JSON logs, hidden traces, invite-only, migrations required) / `development` / `test` |
-| `DATABASE_URL`, `REDIS_URL` | PostgreSQL (required), Redis (optional cache; the API degrades gracefully) |
+| `DATABASE_URL`, `REDIS_URL` | PostgreSQL (required), Redis (optional cache and shared rate limits; the API degrades gracefully) |
+| `RATE_LIMIT_BACKEND` | `redis` (default: limits shared by all workers, per-process fallback) or `memory` |
 | `COHERE_API_KEY`, `INDIAN_KANOON_API_KEY` | Optional rerank and case-law discovery |
 | `DAILY_TOKEN_BUDGET` | LLM tokens per firm per day (0 = unlimited) |
 | `STORE_QUERY_TEXT`, `RETENTION_*` | Data minimisation and retention |
@@ -113,7 +114,7 @@ CI (GitHub Actions) runs the free tests and builds the Docker image on every pus
   table; some mappings need a lawyer's check before real use (see `CLAUDE.md`).
 - Pending approvals live in an in-memory checkpointer: after a restart they are marked
   `expired` and must be re-run (Postgres checkpointer planned).
-- Single API worker: rate limits and run state are per process.
+- Single API worker: run progress and pending approvals are per process. Rate limits are shared through Redis (`RATE_LIMIT_BACKEND`), per process while Redis is down.
 - Indian Kanoon case-law search needs an API key (reported as `not_configured` until then).
 
 Developer guide, rules and the current issue list: [`CLAUDE.md`](CLAUDE.md).
