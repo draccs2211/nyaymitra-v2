@@ -91,7 +91,8 @@ langchain-openai==1.6.0
 langchain-protocol==0.0.19
 langchain-text-splitters==1.1.2
 langgraph==1.2.11
-langgraph-checkpoint==4.2.0
+langgraph-checkpoint==4.3.2
+langgraph-checkpoint-postgres==3.2.1
 langgraph-prebuilt==1.1.0
 langgraph-sdk==0.4.4
 langsmith==0.12.1
@@ -131,6 +132,9 @@ platformdirs==4.11.7
 pluggy==1.7.0
 propcache==0.5.2
 protobuf==7.36.1
+psycopg==3.3.9
+psycopg-binary==3.3.9
+psycopg-pool==3.3.3
 psycopg2-binary==2.9.12
 py-key-value-aio==0.4.5
 pyarrow==25.0.1

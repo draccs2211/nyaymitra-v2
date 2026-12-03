@@ -12,11 +12,16 @@ from backend.agents.schemas import (
     ApprovalDecision, ApprovalRecord, HumanApprovalOutput, to_state
 )
 from langgraph.checkpoint.memory import InMemorySaver
+from backend.config import CHECKPOINTER, DATABASE_URL
 from langgraph.types import Command, interrupt
 from datetime import datetime, timezone
 from typing import Literal, Optional
 import asyncio
+import logging
+import re
 import uuid
+
+logger = logging.getLogger("nyaymitra.pipeline")
 
 
 def _wants(state: NyayMitraState, action: str) -> bool:
@@ -93,13 +98,62 @@ def dispatch_node(state: NyayMitraState) -> dict:
     return {}
 
 
-def get_checkpointer():
+def _psycopg_url(url: str) -> str:
+    """SQLAlchemy URL ("postgresql+psycopg2://...") -> libpq URL for psycopg 3."""
+    return re.sub(r"^postgres(?:ql)?(\+\w+)?://", "postgresql://", url)
+
+
+def get_checkpointer(kind: str = CHECKPOINTER):
     """
-    Checkpointer holding paused runs between interrupt and approval.
-    In-memory: paused runs are lost on restart and not shared across workers.
-    Swap for a Postgres saver (langgraph-checkpoint-postgres) for production.
+    Checkpointer holding run state; it matters for runs paused at human approval.
+    - "postgres": durable PostgresSaver on DATABASE_URL (pending reviews survive restarts
+      and are shared by workers). Tables are created by setup_checkpointer() at startup.
+      The pool connects lazily, so an unreachable database fails requests (and /ready),
+      not the import.
+    - "memory": InMemorySaver, lost on restart (development, tests).
+    Only runs awaiting or given review are kept: other runs are deleted when they finish
+    (forget_run), because the state holds the client's question and facts.
     """
+    if kind == "postgres":
+        from langgraph.checkpoint.postgres import PostgresSaver
+        from psycopg.rows import dict_row
+        from psycopg_pool import ConnectionPool
+        pool = ConnectionPool(
+            _psycopg_url(DATABASE_URL), min_size=1, max_size=10, timeout=10, open=True,
+            kwargs={"autocommit": True, "prepare_threshold": 0, "row_factory": dict_row},
+        )
+        return PostgresSaver(pool)
+    if kind != "memory":
+        raise ValueError(f"CHECKPOINTER must be 'postgres' or 'memory', not {kind!r}")
     return InMemorySaver()
+
+
+def setup_checkpointer() -> None:
+    """Create / migrate the checkpoint tables (idempotent). No-op for the in-memory saver."""
+    saver = nyaymitra_graph.checkpointer
+    if hasattr(saver, "setup"):
+        saver.setup()
+
+
+def checkpointer_status() -> dict:
+    """Readiness of the checkpointer: {"ok", "kind"}; Postgres is pinged with its tables."""
+    saver = nyaymitra_graph.checkpointer
+    if not hasattr(saver, "setup"):
+        return {"ok": True, "kind": "memory"}
+    try:
+        with saver.conn.connection(timeout=3) as conn:
+            conn.execute("SELECT 1 FROM checkpoint_migrations LIMIT 1")
+        return {"ok": True, "kind": "postgres"}
+    except Exception as e:
+        return {"ok": False, "kind": "postgres", "error": type(e).__name__}
+
+
+async def forget_run(run_id: str) -> None:
+    """Delete a run's state (client text) from the checkpointer; never raises."""
+    try:
+        await asyncio.to_thread(nyaymitra_graph.checkpointer.delete_thread, run_id)
+    except Exception as e:
+        logger.warning("Could not delete run state %s: %s", run_id, type(e).__name__)
 
 
 def build_graph(checkpointer=None):
@@ -217,7 +271,10 @@ async def run_pipeline(
     # Sync invoke in a worker thread: agents are sync (would block the event
     # loop) and interrupt() needs contextvars that ainvoke loses on Python 3.10
     await asyncio.to_thread(nyaymitra_graph.invoke, state, _config(run_id))
-    return await _snapshot_result(run_id)
+    result = await _snapshot_result(run_id)
+    if result.get("approval_status") != "pending":
+        await forget_run(run_id)          # data minimisation: only reviewed runs keep state
+    return result
 
 
 async def get_run(run_id: str) -> Optional[dict]:

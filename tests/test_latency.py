@@ -94,7 +94,8 @@ class TestProgress:
         finally:
             gate.set()
             worker.join(10)
-        assert asyncio.run(run_progress(run_id))["status"] == "completed"
+        # finished without review: run state (client text) deleted at once
+        assert asyncio.run(run_progress(run_id)) is None
 
     def test_awaiting_approval(self, monkeypatch):
         from backend.pipeline import run_pipeline, run_progress
@@ -110,17 +111,24 @@ class TestProgress:
 
 class TestProgressApi:
     def test_client_run_id_and_ownership(self, client, monkeypatch):
-        _mock(monkeypatch)
+        _mock(monkeypatch, actions=("research", "drafting"))     # paused for review: state kept
         run_id = str(uuid.uuid4())
         r = client.post("/api/query", json={"query": "q", "run_id": run_id}, headers=client.headers_for("associate"))
         assert r.status_code == 200 and r.json()["run_id"] == run_id
         mine = client.get(f"/api/runs/{run_id}", headers=client.headers_for("associate"))
-        assert mine.status_code == 200 and mine.json()["status"] == "completed"
+        assert mine.status_code == 200 and mine.json()["status"] == "awaiting_approval"
         assert "user_id" not in mine.json()
         assert client.get(f"/api/runs/{run_id}", headers=client.headers_for("senior")).status_code == 404
 
-    def test_duplicate_run_id_rejected(self, client, monkeypatch):
+    def test_finished_run_state_deleted(self, client, monkeypatch):
         _mock(monkeypatch)
+        run_id = str(uuid.uuid4())
+        h = client.headers_for("associate")
+        assert client.post("/api/query", json={"query": "q", "run_id": run_id}, headers=h).status_code == 200
+        assert client.get(f"/api/runs/{run_id}", headers=h).status_code == 404
+
+    def test_duplicate_run_id_rejected(self, client, monkeypatch):
+        _mock(monkeypatch, actions=("research", "drafting"))
         run_id = str(uuid.uuid4())
         h = client.headers_for("associate")
         assert client.post("/api/query", json={"query": "q", "run_id": run_id}, headers=h).status_code == 200

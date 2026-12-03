@@ -57,6 +57,9 @@ REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")
 # Rate limits: "redis" = shared by all workers (falls back to per-process memory while
 # Redis is down); "memory" = per-process only
 RATE_LIMIT_BACKEND = os.getenv("RATE_LIMIT_BACKEND", "redis").strip().lower()
+# Paused runs awaiting review: "postgres" = durable (survive restarts, shared by workers;
+# tables created at startup), "memory" = lost on restart. Postgres by default in production.
+CHECKPOINTER = os.getenv("CHECKPOINTER", "postgres" if IS_PRODUCTION else "memory").strip().lower()
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:password@localhost/nyaymitra")
 
 # Auth

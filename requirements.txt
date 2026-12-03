@@ -8,6 +8,7 @@ httpx
 # LangChain + LangGraph
 langchain
 langgraph
+langgraph-checkpoint-postgres   # durable approvals (CHECKPOINTER=postgres)
 langchain-community
 langchain-openai
 langsmith
@@ -27,6 +28,7 @@ ragas
 # Database
 redis
 psycopg2-binary
+psycopg[binary]                 # psycopg 3, used by the Postgres checkpointer
 sqlalchemy
 alembic
 

@@ -38,7 +38,8 @@ from backend.utils.cache import (
 )
 from backend.agents.schemas import CaseFacts
 from backend.utils.language_detector import detect_language
-from backend.pipeline import get_run, resume_pipeline, run_pipeline, run_progress
+from backend.pipeline import (checkpointer_status, get_run, resume_pipeline, run_pipeline, run_progress,
+                              setup_checkpointer)
 from pydantic import ValidationError
 from dotenv import load_dotenv
 
@@ -61,6 +62,11 @@ async def lifespan(app: FastAPI):
             logger.info("Database tables ensured (non-production create_all)")
         except Exception as e:
             logger.warning("Database init skipped: %s", e)
+    try:
+        await asyncio.to_thread(setup_checkpointer)      # Postgres checkpoint tables (idempotent)
+    except Exception as e:
+        logger.error("Checkpointer setup failed (%s): queries will fail until the database is reachable",
+                     type(e).__name__)
     try:
         db = get_db_factory()()
         try:
@@ -332,6 +338,7 @@ async def ready(db: Session = Depends(get_db)):
         "database": db_check,
         "corpus": _check_corpus(),
         "openai_key": {"ok": bool(OPENAI_API_KEY)},
+        "checkpointer": await asyncio.to_thread(checkpointer_status),
     }
     optional = {
         "redis": {"ok": redis_available()},
@@ -514,7 +521,9 @@ async def process_query(
             detail="Daily AI usage limit reached for your firm. It resets at 00:00 UTC.",
         )
 
-    if request.run_id and await get_run(request.run_id) is not None:
+    # finished runs without review are deleted, so the Approval row also counts as "used"
+    if request.run_id and (db.get(Approval, request.run_id) is not None
+                           or await get_run(request.run_id) is not None):
         raise HTTPException(status_code=409, detail="run_id already used")
 
     # Run pipeline
@@ -583,8 +592,8 @@ async def get_run_progress(
 
 # ─── Approval Routes ──────────────────────────────────────────────────────────
 
-_EXPIRED_DETAIL = ("This review request has expired: the run state was lost (e.g. server restart) "
-                   "before a decision. Please run the query again.")
+_EXPIRED_DETAIL = ("This review has expired: its run state was removed (retention period) "
+                   "or lost (server restart with the in-memory checkpointer). Please run the query again.")
 
 
 def _approval_visible_to(user: User, row: Approval, requester: User, *, review: bool) -> bool:

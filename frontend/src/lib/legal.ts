@@ -82,6 +82,7 @@ export const PRIVACY: LegalDoc = {
           ["Working session (recent messages and the facts sheet of the current matter)", "1 hour after the last question; facts saved to a case stay with the case"],
           ["Cached answers", "24 hours"],
           ["Usage records", "90 days"],
+          ["Answers sent for review (the question, facts sheet, answer and draft of that run)", "90 days after the review was requested or decided; answers that need no review are not kept once they are shown"],
           ["Security (audit) records", "365 days"],
           ["Cases, facts sheets, documents and review records", "While the firm's account is active; deleted within [30] days after the firm asks or the account closes"],
           ["Accounts", "Until deactivated and removed at the firm's request; audit records about them follow the 365-day period"],
@@ -202,7 +203,7 @@ export const TERMS: LegalDoc = {
       heading: "6. Usage limits and availability",
       body: [
         "Each firm has a daily AI usage limit. When it is reached, new questions stop for the whole firm until it resets at 00:00 UTC (5:30 am IST).",
-        "We work to keep NyayMitra available but do not promise uninterrupted service. Maintenance, provider outages or a restart can interrupt it; a draft waiting for review may then need to be generated again.",
+        "We work to keep NyayMitra available but do not promise uninterrupted service. Maintenance or provider outages can interrupt it; in rare cases a draft waiting for review may need to be generated again.",
         "[If offered as a pilot: features, limits and these terms may change during the pilot, with notice to firm administrators.]",
       ],
     },
