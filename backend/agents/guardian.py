@@ -31,16 +31,22 @@ URGENCY_LEVELS = {
 }
 
 # ─── Legal Remedies for Each Emergency Type ───────────────────────────────────
+# Shown at the top of urgent answers, outside the citation guard, so every provision here
+# is current law and, where the Act is in data/legal_corpus, checked against it by
+# tests/test_guardian_alert.py. Old CrPC / IPC numbers appear only as "earlier ..." (the
+# BNSS / BNS apply from 1 July 2024). Acts not in the corpus are marked NOT_IN_CORPUS.
+NOT_IN_CORPUS = " (not in NyayMitra's corpus: verify)"
 
 IMMEDIATE_LEGAL_REMEDIES = {
     "physical_threat": {
         "remedies": [
-            "File FIR immediately under IPC/BNS — cognizable offence",
+            "File FIR immediately (Section 173 BNSS) — cognizable offence",
             "Apply for Protection Order under PWDVA 2005 if domestic",
             "File for Anticipatory Bail if client accused",
             "Seek Police Protection Order from Magistrate"
         ],
-        "sections": ["Section 154 CrPC/BNSS (FIR)", "Section 18 PWDVA (Protection Order)", "Section 438 CrPC (Anticipatory Bail)"],
+        "sections": ["Section 173 BNSS (FIR; earlier s.154 CrPC)", "Section 18 PWDVA 2005 (Protection orders)",
+                     "Section 482 BNSS (Anticipatory bail; earlier s.438 CrPC)"],
         "court": "Duty Magistrate / Sessions Court",
         "time_sensitivity": "File today — do not delay"
     },
@@ -48,32 +54,40 @@ IMMEDIATE_LEGAL_REMEDIES = {
         "remedies": [
             "File DV complaint with Protection Officer",
             "Apply for Emergency Protection Order — can be same day",
-            "File FIR under Section 498A IPC / Section 85 BNS",
+            "File FIR under Section 85 BNS (s.498A IPC for acts before 1 July 2024)",
             "Apply for Residence Order to prevent eviction from shared household"
         ],
-        "sections": ["Section 498A IPC / Section 85 BNS", "Section 12 PWDVA (Magistrate application)", "Section 18 PWDVA (Protection Order)", "Section 19 PWDVA (Residence Order)"],
+        "sections": ["Section 85 BNS (Cruelty by husband or relatives; earlier s.498A IPC)",
+                     "Section 12 PWDVA 2005 (Application to Magistrate)", "Section 18 PWDVA 2005 (Protection orders)",
+                     "Section 19 PWDVA 2005 (Residence orders)"],
         "court": "Judicial Magistrate First Class",
         "time_sensitivity": "Same day filing possible for emergency protection order"
     },
     "sexual_assault": {
         "remedies": [
-            "File FIR immediately — police must register under Section 154 CrPC",
+            "File FIR immediately — police must register it under Section 173 BNSS",
             "Zero FIR can be filed at any police station",
-            "Medical examination within 24 hours critical for evidence",
+            "Arrange the medical examination without delay — evidence is time-critical",
             "Apply for compensation under victim compensation scheme"
         ],
-        "sections": ["Section 376 IPC / Sections 63-64 BNS (Rape)", "Section 354 IPC / Section 74 BNS (Molestation)", "POCSO Act if victim minor"],
+        "sections": ["Sections 63-64 BNS (Rape; earlier ss.375-376 IPC)",
+                     "Section 74 BNS (Outraging modesty; earlier s.354 IPC)",
+                     "POCSO Act, 2012 if the victim is a minor" + NOT_IN_CORPUS],
         "court": "Special Court / Sessions Court",
-        "time_sensitivity": "File FIR within 24 hours — evidence preservation critical"
+        "time_sensitivity": "File FIR without delay — evidence preservation critical"
     },
     "custody_emergency": {
         "remedies": [
             "File Habeas Corpus petition in High Court — emergency listing possible",
             "Apply for custody order from Family Court",
-            "File complaint under Section 363 IPC if child taken by non-custodial parent",
+            "File complaint for kidnapping (Section 137 BNS) if child taken by non-custodial parent",
             "Contact police for missing child if minor"
         ],
-        "sections": ["Article 226 Constitution (Habeas Corpus HC)", "Section 363 IPC / Section 137 BNS (Kidnapping)", "Guardian and Wards Act 1890", "Section 25 Hindu Minority Act"],
+        "sections": ["Article 226, Constitution of India (Habeas corpus)" + NOT_IN_CORPUS,
+                     "Section 137 BNS (Kidnapping; earlier s.363 IPC)",
+                     "Section 6 HMGA 1956 (Natural guardians of a Hindu minor)",
+                     "Section 13 HMGA 1956 (Welfare of minor paramount)",
+                     "Guardians and Wards Act, 1890" + NOT_IN_CORPUS],
         "court": "High Court (Habeas Corpus) / Family Court",
         "time_sensitivity": "Habeas Corpus — emergency listing same day possible"
     },
@@ -82,9 +96,11 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "File Habeas Corpus petition in High Court immediately",
             "Apply for bail before Sessions Court / High Court",
             "File complaint against police if unlawful detention",
-            "Section 41 CrPC — arrest without warrant grounds must be justified"
+            "Section 35 BNSS — grounds for arrest without warrant must be justified"
         ],
-        "sections": ["Article 21 Constitution (Right to Liberty)", "Article 226 (Habeas Corpus)", "Section 436/437/438/439 CrPC (Bail)", "Section 41 CrPC (Arrest without warrant)"],
+        "sections": ["Articles 21 and 226, Constitution of India (Liberty; Habeas corpus)" + NOT_IN_CORPUS,
+                     "Sections 478, 480 and 483 BNSS (Bail; earlier ss.436, 437 and 439 CrPC)",
+                     "Section 35 BNSS (Arrest without warrant; earlier s.41 CrPC)"],
         "court": "High Court / Sessions Court",
         "time_sensitivity": "Immediate — person in custody"
     },
@@ -95,7 +111,8 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "Prepare surety and documents in advance",
             "File interim anticipatory bail application for immediate relief"
         ],
-        "sections": ["Section 438 CrPC / Section 482 BNSS (Anticipatory Bail)", "Section 439 CrPC (High Court Bail)"],
+        "sections": ["Section 482 BNSS (Anticipatory bail; earlier s.438 CrPC)",
+                     "Section 483 BNSS (Bail powers of High Court / Sessions Court; earlier s.439 CrPC)"],
         "court": "Sessions Court / High Court",
         "time_sensitivity": "File before arrest — time critical"
     },
@@ -106,7 +123,8 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "Apply for Urgent Interim Relief in HC if municipal body involved",
             "Challenge demolition notice — file writ petition in HC"
         ],
-        "sections": ["Order 39 Rule 1 CPC (Temporary Injunction)", "Order 39 Rule 2 CPC (Injunction)", "Article 226 Constitution (Writ Petition)"],
+        "sections": ["Order 39 Rules 1-2 CPC (Temporary injunction)" + NOT_IN_CORPUS,
+                     "Article 226, Constitution of India (Writ petition)" + NOT_IN_CORPUS],
         "court": "Civil Court / High Court",
         "time_sensitivity": "Same day injunction possible in urgent cases"
     },
@@ -117,7 +135,8 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "File urgent application before same court",
             "Mention matter before court for urgent listing"
         ],
-        "sections": ["Order 17 CPC (Adjournment)", "Section 482 CrPC (HC inherent powers)", "Order 39 Rule 1 CPC (Stay)"],
+        "sections": ["Order 17 CPC (Adjournments)" + NOT_IN_CORPUS,
+                     "Section 528 BNSS (Inherent powers of High Court; earlier s.482 CrPC)"],
         "court": "Same court where matter pending / High Court",
         "time_sensitivity": "Before next hearing date"
     }
