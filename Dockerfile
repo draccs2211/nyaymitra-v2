@@ -33,7 +33,7 @@ COPY data/templates ./data/templates
 COPY docker/entrypoint.sh ./entrypoint.sh
 
 RUN useradd --uid 10001 --create-home app \
- && mkdir -p /app/data/chroma_db \
+ && mkdir -p /app/data/chroma_db /app/data/uploads \
  && chmod +x /app/entrypoint.sh \
  && chown -R app:app /app/data
 USER app

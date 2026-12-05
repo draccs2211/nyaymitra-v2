@@ -14,6 +14,7 @@ services:
       - "8000:8000"
     volumes:
       - chroma:/app/data/chroma_db
+      - uploads:/app/data/uploads     # case files (encrypted; back up with FILE_ENCRYPTION_KEY kept separately)
     depends_on:
       db:
         condition: service_healthy
@@ -45,3 +46,4 @@ services:
 volumes:
   pgdata:
   chroma:
+  uploads:

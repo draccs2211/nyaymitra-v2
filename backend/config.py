@@ -51,6 +51,16 @@ TRACING = configure_tracing()
 STORE_QUERY_TEXT = _truthy(os.getenv("STORE_QUERY_TEXT", "false"))   # raw client text in query_logs
 RETENTION_QUERY_LOG_DAYS = int(os.getenv("RETENTION_QUERY_LOG_DAYS", "90"))
 RETENTION_AUDIT_DAYS = int(os.getenv("RETENTION_AUDIT_DAYS", "365"))
+# Case files (uploaded documents/photos) are deleted this many days after their case is closed
+RETENTION_CASE_FILES_DAYS = int(os.getenv("RETENTION_CASE_FILES_DAYS", "90"))
+
+# Case files uploaded by lawyers: encrypted at rest on the server's disk.
+# FILE_ENCRYPTION_KEY = Fernet key(s), comma-separated, newest first (older keys still decrypt).
+# Required in production; development derives a fixed key from SECRET_KEY.
+UPLOAD_DIR = os.getenv("UPLOAD_DIR", "data/uploads")
+FILE_ENCRYPTION_KEY = os.getenv("FILE_ENCRYPTION_KEY", "")
+MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "20"))
+MAX_UPLOAD_PAGES = int(os.getenv("MAX_UPLOAD_PAGES", "50"))
 
 # Database
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")

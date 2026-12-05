@@ -11,6 +11,7 @@ venv/
 *.pyc
 *.db
 data/chroma_db/
+data/uploads/
 data/{legal_corpus,templates,ipc_sections}/
 frontend/
 tests/

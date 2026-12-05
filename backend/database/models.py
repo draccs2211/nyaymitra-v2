@@ -1,4 +1,4 @@
-from sqlalchemy import Column, String, DateTime, Float, Boolean, Text, Integer, ForeignKey, JSON
+from sqlalchemy import Column, String, DateTime, Float, Boolean, Text, Integer, ForeignKey, JSON, UniqueConstraint
 from sqlalchemy.orm import declarative_base, relationship
 from datetime import datetime
 import uuid
@@ -82,11 +82,58 @@ class Case(Base):
     facts = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+    # Set when the status becomes "closed", cleared on reopening: case files are deleted
+    # RETENTION_CASE_FILES_DAYS after this date
+    closed_at = Column(DateTime, nullable=True, index=True)
 
     user = relationship("User", back_populates="cases")
     firm = relationship("Firm", back_populates="cases")
     documents = relationship("Document", back_populates="case")
     queries = relationship("QueryLog", back_populates="case")
+
+
+class CaseFile(Base):
+    """
+    A document or photo the lawyer uploaded to a case (FIR, notice, agreement, order...).
+    The file itself is encrypted on disk (backend/utils/file_store.py); its name is
+    client information too, so it is stored encrypted. Visible to the case creator only.
+    """
+    __tablename__ = "case_files"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    case_id = Column(String, ForeignKey("cases.id"), nullable=False, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    firm_id = Column(String, ForeignKey("firms.id"), nullable=True, index=True)
+    name_enc = Column(Text, nullable=False)          # encrypted original file name
+    media_type = Column(String, nullable=False)      # application/pdf, image/jpeg, image/png
+    size_bytes = Column(Integer, nullable=False)
+    storage_key = Column(String, nullable=False)     # path under UPLOAD_DIR
+    status = Column(String, nullable=False, default="processing", index=True)  # processing/ready/failed
+    error = Column(String, nullable=True)            # short code when failed, never client text
+    page_count = Column(Integer, nullable=True)
+    ocr_pages = Column(Integer, nullable=True)       # pages whose text came from OCR
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    processed_at = Column(DateTime, nullable=True)
+
+    pages = relationship("CaseFilePage", back_populates="file", cascade="all, delete-orphan",
+                         order_by="CaseFilePage.page_no")
+
+
+class CaseFilePage(Base):
+    """Text of one page of a case file (encrypted). The lawyer can correct it."""
+    __tablename__ = "case_file_pages"
+    __table_args__ = (UniqueConstraint("file_id", "page_no", name="uq_case_file_pages_file_page"),)
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    file_id = Column(String, ForeignKey("case_files.id"), nullable=False, index=True)
+    page_no = Column(Integer, nullable=False)        # 1-based
+    text_enc = Column(Text, nullable=False)          # encrypted page text
+    method = Column(String, nullable=False)          # text (PDF text layer) / ocr
+    ocr_confidence = Column(Float, nullable=True)    # mean Tesseract word confidence, 0-100
+    char_count = Column(Integer, nullable=False, default=0)
+    edited = Column(Boolean, nullable=False, default=False)   # corrected by the lawyer
+
+    file = relationship("CaseFile", back_populates="pages")
 
 
 class Document(Base):

@@ -55,7 +55,11 @@ async def lifespan(app: FastAPI):
     Production: schema is managed only by Alembic (`alembic upgrade head`);
     /ready reports 503 until the database is at the migration head.
     Development/test: create missing tables for convenience.
+    Production refuses to start without FILE_ENCRYPTION_KEY (case files are encrypted with it).
     """
+    if IS_PRODUCTION:
+        from backend.utils.file_store import require_key
+        require_key()
     if not IS_PRODUCTION:
         try:
             init_db()
@@ -943,6 +947,7 @@ async def get_case(
         "notes": case.notes,
         "created_at": _iso(case.created_at),
         "updated_at": _iso(case.updated_at),
+        "closed_at": _iso(case.closed_at),
         "facts": _facts_payload(case.facts),
         "documents": [
             {"id": d.id, "run_id": d.run_id, "doc_type": d.doc_type, "status": d.status,
@@ -980,13 +985,17 @@ async def update_case(
         changes["title"] = changes["title"].strip()
         if not changes["title"]:
             raise HTTPException(status_code=422, detail="title must not be empty")
+    if "status" in changes and changes["status"] != case.status:
+        # case files are deleted RETENTION_CASE_FILES_DAYS after closing; reopening (or
+        # archiving instead) stops that clock
+        case.closed_at = datetime.utcnow() if changes["status"] == "closed" else None
     for field, value in changes.items():
         setattr(case, field, value)
     db.commit()
     audit(db_factory, "case.update", user_id=current_user.id, resource=f"case:{case_id}", ip=client_ip(http),
           details={"fields": sorted(changes)})
     return {"id": case.id, "title": case.title, "status": case.status, "notes": case.notes,
-            "updated_at": _iso(case.updated_at)}
+            "updated_at": _iso(case.updated_at), "closed_at": _iso(case.closed_at)}
 
 
 class FactsRequest(BaseModel):
