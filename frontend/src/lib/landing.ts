@@ -36,9 +36,9 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     hero: {
       title: "Behind every answer, a section of law.",
       lead: (sections, acts) => `NyayMitra searches ${sections} provisions across ${acts} Acts, answers in English, Hindi or Hinglish, and shows which section each point comes from, what it could not verify and what it still needs to know.`,
-      hint: "Each point is one section of an Act that NyayMitra searches. Drag to turn it; point at one to read its title.",
+      hint: "Each point is one provision (a section, article or rule) of an Act that NyayMitra searches. Drag to turn it; point at one to read its title.",
       legend: "Acts in the library",
-      sectionsOf: (n) => `${n} sections`,
+      sectionsOf: (n) => `${n} provisions`,
     },
     demo: {
       label: "Example research",
@@ -120,9 +120,9 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
     hero: {
       title: "हर जवाब के पीछे क़ानून की एक धारा।",
       lead: (sections, acts) => `NyayMitra ${acts} अधिनियमों के ${sections} प्रावधानों में खोजता है, हिंदी, English या Hinglish में उत्तर देता है, और बताता है कि हर बात किस धारा से आई, क्या सत्यापित नहीं हो सका और अभी कौन-से तथ्य चाहिए।`,
-      hint: "हर बिंदु किसी अधिनियम की एक धारा है जिसमें NyayMitra खोजता है। घुमाने के लिए खींचें; शीर्षक पढ़ने के लिए किसी बिंदु पर ले जाएँ।",
+      hint: "हर बिंदु किसी अधिनियम का एक प्रावधान (धारा, अनुच्छेद या नियम) है जिसमें NyayMitra खोजता है। घुमाने के लिए खींचें; शीर्षक पढ़ने के लिए किसी बिंदु पर ले जाएँ।",
       legend: "पुस्तकालय के अधिनियम",
-      sectionsOf: (n) => `${n} धाराएँ`,
+      sectionsOf: (n) => `${n} प्रावधान`,
     },
     demo: {
       label: "शोध का उदाहरण",

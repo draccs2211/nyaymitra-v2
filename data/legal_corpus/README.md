@@ -40,6 +40,15 @@ date: 2023-12-25
 - `date`: `YYYY`, `YYYY-MM` or `YYYY-MM-DD`
 - Headings may be `Section`, `Sec.` or `धारा`. Sections longer than ~1500 characters are split into
   overlapping parts automatically.
+- Other headings, each stored as its own provision:
+  - `## Article N — ...` (Schedule articles, Limitation Act): section `Article N`.
+  - `## Second Schedule — ...`, or `## Schedule — ...` for an Act with one schedule: section `Second Schedule` / `Schedule`.
+  - `## Order XXXIX Rule 1 — ...` (CPC First Schedule): section `Order XXXIX Rule 1`. The heading also
+    gets the arabic form (`O. 39 r. 1`) for search, and a cited "Order 39 Rule 1" resolves to it. Orders
+    for commercial disputes are labelled `## Order XI (commercial disputes) Rule 1 — ...`.
+- Converters: `scripts/pdf_to_md.py` (India Code-format PDFs; `--colon-headings` for prints that write
+  `N. Title : text`), `scripts/gazette_to_md.py` (Gazette text), `scripts/cpc_to_md.py` (CPC sections and
+  Orders, checked against the PDF's own arrangement lists).
 - `source_url` is mandatory: official text without a source is rejected.
 
 ## 2. Curated documents — `*.jsonl`

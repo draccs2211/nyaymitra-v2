@@ -111,8 +111,8 @@ CI (GitHub Actions) runs the free tests and builds the Docker image on every pus
 
 ## Known limitations
 
-- **Legal content needs a lawyer's review** before real use: 19 Acts (Gazette / India Code text,
-  one OCR'd UP Gazette), curated summaries and an IPC→BNS table (see `CLAUDE.md`).
+- **Legal content needs a lawyer's review** before real use: 24 Acts (Gazette / India Code text incl. the CPC 1908 with its Orders and Rules,
+  one OCR'd UP Gazette; some from reprints, each named in its `source_name`), curated summaries and an IPC→BNS table (see `CLAUDE.md`).
 - Pending approvals: with `CHECKPOINTER=postgres` (production default) they survive restarts;
   with `memory` (development) a restart marks them `expired`. The Postgres tests in
   `tests/test_checkpointer.py` (and the real-Redis tests in `tests/test_rate_limit.py`) skip

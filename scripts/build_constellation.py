@@ -36,6 +36,11 @@ SHORT = {
     "The Dowry Prohibition Act, 1961": "Dowry Prohibition Act 1961",
     "The Limitation Act, 1963": "Limitation Act 1963",
     "The Uttar Pradesh Regulation of Urban Premises Tenancy Act, 2021": "UP Tenancy Act 2021",
+    "The Protection of Children from Sexual Offences Act, 2012": "POCSO Act 2012",
+    "The Code of Civil Procedure, 1908": "CPC 1908",
+    "The Special Marriage Act, 1954": "Special Marriage Act 1954",
+    "The Maintenance and Welfare of Parents and Senior Citizens Act, 2007": "Senior Citizens Act 2007",
+    "The Negotiable Instruments Act, 1881": "NI Act 1881",
 }
 
 
