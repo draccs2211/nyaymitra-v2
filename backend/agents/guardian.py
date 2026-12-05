@@ -72,7 +72,8 @@ IMMEDIATE_LEGAL_REMEDIES = {
         ],
         "sections": ["Sections 63-64 BNS (Rape; earlier ss.375-376 IPC)",
                      "Section 74 BNS (Outraging modesty; earlier s.354 IPC)",
-                     "POCSO Act, 2012 if the victim is a minor" + NOT_IN_CORPUS],
+                     "Sections 4 and 6 POCSO 2012 (Penetrative sexual assault on a child; aggravated)",
+                     "Section 19 POCSO 2012 (Reporting of offences against a child)"],
         "court": "Special Court / Sessions Court",
         "time_sensitivity": "File FIR without delay — evidence preservation critical"
     },
@@ -123,7 +124,8 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "Apply for Urgent Interim Relief in HC if municipal body involved",
             "Challenge demolition notice — file writ petition in HC"
         ],
-        "sections": ["Order 39 Rules 1-2 CPC (Temporary injunction)" + NOT_IN_CORPUS,
+        "sections": ["Order XXXIX Rules 1-2 CPC (Temporary injunction)",
+                     "Order XXXIX Rule 3 CPC (Injunction without notice: reasons recorded)",
                      "Article 226, Constitution of India (Writ petition)" + NOT_IN_CORPUS],
         "court": "Civil Court / High Court",
         "time_sensitivity": "Same day injunction possible in urgent cases"
@@ -135,7 +137,7 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "File urgent application before same court",
             "Mention matter before court for urgent listing"
         ],
-        "sections": ["Order 17 CPC (Adjournments)" + NOT_IN_CORPUS,
+        "sections": ["Order XVII Rule 1 CPC (Adjournment; at most three times to a party)",
                      "Section 528 BNSS (Inherent powers of High Court; earlier s.482 CrPC)"],
         "court": "Same court where matter pending / High Court",
         "time_sensitivity": "Before next hearing date"

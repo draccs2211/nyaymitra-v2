@@ -77,6 +77,43 @@ Part A — Responsibilities of the Landlord
         assert [d["metadata"]["section"] for d in docs] == ["15", "Second Schedule"]
         assert docs[1]["content"].startswith("The Example Act, 2024 — Second Schedule: Division")
 
+    def test_unnumbered_schedule_heading(self, tmp_path):
+        """POCSO 2012 has one schedule, 'THE SCHEDULE': stored with section 'Schedule'."""
+        write(tmp_path, "sch.md", ACT_HEADER + """
+## Section 2 — Definitions
+(c) "armed forces" means the forces specified in the Schedule;
+
+## Schedule — Armed forces and security forces
+(a) The Air Force Act, 1950 (45 of 1950);
+""")
+        docs = build_documents(tmp_path)
+        assert [d["metadata"]["section"] for d in docs] == ["2", "Schedule"]
+        assert docs[1]["content"].startswith("The Example Act, 2024 — Schedule: Armed forces")
+
+    def test_cpc_order_rule_headings(self, tmp_path):
+        """CPC First Schedule: '## Order XXXIX Rule 1 — ...' stored as section 'Order XXXIX Rule 1',
+        heading also gives the arabic form people search with."""
+        write(tmp_path, "cpc.md", ACT_HEADER + """
+## Section 94 — Supplemental proceedings
+Text of section 94.
+
+## Order XXXIX Rule 1 — Cases in which temporary injunction may be granted
+Where in any suit it is proved by affidavit or otherwise—
+
+## Order XXXII-A Rule 1 — Application of the Order
+Text.
+
+## Order XI (commercial disputes) Rule 1 — Disclosure and discovery of documents
+Text.
+""")
+        docs = build_documents(tmp_path)
+        assert [d["metadata"]["section"] for d in docs] == [
+            "94", "Order XXXIX Rule 1", "Order XXXII-A Rule 1", "Order XI (commercial disputes) Rule 1"]
+        assert docs[1]["content"].startswith(
+            "The Example Act, 2024 — Order XXXIX Rule 1 (O. 39 r. 1): Cases in which temporary")
+        assert "(O. 32-A r. 1)" in docs[2]["content"].splitlines()[0]
+        assert "(O. 11 r. 1)" in docs[3]["content"].splitlines()[0]
+
     def test_long_section_split_with_overlap(self, tmp_path):
         paras = [f"Clause {i}. " + ("word " * 60) for i in range(12)]
         write(tmp_path, "long.md", ACT_HEADER + "## Section 5 — Long\n" + "\n\n".join(paras))

@@ -34,8 +34,21 @@ MAX_CHUNK_CHARS = 700
 _SECTION_RE = re.compile(r"^##\s+(?:Section|Sec\.?|धारा)\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
 # Schedule articles (Limitation Act, 1963): stored with section "Article N"
 _ARTICLE_RE = re.compile(r"^##\s+Article\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
-# Schedules with substantive text (UP Tenancy Act 2021, Second Schedule): section "Second Schedule"
-_SCHEDULE_RE = re.compile(r"^##\s+(First|Second|Third|Fourth|Fifth|Sixth)\s+Schedule\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
+# Schedules with substantive text (UP Tenancy Act 2021, Second Schedule): section "Second Schedule";
+# an Act with one unnumbered schedule (POCSO 2012, "THE SCHEDULE"): section "Schedule"
+_SCHEDULE_RE = re.compile(r"^##\s+(?:(First|Second|Third|Fourth|Fifth|Sixth)\s+)?Schedule\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
+# CPC First Schedule: '## Order XXXIX Rule 1 — Title' -> section 'Order XXXIX Rule 1'. Orders added for
+# commercial disputes (Commercial Courts Act 2015) carry the label 'XI (commercial disputes)'.
+_ORDER_RE = re.compile(r"^##\s+Order\s+([IVXL]+(?:-A)?(?:\s*\(commercial disputes\))?)\s+Rule\s+(\d+[A-Z]{0,2})\b\s*[—:-]?\s*(.*)$")
+_ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50}
+
+
+def roman_to_int(roman: str) -> int:
+    total = 0
+    for i, ch in enumerate(roman):
+        v = _ROMAN[ch]
+        total += -v if i + 1 < len(roman) and _ROMAN[roman[i + 1]] > v else v
+    return total
 
 
 class CorpusError(Exception):
@@ -143,12 +156,16 @@ def read_act_markdown(path: Path) -> List[dict]:
         hm = _SECTION_RE.match(line.strip())
         am = None if hm else _ARTICLE_RE.match(line.strip())
         sm = None if hm or am else _SCHEDULE_RE.match(line.strip())
-        if hm:
+        om = None if hm or am or sm else _ORDER_RE.match(line.strip())
+        if om:
+            sections.append((f"Order {om.group(1)} Rule {om.group(2)}", om.group(3).strip(), []))
+        elif hm:
             sections.append((hm.group(1).upper(), hm.group(2).strip(), []))
         elif am:
             sections.append((f"Article {am.group(1).upper()}", am.group(2).strip(), []))
         elif sm:
-            sections.append((f"{sm.group(1).title()} Schedule", sm.group(2).strip(), []))
+            sections.append((f"{sm.group(1).title()} Schedule" if sm.group(1) else "Schedule",
+                             sm.group(2).strip(), []))
         elif sections:
             sections[-1][2].append(line)
     if not sections:
@@ -160,6 +177,9 @@ def read_act_markdown(path: Path) -> List[dict]:
         if not body:
             raise CorpusError(f"{path.name}: {number if number[0].isalpha() else 'Section ' + number} has no text")
         provision = number if number[0].isalpha() else f"Section {number}"
+        om = re.match(r"Order ([IVXL]+)(-A)?(.*?) Rule (\S+)$", number)
+        if om:      # also the arabic form people search with: 'Order XXXIX Rule 1 (O. 39 r. 1)'
+            provision += f" (O. {roman_to_int(om.group(1))}{om.group(2) or ''} r. {om.group(4)})"
         heading = f"{act} — {provision}" + (f": {title}" if title else "")
         parts = _split_long(body)
         for i, part in enumerate(parts, 1):

@@ -43,7 +43,14 @@ class TestResolveAct:
         assert pv.resolve_act(name, ACTS) == expected
 
     @pytest.mark.parametrize("raw,expected", [("318", "318"), ("s. 6", "6"), ("Section 498a", "498A"),
-                                              ("धारा 85", "85"), (" 2 (1) ", "2(1)")])
+                                              ("धारा 85", "85"), (" 2 (1) ", "2(1)"),
+                                              ("Second Schedule", "SECONDSCHEDULE"),   # not "ONDSCHEDULE"
+                                              # CPC First Schedule, roman or arabic Order numbers
+                                              ("Order 39 Rule 1", "ORDERXXXIXRULE1"),
+                                              ("O. XXXIX r. 2", "ORDERXXXIXRULE2"),
+                                              ("Order 21, Rule 46I", "ORDERXXIRULE46I"),
+                                              ("Order 32-A Rule 1", "ORDERXXXII-ARULE1"),
+                                              ("Order XLIV Rule 1", "ORDERXLIVRULE1")])
     def test_normalize_section(self, raw, expected):
         assert pv.normalize_section(raw) == expected
 
@@ -65,6 +72,15 @@ class TestLookup:
                "metadata": {"act": lim, "section": "Article 113", "doc_type": "statute_section"}}
         found, unresolved = pv.lookup_cited([{"act": lim, "section": "Article 113"}], DOCS + [art])
         assert [d["id"] for d in found] == ["s:lim:113"] and unresolved == []
+
+    def test_cpc_order_rule_found(self):
+        cpc = "The Code of Civil Procedure, 1908"
+        rule = {"id": "s:cpc:39:1", "content": f"{cpc} — Order XXXIX Rule 1 (O. 39 r. 1): Cases in which ...",
+                "metadata": {"act": cpc, "section": "Order XXXIX Rule 1", "doc_type": "statute_section"}}
+        found, unresolved = pv.lookup_cited([{"act": "Code of Civil Procedure", "section": "Order 39 Rule 1"},
+                                             {"act": cpc, "section": "Order 39 Rule 9"}], DOCS + [rule])
+        assert [d["id"] for d in found] == ["s:cpc:39:1"]
+        assert unresolved == [f"{cpc} Order XXXIX Rule 9"]
 
     def test_dedup_and_cap(self):
         found, _ = pv.lookup_cited([{"act": BNS, "section": "319"}] * 3, DOCS)

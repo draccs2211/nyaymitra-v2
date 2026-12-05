@@ -47,8 +47,30 @@ def resolve_act(name: str, corpus_acts: List[str], cutoff: float = 0.85) -> Opti
     return candidates[close[0]] if close else None
 
 
+# CPC First Schedule: "Order 39 Rule 1", "O. XXXIX r. 1", "Order 39, Rules 1" -> "ORDERXXXIXRULE1"
+_ORDER_RULE = re.compile(r"(?i)^\s*(?:order|o)\s*\.?\s*([ivxl]+|\d{1,2})\s*(-?\s*a)?\s*[,.]?\s*"
+                         r"(?:rules?|r)\s*\.?\s*(\d{1,3}[a-z]{0,2})\s*$")
+_ROMAN = [(50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")]
+
+
+def _to_roman(n: int) -> str:
+    out = ""
+    for value, sym in _ROMAN:
+        while n >= value:
+            out, n = out + sym, n - value
+    return out
+
+
 def normalize_section(section: str) -> str:
-    s = re.sub(r"(?i)^\s*(section|sec\.?|s\.|धारा)\s*", "", str(section or "")).strip()
+    raw = str(section or "")
+    m = _ORDER_RULE.match(raw)
+    if m:
+        order = m.group(1).upper()
+        if order.isdigit():
+            order = _to_roman(int(order))
+        return f"ORDER{order}{'-A' if m.group(2) else ''}RULE{m.group(3).upper()}"
+    # word boundaries: "Second Schedule" must not lose its "Sec"
+    s = re.sub(r"(?i)^\s*(section\b|sec\b\.?|s\.|धारा)\s*", "", raw).strip()
     return s.upper().replace(" ", "")
 
 
@@ -57,7 +79,7 @@ def section_chunks(act: str, section: str, docs: List[dict]) -> List[dict]:
     hits = [d for d in docs
             if (d.get("metadata") or {}).get("act") == act
             # spaces ignored: corpus "Article 113" == cited "ARTICLE113" (normalize_section)
-            and str((d.get("metadata") or {}).get("section", "")).upper().replace(" ", "") == section]
+            and normalize_section((d.get("metadata") or {}).get("section", "")) == section]
 
     def part(d):
         m = _PART.search(d.get("content", "").split("\n", 1)[0])
@@ -84,5 +106,7 @@ def lookup_cited(provisions: List[dict], docs: List[dict]) -> Tuple[List[dict], 
         if chunks:
             found += [{**c, "source": "exact"} for c in chunks]
         else:
-            unresolved.append(f"{p.get('act') or 'unknown Act'} s.{section}")
+            om = re.fullmatch(r"ORDER([IVXL]+(?:-A)?)RULE(\w+)", section)
+            label = f"Order {om.group(1)} Rule {om.group(2)}" if om else f"s.{section}"
+            unresolved.append(f"{p.get('act') or 'unknown Act'} {label}")
     return found, unresolved
