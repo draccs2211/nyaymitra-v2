@@ -334,6 +334,123 @@
    "hi": "क्या मेरा विवाद लोक अदालत में बिना कोर्ट फीस के सुलझ सकता है?",
    "hinglish": "kya mera case lok adalat mein bina court fees ke settle ho sakta hai",
    "terms_en": "settlement of dispute in Lok Adalat, award of Lok Adalat, refund of court fee, compromise"
+  },
+  {
+   "id": "cheque_bounce",
+   "relevant": [
+    {
+     "act": "Negotiable Instruments",
+     "section": "138"
+    },
+    {
+     "act": "Negotiable Instruments",
+     "section": "142"
+    },
+    {
+     "act": "Negotiable Instruments",
+     "section": "143A"
+    }
+   ],
+   "en": "The cheque my client received bounced for insufficient funds; what can he do?",
+   "hi": "मेरे क्लाइंट को मिला चेक खाते में पैसे न होने से बाउंस हो गया, अब वह क्या कर सकता है?",
+   "hinglish": "client ka cheque bounce ho gaya account mein paise nahi the, ab kya karein",
+   "terms_en": "dishonour of cheque for insufficiency of funds, demand notice to drawer, complaint and cognizance of offence"
+  },
+  {
+   "id": "temporary_injunction",
+   "relevant": [
+    {
+     "act": "Civil Procedure",
+     "section": "Order XXXIX Rule 1"
+    },
+    {
+     "act": "Civil Procedure",
+     "section": "Order XXXIX Rule 2"
+    },
+    {
+     "act": "Civil Procedure",
+     "section": "Order XXXIX Rule 3"
+    }
+   ],
+   "en": "Neighbour has started building on our disputed land; can the court stop him until the suit is decided?",
+   "hi": "पड़ोसी हमारी विवादित ज़मीन पर निर्माण कर रहा है, क्या मुकदमे के फैसले तक कोर्ट उसे रोक सकता है?",
+   "hinglish": "padosi hamari vivadit zameen par construction kar raha hai, case ke faisle tak court rok sakta hai kya",
+   "terms_en": "temporary injunction to restrain waste or alienation of property in dispute pending suit"
+  },
+  {
+   "id": "senior_citizen_maintenance",
+   "relevant": [
+    {
+     "act": "Senior Citizens",
+     "section": "4"
+    },
+    {
+     "act": "Senior Citizens",
+     "section": "5"
+    },
+    {
+     "act": "Senior Citizens",
+     "section": "9"
+    },
+    {
+     "act": "Senior Citizens",
+     "section": "23"
+    }
+   ],
+   "en": "My elderly father's son took his house and now refuses to look after him",
+   "hi": "बुज़ुर्ग पिता का मकान बेटे ने अपने नाम करवा लिया और अब देखभाल नहीं करता",
+   "hinglish": "beta papa ka ghar apne naam karwa ke ab unki dekhbhal nahi karta, papa 70 saal ke hain",
+   "terms_en": "maintenance of parents and senior citizens by children, Maintenance Tribunal, transfer of property void"
+  },
+  {
+   "id": "special_marriage",
+   "relevant": [
+    {
+     "act": "Special Marriage",
+     "section": "4"
+    },
+    {
+     "act": "Special Marriage",
+     "section": "5"
+    },
+    {
+     "act": "Special Marriage",
+     "section": "7"
+    },
+    {
+     "act": "Special Marriage",
+     "section": "15"
+    }
+   ],
+   "en": "A Hindu woman and a Muslim man want a court marriage without converting; what is the procedure?",
+   "hi": "हिंदू लड़की और मुस्लिम लड़का बिना धर्म बदले कोर्ट मैरिज करना चाहते हैं, प्रक्रिया क्या है?",
+   "hinglish": "hindu ladki aur muslim ladka bina dharm badle court marriage karna chahte hain, process kya hai",
+   "terms_en": "notice of intended marriage to Marriage Officer, conditions for solemnization of special marriage, objection to marriage"
+  },
+  {
+   "id": "child_abuse_reporting",
+   "relevant": [
+    {
+     "act": "Sexual Offences",
+     "section": "19"
+    },
+    {
+     "act": "Sexual Offences",
+     "section": "21"
+    },
+    {
+     "act": "Sexual Offences",
+     "section": "4"
+    },
+    {
+     "act": "Sexual Offences",
+     "section": "6"
+    }
+   ],
+   "en": "A school teacher learned that a student was sexually abused by a relative; does she have to report it?",
+   "hi": "एक शिक्षिका को पता चला कि छात्रा का एक रिश्तेदार ने यौन शोषण किया है, क्या उसे रिपोर्ट करना ज़रूरी है?",
+   "hinglish": "teacher ko pata chala ki bachchi ka ek rishtedar ne sexual abuse kiya hai, kya use report karna zaroori hai",
+   "terms_en": "reporting of offences against child, punishment for failure to report, penetrative sexual assault on child"
   }
  ]
 }
