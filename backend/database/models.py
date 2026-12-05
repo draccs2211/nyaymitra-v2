@@ -135,6 +135,14 @@ class CaseFilePage(Base):
 
     file = relationship("CaseFile", back_populates="pages")
 
+    LOW_CONFIDENCE = 70.0
+
+    @property
+    def confidence_low(self) -> bool:
+        """OCR text the lawyer should check: low mean confidence or nothing read."""
+        return self.method == "ocr" and not self.edited and (
+            self.ocr_confidence is None or self.ocr_confidence < self.LOW_CONFIDENCE)
+
 
 class Document(Base):
     __tablename__ = "documents"

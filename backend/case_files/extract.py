@@ -162,9 +162,10 @@ def pdf_text_pages(data: bytes, count: int) -> List[str]:
     return [(pages[i] if i < len(pages) else "").rstrip() for i in range(count)]
 
 
-def render_pdf_page(data: bytes, page_no: int) -> bytes:
-    return _run([_poppler("pdftoppm"), "-f", str(page_no), "-l", str(page_no), "-r", str(OCR_DPI),
-                 "-gray", "-png", "-singlefile", "-"], data)
+def render_pdf_page(data: bytes, page_no: int, dpi: int = OCR_DPI, gray: bool = True) -> bytes:
+    """One page as PNG (grayscale 300 dpi for OCR; smaller and in colour for previews)."""
+    return _run([_poppler("pdftoppm"), "-f", str(page_no), "-l", str(page_no), "-r", str(dpi)]
+                + (["-gray"] if gray else []) + ["-png", "-singlefile", "-"], data)
 
 
 def _usable(text: str) -> bool:

@@ -61,6 +61,9 @@ UPLOAD_DIR = os.getenv("UPLOAD_DIR", "data/uploads")
 FILE_ENCRYPTION_KEY = os.getenv("FILE_ENCRYPTION_KEY", "")
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "20"))
 MAX_UPLOAD_PAGES = int(os.getenv("MAX_UPLOAD_PAGES", "50"))
+MAX_FILES_PER_CASE = int(os.getenv("MAX_FILES_PER_CASE", "100"))
+RATE_LIMIT_UPLOAD_PER_MIN = int(os.getenv("RATE_LIMIT_UPLOAD_PER_MIN", "20"))
+OCR_WORKERS = int(os.getenv("OCR_WORKERS", "2"))          # files processed at the same time
 # Text extraction runs on the server only (poppler + Tesseract command-line tools).
 # POPPLER_BIN: folder with pdfinfo/pdftotext/pdftoppm (empty = the folder of pdftoppm on PATH).
 # TESSDATA_DIR: Tesseract language models (empty = data/tessdata if present, else Tesseract's own).

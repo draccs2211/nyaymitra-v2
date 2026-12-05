@@ -27,6 +27,8 @@ from backend.logging_config import request_id_var, setup_logging
 from backend.versioning import cache_version
 from backend.database.models import Approval, User, Firm, Case, Document, QueryLog, RevokedToken
 from backend.api.firms import router as firms_router
+from backend.api.case_files import router as case_files_router
+from backend.utils.cases import get_owned_case
 from backend.utils.invites import InviteError, find_usable_invite
 from backend.utils.auth import (
     SECRET_KEY, verify_password, get_password_hash,
@@ -77,6 +79,10 @@ async def lifespan(app: FastAPI):
             expired = await expire_orphaned_approvals(db)
             if expired:
                 logger.warning("Marked %d pending approvals expired (run state lost on restart)", expired)
+            from backend.case_files.service import mark_interrupted
+            interrupted = mark_interrupted(db)
+            if interrupted:
+                logger.warning("Marked %d case files interrupted (processing stopped by restart)", interrupted)
         finally:
             db.close()
     except Exception as e:
@@ -100,6 +106,7 @@ app = FastAPI(
 )
 
 app.include_router(firms_router)
+app.include_router(case_files_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -846,14 +853,6 @@ def _save_facts(db: Session, case: Optional[Case], session_id: str, user_id: str
     if case is not None and facts and facts != (case.facts or {}):
         case.facts = facts
         db.commit()
-
-
-def get_owned_case(db: Session, case_id: str, user: User) -> Case:
-    """The user's own case, or 404 (never 403: don't reveal other users' cases)."""
-    case = db.query(Case).filter(Case.id == case_id, Case.user_id == user.id).first()
-    if case is None:
-        raise HTTPException(status_code=404, detail="Case not found")
-    return case
 
 
 # ─── Case Routes ──────────────────────────────────────────────────────────────

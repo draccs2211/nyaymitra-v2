@@ -1,0 +1,239 @@
+"""
+Case files: documents and photos a lawyer uploads to one of their cases.
+
+Visible to the case creator only (like the case itself; others get 404). Every upload,
+view, download, edit and delete is audited (who / which file, never the content).
+
+Upload: POST the raw file as the request body (Content-Type = its type, X-File-Name =
+URL-encoded name). Not multipart: the multipart parser spools files over 1 MB to an
+unencrypted temporary file, this way the file is only ever in memory and then encrypted.
+"""
+from datetime import datetime
+from typing import Optional
+from urllib.parse import quote, unquote
+
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
+from fastapi.responses import Response
+from pydantic import BaseModel, Field
+from sqlalchemy import func
+from sqlalchemy.orm import Session
+
+from backend import config
+from backend.case_files import extract, service
+from backend.database.connection import get_db, get_db_factory
+from backend.database.models import CaseFile, CaseFilePage, User
+from backend.utils import file_store
+from backend.utils.audit import audit, client_ip
+from backend.utils.auth import get_current_user
+from backend.utils.cases import get_owned_case
+from backend.utils.rate_limit import limit_by_user
+
+router = APIRouter(prefix="/api/cases/{case_id}/files", tags=["case files"])
+
+MAX_PAGE_TEXT = 100_000
+PREVIEW_DPI = 110
+
+
+class PageEdit(BaseModel):
+    text: str = Field(max_length=MAX_PAGE_TEXT)
+
+
+def _owned_file(db: Session, case_id: str, file_id: str, user: User) -> CaseFile:
+    get_owned_case(db, case_id, user)
+    f = db.query(CaseFile).filter(CaseFile.id == file_id, CaseFile.case_id == case_id,
+                                  CaseFile.user_id == user.id).first()
+    if f is None:
+        raise HTTPException(status_code=404, detail="File not found")
+    return f
+
+
+async def _read_body(request: Request, limit: int) -> bytes:
+    declared = request.headers.get("content-length")
+    if declared and declared.isdigit() and int(declared) > limit:
+        raise HTTPException(status_code=413, detail=f"File larger than {config.MAX_UPLOAD_MB} MB")
+    body = bytearray()
+    async for chunk in request.stream():
+        body += chunk
+        if len(body) > limit:
+            raise HTTPException(status_code=413, detail=f"File larger than {config.MAX_UPLOAD_MB} MB")
+    return bytes(body)
+
+
+@router.post("", status_code=202)
+async def upload_file(
+    case_id: str,
+    request: Request,
+    background: BackgroundTasks,
+    current_user: User = Depends(limit_by_user("upload", config.RATE_LIMIT_UPLOAD_PER_MIN)),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """Store the file encrypted and extract its text in the background (poll the file's status)."""
+    case = get_owned_case(db, case_id, current_user)
+    if case.status != "active":
+        raise HTTPException(status_code=409, detail="Reopen the case to add files")
+    count = db.query(func.count(CaseFile.id)).filter(CaseFile.case_id == case_id).scalar()
+    if count >= config.MAX_FILES_PER_CASE:
+        raise HTTPException(status_code=409, detail=f"A case can hold {config.MAX_FILES_PER_CASE} files")
+    data = await _read_body(request, config.MAX_UPLOAD_MB * 1024 * 1024)
+    if not data:
+        raise HTTPException(status_code=422, detail="Empty file")
+    media_type = extract.sniff_media_type(data)
+    if media_type is None:
+        raise HTTPException(status_code=415, detail="Only PDF, JPG and PNG files can be uploaded")
+    if media_type != extract.PDF:
+        try:
+            data = extract.sanitize_image(data, media_type)        # upright, metadata (GPS) removed
+        except extract.ExtractionError as e:
+            raise HTTPException(status_code=422, detail=f"Image cannot be used ({e.code})")
+    name = service.clean_name(unquote(request.headers.get("x-file-name", "")))
+    key = file_store.save_file(case_id, data)
+    f = CaseFile(case_id=case_id, user_id=current_user.id, firm_id=current_user.firm_id,
+                 name_enc=file_store.encrypt_text(name), media_type=media_type, size_bytes=len(data),
+                 storage_key=key, status="processing")
+    db.add(f)
+    case.updated_at = datetime.utcnow()
+    db.commit()
+    audit(db_factory, "case_file.upload", user_id=current_user.id, resource=f"case_file:{f.id}",
+          ip=client_ip(request), details={"case_id": case_id, "media_type": media_type, "bytes": len(data)})
+    background.add_task(service.process_file, db_factory, f.id)
+    return service.file_summary(f)
+
+
+@router.get("")
+def list_files(
+    case_id: str,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    get_owned_case(db, case_id, current_user)
+    files = db.query(CaseFile).filter(CaseFile.case_id == case_id, CaseFile.user_id == current_user.id) \
+        .order_by(CaseFile.created_at.desc()).all()
+    return [service.file_summary(f) for f in files]
+
+
+@router.get("/{file_id}")
+def get_file(
+    case_id: str,
+    file_id: str,
+    http: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """The file's details and the text of every page."""
+    f = _owned_file(db, case_id, file_id, current_user)
+    audit(db_factory, "case_file.view", user_id=current_user.id, resource=f"case_file:{file_id}", ip=client_ip(http))
+    return {**service.file_summary(f), "pages": [service.page_payload(p) for p in f.pages]}
+
+
+@router.put("/{file_id}/pages/{page_no}")
+def edit_page(
+    case_id: str,
+    file_id: str,
+    page_no: int,
+    body: PageEdit,
+    http: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """The lawyer's corrected text of one page (OCR mistakes)."""
+    f = _owned_file(db, case_id, file_id, current_user)
+    page = db.query(CaseFilePage).filter(CaseFilePage.file_id == f.id, CaseFilePage.page_no == page_no).first()
+    if page is None:
+        raise HTTPException(status_code=404, detail="Page not found")
+    page.text_enc = file_store.encrypt_text(body.text)
+    page.char_count = len(body.text)
+    page.edited = True
+    db.commit()
+    audit(db_factory, "case_file.edit", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http), details={"page": page_no})
+    return service.page_payload(page)
+
+
+@router.post("/{file_id}/retry", status_code=202)
+def retry_file(
+    case_id: str,
+    file_id: str,
+    background: BackgroundTasks,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """Extract again after a failure (e.g. the server restarted while processing)."""
+    f = _owned_file(db, case_id, file_id, current_user)
+    if f.status != "failed":
+        raise HTTPException(status_code=409, detail="Only failed files can be retried")
+    f.status, f.error = "processing", None
+    db.commit()
+    background.add_task(service.process_file, db_factory, f.id)
+    return service.file_summary(f)
+
+
+def _disposition(name: str) -> str:
+    return f"attachment; filename=\"{service.ascii_name(name)}\"; filename*=UTF-8''{quote(name, safe='')}"
+
+
+@router.get("/{file_id}/download")
+def download_file(
+    case_id: str,
+    file_id: str,
+    http: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """The stored file (photos: the cleaned copy without metadata)."""
+    f = _owned_file(db, case_id, file_id, current_user)
+    try:
+        data = file_store.read_file(f.storage_key)
+    except file_store.FileStoreError:
+        raise HTTPException(status_code=410, detail="The stored file is no longer available")
+    audit(db_factory, "case_file.download", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http))
+    return Response(content=data, media_type=f.media_type,
+                    headers={"Content-Disposition": _disposition(service.file_name(f)),
+                             "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.get("/{file_id}/pages/{page_no}/image")
+def page_image(
+    case_id: str,
+    file_id: str,
+    page_no: int,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Picture of one page, shown next to its text so the lawyer can check it."""
+    f = _owned_file(db, case_id, file_id, current_user)
+    if page_no < 1 or (f.page_count and page_no > f.page_count) or (f.media_type != extract.PDF and page_no != 1):
+        raise HTTPException(status_code=404, detail="Page not found")
+    try:
+        data = file_store.read_file(f.storage_key)
+    except file_store.FileStoreError:
+        raise HTTPException(status_code=410, detail="The stored file is no longer available")
+    media_type = f.media_type
+    if f.media_type == extract.PDF:
+        try:
+            data = extract.render_pdf_page(data, page_no, dpi=PREVIEW_DPI, gray=False)
+        except extract.ExtractionError as e:
+            raise HTTPException(status_code=503, detail=f"Page picture unavailable ({e.code})")
+        media_type = extract.PNG
+    return Response(content=data, media_type=media_type,
+                    headers={"Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff"})
+
+
+@router.delete("/{file_id}", status_code=204)
+def delete_file(
+    case_id: str,
+    file_id: str,
+    http: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    f = _owned_file(db, case_id, file_id, current_user)
+    service.delete_case_file(db, f)
+    audit(db_factory, "case_file.delete", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http), details={"case_id": case_id})
