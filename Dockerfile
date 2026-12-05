@@ -12,6 +12,12 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
+# Text extraction from uploaded case files, on the server only: poppler (PDF text layer,
+# page rendering) and Tesseract OCR with English + Hindi models
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends poppler-utils tesseract-ocr tesseract-ocr-eng tesseract-ocr-hin \
+ && rm -rf /var/lib/apt/lists/*
+
 # CPU-only torch first (the default Linux wheel pulls multi-GB CUDA libraries): the
 # explicit +cpu version only exists on the PyTorch index; its dependencies come from
 # PyPI (--extra-index-url). Then the pinned lock file (torch==X is satisfied by X+cpu).

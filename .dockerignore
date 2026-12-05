@@ -12,6 +12,7 @@ venv/
 *.db
 data/chroma_db/
 data/uploads/
+data/tessdata/
 data/{legal_corpus,templates,ipc_sections}/
 frontend/
 tests/

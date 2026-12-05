@@ -17,6 +17,8 @@ data/chroma_db/
 
 # Case files uploaded by lawyers (client data, encrypted) — never commit
 data/uploads/
+# Local Tesseract language models (Docker uses the distro packages)
+data/tessdata/
 
 # IDE
 .vscode/

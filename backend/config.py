@@ -61,6 +61,13 @@ UPLOAD_DIR = os.getenv("UPLOAD_DIR", "data/uploads")
 FILE_ENCRYPTION_KEY = os.getenv("FILE_ENCRYPTION_KEY", "")
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "20"))
 MAX_UPLOAD_PAGES = int(os.getenv("MAX_UPLOAD_PAGES", "50"))
+# Text extraction runs on the server only (poppler + Tesseract command-line tools).
+# POPPLER_BIN: folder with pdfinfo/pdftotext/pdftoppm (empty = the folder of pdftoppm on PATH).
+# TESSDATA_DIR: Tesseract language models (empty = data/tessdata if present, else Tesseract's own).
+POPPLER_BIN = os.getenv("POPPLER_BIN", "")
+TESSERACT_CMD = os.getenv("TESSERACT_CMD", "tesseract")
+TESSDATA_DIR = os.getenv("TESSDATA_DIR", "")
+OCR_LANGS = os.getenv("OCR_LANGS", "eng+hin")
 
 # Database
 REDIS_URL = os.getenv("REDIS_URL", "redis://localhost:6379")

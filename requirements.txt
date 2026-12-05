@@ -33,6 +33,7 @@ sqlalchemy
 alembic
 
 # Utils
+Pillow                 # case file photos: metadata removal, OCR preparation
 tiktoken
 requests
 python-jose[cryptography]
