@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException, Query, status, BackgroundTa
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import func, text
+from sqlalchemy import func, or_, text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, field_validator
 from contextlib import asynccontextmanager
@@ -29,6 +29,7 @@ from backend.database.models import Approval, User, Firm, Case, Document, QueryL
 from backend.api.firms import router as firms_router
 from backend.api.case_files import router as case_files_router
 from backend.utils.cases import get_owned_case
+from backend.utils.usage import DOCUMENT_FACTS, tokens_used_today
 from backend.utils.invites import InviteError, find_usable_invite
 from backend.utils.auth import (
     SECRET_KEY, verify_password, get_password_hash,
@@ -828,17 +829,6 @@ def log_query(db_factory, user_id, case_id, query, language, result, response_ti
         db.close()
 
 
-def tokens_used_today(db: Session, user: User) -> int:
-    """LLM tokens used since 00:00 UTC by the user's firm (or the user if solo)."""
-    since = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    q = db.query(func.coalesce(func.sum(QueryLog.tokens_used), 0)).filter(QueryLog.created_at >= since)
-    if user.firm_id:
-        q = q.join(User, QueryLog.user_id == User.id).filter(User.firm_id == user.firm_id)
-    else:
-        q = q.filter(QueryLog.user_id == user.id)
-    return int(q.scalar() or 0)
-
-
 SESSION_TTL_SECONDS = 3600
 
 
@@ -1150,7 +1140,8 @@ async def get_analytics(
     db: Session = Depends(get_db)
 ):
     total_queries = db.query(QueryLog).filter(
-        QueryLog.user_id == current_user.id
+        QueryLog.user_id == current_user.id,
+        or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain != DOCUMENT_FACTS),
     ).count()
 
     total_cases = db.query(Case).filter(

@@ -8,8 +8,9 @@ Upload: POST the raw file as the request body (Content-Type = its type, X-File-N
 URL-encoded name). Not multipart: the multipart parser spools files over 1 MB to an
 unencrypted temporary file, this way the file is only ever in memory and then encrypted.
 """
+import logging
 from datetime import datetime
-from typing import Optional
+from typing import List, Optional
 from urllib.parse import quote, unquote
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request
@@ -27,8 +28,10 @@ from backend.utils.audit import audit, client_ip
 from backend.utils.auth import get_current_user
 from backend.utils.cases import get_owned_case
 from backend.utils.rate_limit import limit_by_user
+from backend.utils.usage import DOCUMENT_FACTS, record_tokens, tokens_used_today
 
 router = APIRouter(prefix="/api/cases/{case_id}/files", tags=["case files"])
+logger = logging.getLogger("nyaymitra.case_files")
 
 MAX_PAGE_TEXT = 100_000
 PREVIEW_DPI = 110
@@ -36,6 +39,10 @@ PREVIEW_DPI = 110
 
 class PageEdit(BaseModel):
     text: str = Field(max_length=MAX_PAGE_TEXT)
+
+
+class FactsFromFile(BaseModel):
+    pages: Optional[List[int]] = Field(default=None, max_length=200)   # None = every page
 
 
 def _owned_file(db: Session, case_id: str, file_id: str, user: User) -> CaseFile:
@@ -237,3 +244,49 @@ def delete_file(
     service.delete_case_file(db, f)
     audit(db_factory, "case_file.delete", user_id=current_user.id, resource=f"case_file:{file_id}",
           ip=client_ip(http), details={"case_id": case_id})
+
+
+@router.post("/{file_id}/facts")
+def facts_from_file(
+    case_id: str,
+    file_id: str,
+    body: FactsFromFile,
+    http: Request,
+    current_user: User = Depends(limit_by_user("query", config.RATE_LIMIT_QUERY_PER_MIN)),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """
+    Proposed facts sheet with what this file adds (page text goes to the LLM). Nothing is
+    saved: the lawyer reviews the proposal and saves it with PUT /api/cases/{case_id}/facts.
+    """
+    from backend.agents.facts import MAX_DOCUMENT_FACTS_CHARS, facts_from_document
+    case = get_owned_case(db, case_id, current_user)
+    f = _owned_file(db, case_id, file_id, current_user)
+    if f.status != "ready":
+        raise HTTPException(status_code=409, detail="The file's text is not ready")
+    wanted = set(body.pages) if body.pages else None
+    name = service.file_name(f)
+    pages = [(f"{name}, p.{p.page_no}" if f.media_type == extract.PDF else name,
+              file_store.decrypt_text(p.text_enc))
+             for p in f.pages if wanted is None or p.page_no in wanted]
+    pages = [(m, t) for m, t in pages if t.strip()]
+    if not pages:
+        raise HTTPException(status_code=422, detail="No text on the selected pages")
+    chars = sum(len(t) for _, t in pages)
+    if chars > MAX_DOCUMENT_FACTS_CHARS:
+        raise HTTPException(status_code=422,
+                            detail=f"Too much text ({chars} characters, limit {MAX_DOCUMENT_FACTS_CHARS}): "
+                                   "select fewer pages")
+    if config.DAILY_TOKEN_BUDGET and tokens_used_today(db, current_user) >= config.DAILY_TOKEN_BUDGET:
+        raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
+                                                    "It resets at 00:00 UTC.")
+    try:
+        sheet, changes, usage = facts_from_document(case.facts, pages)
+    except Exception as e:
+        logger.warning("Facts from case file %s unavailable: %s", file_id, type(e).__name__)
+        raise HTTPException(status_code=502, detail="Facts could not be read from the file. Try again.")
+    record_tokens(db, current_user, DOCUMENT_FACTS, usage.total, chars)
+    audit(db_factory, "case_file.facts", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http), details={"pages": len(pages), "tokens": usage.total})
+    return {"facts": sheet, "changes": changes, "tokens_used": usage.total}

@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import func
+from sqlalchemy import case as sql_case, func, or_
 from sqlalchemy.orm import Session
 
 from backend.config import DAILY_TOKEN_BUDGET
@@ -18,6 +18,10 @@ from backend.database.models import Firm, Invite, QueryLog, User
 from backend.utils.audit import audit, client_ip
 from backend.utils.auth import get_current_user
 from backend.utils.invites import create_invite
+from backend.utils.usage import DOCUMENT_FACTS
+
+# question rows only (query_logs also counts tokens of facts read from documents)
+_IS_QUESTION = or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain != DOCUMENT_FACTS)
 
 router = APIRouter(prefix="/api/firms", tags=["firms"])
 
@@ -114,7 +118,7 @@ def list_colleagues(admin: User = Depends(require_firm_admin), db: Session = Dep
     users = db.query(User).filter(User.firm_id == admin.firm_id).order_by(User.created_at).all()
     since = datetime.utcnow() - timedelta(days=30)
     recent = dict(db.query(QueryLog.user_id, func.count()).join(User, QueryLog.user_id == User.id)
-                  .filter(User.firm_id == admin.firm_id, QueryLog.created_at >= since)
+                  .filter(User.firm_id == admin.firm_id, QueryLog.created_at >= since, _IS_QUESTION)
                   .group_by(QueryLog.user_id).all())
     last = dict(db.query(QueryLog.user_id, func.max(QueryLog.created_at)).join(User, QueryLog.user_id == User.id)
                 .filter(User.firm_id == admin.firm_id).group_by(QueryLog.user_id).all())
@@ -130,7 +134,7 @@ def firm_summary(admin: User = Depends(require_firm_admin), db: Session = Depend
     firm = db.get(Firm, admin.firm_id)
     members = db.query(User).filter(User.firm_id == admin.firm_id)
     today = datetime.utcnow().replace(hour=0, minute=0, second=0, microsecond=0)
-    usage = db.query(func.coalesce(func.sum(QueryLog.tokens_used), 0), func.count(QueryLog.id))         .join(User, QueryLog.user_id == User.id)         .filter(User.firm_id == admin.firm_id, QueryLog.created_at >= today).one()
+    usage = db.query(func.coalesce(func.sum(QueryLog.tokens_used), 0), func.count(sql_case((_IS_QUESTION, QueryLog.id))))         .join(User, QueryLog.user_id == User.id)         .filter(User.firm_id == admin.firm_id, QueryLog.created_at >= today).one()
     return {
         "id": firm.id, "name": firm.name, "plan": firm.plan,
         "members": members.count(),

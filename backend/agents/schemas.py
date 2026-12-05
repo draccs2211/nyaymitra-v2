@@ -8,7 +8,7 @@ are dropped, so an agent only writes the state keys it actually sets.
 import re
 from typing import Any, Dict, List, Literal, Optional, get_args
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_serializer, model_validator
 
 from backend.config import LEGAL_DOMAINS
 
@@ -201,10 +201,13 @@ class OrchestratorOutput(_Base):
 
 FactCategory = Literal["parties", "dates", "amounts", "place", "events",
                        "documents", "client_goal", "other"]
-FactSource = Literal["user", "lawyer"]     # lawyer = typed/edited by the lawyer in the facts panel
+# user = from the conversation; lawyer = typed/edited by the lawyer in the facts panel;
+# document = read from an uploaded case file (ref says where)
+FactSource = Literal["user", "lawyer", "document"]
 MAX_FACT_ITEMS = 40
 MAX_FACT_CHARS = 300
 MAX_FACT_SUMMARY_CHARS = 600
+MAX_FACT_REF_CHARS = 120
 
 
 class FactItem(BaseModel):
@@ -213,6 +216,19 @@ class FactItem(BaseModel):
     category: str = "other"
     text: str = Field(min_length=1)
     source: FactSource = "user"
+    ref: str = ""            # where a document fact comes from, e.g. "FIR.pdf, p.2"
+
+    @field_validator("ref", mode="before")
+    @classmethod
+    def _ref(cls, v):
+        return " ".join(str(v or "").split())[:MAX_FACT_REF_CHARS]
+
+    @model_serializer(mode="wrap")
+    def _drop_empty_ref(self, handler):
+        data = handler(self)
+        if not data.get("ref"):
+            data.pop("ref", None)       # only document facts carry a ref
+        return data
 
     @field_validator("category", mode="before")
     @classmethod
