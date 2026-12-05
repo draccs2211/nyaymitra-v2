@@ -4,7 +4,8 @@ Citation guard shared by analysis and drafting (CLAUDE.md: never invent citation
 Two deterministic checks against the retrieved legal context:
 - provision numbers (Section / s. / धारा / Article / अनुच्छेद N) that never appear
   in the context. Numbers only, not which Act they belong to: catches invented
-  provisions, not a real number attributed to the wrong Act.
+  provisions, not a real number attributed to the wrong Act. CPC citations
+  ("Order XXXIX Rule 1", "O. 39 r. 1") are checked as (order, rule) pairs.
 - Act names ("Shops and Establishments Act, 1953", "RTI Act, 2005", "उपभोक्ता
   संरक्षण अधिनियम, 2019") that match no Act in the context. English names must
   share the year (when given) and most of their words, or be its abbreviation;
@@ -32,12 +33,79 @@ def cited_numbers(text: str) -> Set[str]:
 
 
 def find_unverified_citations(texts: Iterable[str], allowed_context: str) -> List[str]:
-    """Provision numbers cited in `texts` that never appear in `allowed_context`."""
+    """Provision numbers (and CPC Order/Rule pairs) cited in `texts` that never appear in `allowed_context`."""
+    texts = list(texts)
     allowed = cited_numbers(allowed_context)
     cited: Set[str] = set()
     for t in texts:
         cited |= cited_numbers(t)
-    return sorted(cited - allowed)
+    return sorted(cited - allowed) + find_unverified_order_rules(texts, allowed_context)
+
+
+# ── CPC Order / Rule ───────────────────────────────────────────────────────────
+# "Order XXXIX Rule 1", "Order 39 Rules 1 and 2", "O. 39 r. 1", "O. XXXIX rr. 1-2",
+# "आदेश 39 नियम 1". Compared as (order number, rule), so roman and arabic forms match
+# each other: the corpus headings read "Order XXXIX Rule 1 (O. 39 r. 1)".
+
+_RULE_NO = r"\d{1,3}(?-i:[A-Z]{0,2})"
+_ORDER_RULE_RE = re.compile(
+    r"(?:\border\b|(?<![A-Za-z])o\.|आदेश)\s*([ivxl]+|\d{1,2})\b(\s*-\s*a\b)?"
+    r"(?:\s*\([^)\n]{0,30}\))?\s*[,.]?\s*"                      # "(commercial disputes)"
+    r"(?:\brules?\b|(?<![A-Za-z])rr?\.|नियम)\s*"
+    rf"({_RULE_NO}(?:\s*(?:,|&|\band\b|\bto\b|-|–|और|व)\s*{_RULE_NO})*)",
+    re.IGNORECASE,
+)
+_ROMAN_VALUES = {"I": 1, "V": 5, "X": 10, "L": 50}
+
+
+def _roman_to_int(roman: str) -> int:
+    total = 0
+    for ch, nxt in zip(roman, roman[1:] + " "):
+        v = _ROMAN_VALUES[ch]
+        total += -v if nxt in _ROMAN_VALUES and _ROMAN_VALUES[nxt] > v else v
+    return total
+
+
+def _int_to_roman(n: int) -> str:
+    out = ""
+    for v, s in ((50, "L"), (40, "XL"), (10, "X"), (9, "IX"), (5, "V"), (4, "IV"), (1, "I")):
+        while n >= v:
+            out, n = out + s, n - v
+    return out
+
+
+def _rule_numbers(spec: str) -> List[str]:
+    nums: List[str] = []
+    for part in re.split(r"\s*(?:,|&|\band\b|और|व)\s*", spec, flags=re.IGNORECASE):
+        rng = re.fullmatch(r"(\d+)\s*(?:-|–|to)\s*(\d+)", part.strip(), re.IGNORECASE)
+        if rng and 0 < int(rng.group(2)) - int(rng.group(1)) <= 20:
+            nums += [str(n) for n in range(int(rng.group(1)), int(rng.group(2)) + 1)]
+        elif rng:
+            nums += [rng.group(1), rng.group(2)]
+        elif part.strip():
+            nums.append(part.strip())
+    return nums
+
+
+def cited_order_rules(text: str) -> Set[tuple]:
+    """{(order number, '-A' or '', rule)} cited in `text`."""
+    out = set()
+    for order, suffix_a, spec in _ORDER_RULE_RE.findall(text or ""):
+        n = int(order) if order.isdigit() else _roman_to_int(order.upper())
+        if not 0 < n <= 60:
+            continue
+        for rule in _rule_numbers(spec):
+            out.add((n, "-A" if suffix_a else "", rule.upper()))
+    return out
+
+
+def find_unverified_order_rules(texts: Iterable[str], allowed_context: str) -> List[str]:
+    """CPC 'Order X Rule N' citations in `texts` whose order and rule never appear in `allowed_context`."""
+    allowed = cited_order_rules(allowed_context)
+    cited: Set[tuple] = set()
+    for t in texts:
+        cited |= cited_order_rules(t)
+    return [f"Order {_int_to_roman(n)}{a} Rule {r}" for n, a, r in sorted(cited - allowed)]
 
 
 # ── Act names ──────────────────────────────────────────────────────────────────

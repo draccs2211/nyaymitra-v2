@@ -118,3 +118,43 @@ class TestHindiActNames:
 
     def test_pin_code_is_not_an_act(self):
         assert find_unverified_acts(["कृपया पिन कोड लिखें।"], self.NO_ACTS) == []
+
+
+class TestOrderRules:
+    """CPC First Schedule citations: checked as (order, rule), roman and arabic alike."""
+    CPC = "The Code of Civil Procedure, 1908 — Order XXXIX Rule 1 (O. 39 r. 1): Cases in which temporary injunction may be granted"
+
+    @pytest.mark.parametrize("text,expected", [
+        ("Order XXXIX Rules 1 and 2 CPC", {(39, "", "1"), (39, "", "2")}),
+        ("O. 39 r. 1", {(39, "", "1")}),
+        ("O. XXXIX rr. 1-3", {(39, "", "1"), (39, "", "2"), (39, "", "3")}),
+        ("आदेश 39 नियम 2", {(39, "", "2")}),
+        ("Order XXXII-A Rule 1", {(32, "-A", "1")}),
+        ("Order XI (commercial disputes) Rule 1", {(11, "", "1")}),
+        ("Order VII Rule 11(d)", {(7, "", "11")}),
+        ("in order to comply with rule 5", set()),
+        ("the court order 5 days ago", set()),
+    ])
+    def test_cited_order_rules(self, text, expected):
+        from backend.utils.citations import cited_order_rules
+        assert cited_order_rules(text) == expected
+
+    def test_arabic_matches_roman_source(self):
+        from backend.utils.citations import find_unverified_citations
+        assert find_unverified_citations(["Apply under Order 39 Rule 1 CPC."], self.CPC) == []
+
+    def test_rule_not_in_sources_flagged(self):
+        from backend.utils.citations import find_unverified_citations
+        flagged = find_unverified_citations(["Order XXXIX Rules 1 and 9 CPC"], self.CPC)
+        assert flagged == ["Order XXXIX Rule 9"]
+
+    def test_every_corpus_heading_verifies_itself(self):
+        # each CPC rule heading, as the loader writes it, must count as its own source
+        import re
+        from pathlib import Path
+        from backend.utils.citations import cited_order_rules
+        text = Path("data/legal_corpus/cpc_1908.md").read_text(encoding="utf-8")
+        heads = re.findall(r"^## (Order \S+(?: \(commercial disputes\))? Rule \w+)", text, re.M)
+        assert len(heads) > 600
+        for h in heads:
+            assert len(cited_order_rules(h)) == 1, h
