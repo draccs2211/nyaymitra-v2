@@ -158,6 +158,8 @@ export interface CaseFile {
   ocr_pages: number | null;
   /** OCR pages to check against the picture (low confidence or nothing read). */
   low_confidence_pages: number[];
+  /** the lawyer saved an agreement review for this file */
+  has_review?: boolean;
   created_at: string | null;
   processed_at: string | null;
 }
@@ -192,6 +194,48 @@ export interface FileProvision {
   title: string;
   /** IPC sections: BNS counterparts from the mapping table; null = not in the table */
   ipc: { carried_into_bns: boolean; bns: { section: string; title: string }[] } | null;
+}
+
+/** One term of an agreement: neutral summary + the exact words (checked on the page). */
+export interface ReviewClause {
+  heading: string;
+  summary: string;
+  quote: string;
+  ref: string;
+}
+
+/** A term such agreements usually state that this one does not: a question for the lawyer. */
+export interface ReviewGap {
+  point: string;
+  question: string;
+}
+
+/** A provision from NyayMitra's texts that may bear on the agreement (text from the corpus). */
+export interface ReviewProvision {
+  act: string;
+  section: string;
+  title: string;
+  jurisdiction: string;
+  repealed_by: string;
+  excerpt: string;
+  /** the AI's pointer: which term, what to check */
+  why: string;
+}
+
+export interface AgreementReview {
+  agreement_type: string;
+  clauses: ReviewClause[];
+  not_written: ReviewGap[];
+  provisions: ReviewProvision[];
+  /** laws named only: not in NyayMitra's texts, not checked */
+  outside_corpus: string[];
+  created_at: string;
+}
+
+export interface AgreementReviewProposal {
+  review: AgreementReview;
+  dropped: number;
+  tokens_used: number;
 }
 
 export interface FileProvisions {
@@ -511,6 +555,14 @@ export const api = {
     post<FactsProposal>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/facts`, pages ? { pages } : {}),
   provisionsInFile: (caseId: string, fileId: string) =>
     post<FileProvisions>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/provisions`, {}),
+  reviewFile: (caseId: string, fileId: string) =>
+    post<AgreementReviewProposal>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/review`, {}),
+  savedReview: (caseId: string, fileId: string) =>
+    request<{ review: AgreementReview | null }>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/review`),
+  saveReview: (caseId: string, fileId: string, review: AgreementReview) =>
+    put<{ review: AgreementReview }>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/review`, { review }),
+  deleteReview: (caseId: string, fileId: string) =>
+    request<{ review: null }>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/review`, { method: "DELETE" }),
   // limitation
   limitationInfo: () => request<LimitationInfo>("/api/limitation/articles"),
   limitation: (caseId: string) => request<{ deadlines: LimitationDeadline[] }>(`/api/cases/${seg(caseId)}/limitation`),

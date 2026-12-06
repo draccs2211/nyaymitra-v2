@@ -4,6 +4,7 @@ import {
   type FileProvisions,
 } from "../lib/api";
 import { fmtDate } from "../lib/format";
+import { AgreementReviewPanel } from "./AgreementReview";
 import { useI18n } from "../lib/i18n";
 
 const POLL_MS = 3000;
@@ -78,6 +79,7 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
   const [factsBusy, setFactsBusy] = useState<string | null>(null);
   const [sections, setSections] = useState<{ fileId: string; data: FileProvisions } | null>(null);
   const [sectionsBusy, setSectionsBusy] = useState<string | null>(null);
+  const [reviewId, setReviewId] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -132,6 +134,7 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
     if (openId === f.id) setOpenId(null);
     if (proposal?.fileId === f.id) setProposal(null);
     if (sections?.fileId === f.id) setSections(null);
+    if (reviewId === f.id) setReviewId(null);
     await load();
   });
 
@@ -241,6 +244,11 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
                       onClick={() => void askSections(f.id)}>
                       {sectionsBusy === f.id ? t.readingSections : t.findSections}
                     </button>
+                    <button type="button" className="btn-link" aria-expanded={reviewId === f.id}
+                      onClick={() => setReviewId(reviewId === f.id ? null : f.id)}>
+                      {t.agreementReview}
+                    </button>
+                    {f.has_review && <span className="tag">{t.reviewSavedTag}</span>}
                   </>
                 )}
                 {f.status === "failed" && (
@@ -260,6 +268,10 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
               </div>
               {sections?.fileId === f.id && (
                 <SectionsPanel name={f.name} data={sections.data} onClose={() => setSections(null)} />
+              )}
+              {reviewId === f.id && (
+                <AgreementReviewPanel caseId={caseId} fileId={f.id} name={f.name}
+                  onClose={() => setReviewId(null)} onChanged={() => void load()} />
               )}
               {openId === f.id && (
                 <FileViewer caseId={caseId} fileId={f.id} factsBusy={factsBusy !== null}
