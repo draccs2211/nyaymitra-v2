@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api, type CaseFacts, type CaseFile, type CaseFileDetail, type CaseFilePage, type FactItem, type FactsProposal,
+  type FileProvisions,
 } from "../lib/api";
 import { fmtDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -29,6 +30,36 @@ function saveBlob(blob: Blob, filename: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+/** The sections a file lists, with BNS counterparts of IPC sections. Nothing is saved. */
+export function SectionsPanel({ name, data, onClose }: { name: string; data: FileProvisions; onClose: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="facts-proposal stack" role="region" aria-label={t.sectionsTitle}>
+      <strong>{t.sectionsTitle}: {name}</strong>
+      {data.provisions.length === 0 ? <p className="muted">{t.noSections}</p> : (
+        <ul className="sections-list">
+          {data.provisions.map((p, n) => (
+            <li key={n}>
+              <span className="label-strong">{p.act_as_written || p.act} {p.section}</span>
+              <span className="tag">{p.ref}</span>{" "}
+              {p.ipc ? (
+                p.ipc.carried_into_bns
+                  ? <span>→ {p.ipc.bns.map((b) => `BNS ${b.section}${b.title ? ` — ${b.title}` : ""}`).join("; ")}</span>
+                  : <span className="muted">{t.notCarried}</span>
+              ) : p.act.endsWith("Penal Code, 1860") ? <span className="muted">{t.notInIpcTable}</span>
+                : p.in_corpus ? <span>— {p.title}</span> : <span className="muted">{t.notInCorpus}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+      {data.dropped > 0 && <p className="muted small">{t.sectionsDropped(data.dropped)}</p>}
+      {data.savings && <p className="alert alert-warn small">{t.ipcNote(data.savings.title)}</p>}
+      <p className="muted small">{t.sectionsHint}</p>
+      <div><button type="button" className="btn-link" onClick={onClose}>{t.hide}</button></div>
+    </div>
+  );
+}
+
 interface Props {
   caseId: string;
   /** Uploads only to active cases (closed cases' files are deleted after the retention period). */
@@ -45,6 +76,8 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
   const [openId, setOpenId] = useState<string | null>(null);
   const [proposal, setProposal] = useState<{ fileId: string; data: FactsProposal } | null>(null);
   const [factsBusy, setFactsBusy] = useState<string | null>(null);
+  const [sections, setSections] = useState<{ fileId: string; data: FileProvisions } | null>(null);
+  const [sectionsBusy, setSectionsBusy] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -98,6 +131,7 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
     await api.deleteCaseFile(caseId, f.id);
     if (openId === f.id) setOpenId(null);
     if (proposal?.fileId === f.id) setProposal(null);
+    if (sections?.fileId === f.id) setSections(null);
     await load();
   });
 
@@ -107,6 +141,15 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
       setProposal({ fileId, data: await api.factsFromFile(caseId, fileId, pages) });
     } finally {
       setFactsBusy(null);
+    }
+  });
+
+  const askSections = (fileId: string) => run(async () => {
+    setSectionsBusy(fileId);
+    try {
+      setSections({ fileId, data: await api.provisionsInFile(caseId, fileId) });
+    } finally {
+      setSectionsBusy(null);
     }
   });
 
@@ -194,6 +237,10 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
                       onClick={() => void askFacts(f.id)}>
                       {factsBusy === f.id ? t.readingFacts : t.addToFacts}
                     </button>
+                    <button type="button" className="btn-link" disabled={sectionsBusy !== null}
+                      onClick={() => void askSections(f.id)}>
+                      {sectionsBusy === f.id ? t.readingSections : t.findSections}
+                    </button>
                   </>
                 )}
                 {f.status === "failed" && (
@@ -211,6 +258,9 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
                 </button>
                 <button type="button" className="btn-link btn-link-danger" onClick={() => void remove(f)}>{t.deleteFile}</button>
               </div>
+              {sections?.fileId === f.id && (
+                <SectionsPanel name={f.name} data={sections.data} onClose={() => setSections(null)} />
+              )}
               {openId === f.id && (
                 <FileViewer caseId={caseId} fileId={f.id} factsBusy={factsBusy !== null}
                   onFacts={(pages) => void askFacts(f.id, pages)} onChanged={() => void load()} />

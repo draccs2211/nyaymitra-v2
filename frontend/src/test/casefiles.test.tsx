@@ -119,6 +119,31 @@ describe("CaseFiles", () => {
     expect(await screen.findByText("Text saved.")).toBeTruthy();
   });
 
+  it("lists the sections a file names, with BNS counterparts and the s.358 note", async () => {
+    vi.spyOn(api, "caseFiles").mockResolvedValue([file()]);
+    vi.spyOn(api, "provisionsInFile").mockResolvedValue({ dropped: 1, tokens_used: 130,
+      savings: { act: "The Bharatiya Nyaya Sanhita, 2023", section: "358", title: "Repeal and savings" },
+      provisions: [
+        { act: "The Indian Penal Code, 1860", act_as_written: "IPC", section: "420", ref: "FIR.pdf, p.1",
+          in_corpus: false, title: "", ipc: { carried_into_bns: true, bns: [{ section: "318", title: "Cheating" }] } },
+        { act: "The Indian Penal Code, 1860", act_as_written: "IPC", section: "322", ref: "FIR.pdf, p.1",
+          in_corpus: false, title: "", ipc: null },
+        { act: "The Dowry Prohibition Act, 1961", act_as_written: "Dowry Act", section: "4", ref: "FIR.pdf, p.1",
+          in_corpus: true, title: "Penalty for demanding dowry", ipc: null },
+        { act: "The Arms Act, 1959", act_as_written: "Arms Act", section: "25", ref: "FIR.pdf, p.2",
+          in_corpus: false, title: "", ipc: null },
+      ] });
+    render(<CaseFiles caseId="c1" active facts={FACTS} onSaveFacts={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sections in this file" }));
+    const region = await screen.findByRole("region", { name: "Sections listed in this file" });
+    expect(within(region).getByText(/BNS 318 — Cheating/)).toBeTruthy();
+    expect(within(region).getByText(/not in the IPC→BNS table/)).toBeTruthy();
+    expect(within(region).getByText(/Penalty for demanding dowry/)).toBeTruthy();
+    expect(within(region).getByText(/not in NyayMitra's legal texts/)).toBeTruthy();
+    expect(within(region).getByText(/1 more section was left out/)).toBeTruthy();
+    expect(within(region).getByText(/see BNS s.358 \(Repeal and savings\)/)).toBeTruthy();
+  });
+
   it("asks before deleting", async () => {
     vi.spyOn(api, "caseFiles").mockResolvedValue([file()]);
     const del = vi.spyOn(api, "deleteCaseFile").mockResolvedValue(null);

@@ -180,6 +180,26 @@ export interface FactsProposal {
   tokens_used: number;
 }
 
+/** A provision a case file itself lists (e.g. an FIR's sections), checked to be on its page. */
+export interface FileProvision {
+  act: string;
+  act_as_written: string;
+  section: string;
+  ref: string;
+  in_corpus: boolean;
+  title: string;
+  /** IPC sections: BNS counterparts from the mapping table; null = not in the table */
+  ipc: { carried_into_bns: boolean; bns: { section: string; title: string }[] } | null;
+}
+
+export interface FileProvisions {
+  provisions: FileProvision[];
+  dropped: number;
+  /** BNS s.358 (Repeal and savings), when the file lists IPC sections */
+  savings: { act: string; section: string; title: string } | null;
+  tokens_used: number;
+}
+
 export interface TimelineEvent {
   /** ISO, possibly partial: "2026-03-05", "2026-03" or "2026" */
   date: string;
@@ -417,6 +437,8 @@ export const api = {
     requestFile(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/pages/${pageNo}/image`, "page.png"),
   factsFromFile: (caseId: string, fileId: string, pages?: number[]) =>
     post<FactsProposal>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/facts`, pages ? { pages } : {}),
+  provisionsInFile: (caseId: string, fileId: string) =>
+    post<FileProvisions>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/provisions`, {}),
   // case timeline
   timeline: (caseId: string) => request<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`),
   saveTimeline: (caseId: string, t: CaseTimeline) => put<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`, t),
