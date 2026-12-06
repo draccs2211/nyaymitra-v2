@@ -72,7 +72,9 @@ All settings are environment variables; `.env.example` documents each one. The i
 | `CHECKPOINTER` | `postgres` (production default: drafts awaiting review survive restarts; tables created at API start) or `memory` |
 | `COHERE_API_KEY`, `INDIAN_KANOON_API_KEY` | Optional rerank and case-law discovery |
 | `DAILY_TOKEN_BUDGET` | LLM tokens per firm per day (0 = unlimited) |
-| `STORE_QUERY_TEXT`, `RETENTION_*` | Data minimisation and retention |
+| `STORE_QUERY_TEXT`, `RETENTION_*` | Data minimisation and retention (case files: 90 days after the case is closed) |
+| `FILE_ENCRYPTION_KEY` | Encrypts uploaded case files — required in production; back it up (lost key = unreadable files). Generate: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"` |
+| `UPLOAD_DIR`, `MAX_UPLOAD_MB`, `MAX_UPLOAD_PAGES`, `OCR_LANGS`, `POPPLER_BIN`, `TESSERACT_CMD`, `TESSDATA_DIR` | Case-file storage and OCR (poppler + Tesseract eng/hin; the Docker image includes them) |
 
 ## Operations
 
