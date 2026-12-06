@@ -29,7 +29,7 @@ from backend.utils.audit import audit, client_ip
 from backend.utils.auth import get_current_user
 from backend.utils.cases import get_owned_case
 from backend.utils.rate_limit import limit_by_user
-from backend.utils.usage import DOCUMENT_FACTS, record_tokens, tokens_used_today
+from backend.utils.usage import DOCUMENT_FACTS, DOCUMENT_PROVISIONS, record_tokens, tokens_used_today
 
 router = APIRouter(prefix="/api/cases/{case_id}/files", tags=["case files"])
 logger = logging.getLogger("nyaymitra.case_files")
@@ -292,3 +292,50 @@ def facts_from_file(
     audit(db_factory, "case_file.facts", user_id=current_user.id, resource=f"case_file:{file_id}",
           ip=client_ip(http), details={"pages": len(pages), "tokens": usage.total})
     return {"facts": sheet, "changes": changes, "tokens_used": usage.total}
+
+
+@router.post("/{file_id}/provisions")
+def provisions_in_file(
+    case_id: str,
+    file_id: str,
+    body: FactsFromFile,
+    http: Request,
+    current_user: User = Depends(limit_by_user("query", config.RATE_LIMIT_QUERY_PER_MIN)),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """
+    Provisions the file itself lists (e.g. an FIR's sections), each checked to be written on its
+    page, with the BNS counterpart of IPC sections (exact table) or the corpus title. Not saved.
+    """
+    from backend.case_files.provisions import IPC, MAX_PROVISIONS_CHARS, bns_savings, provisions_in_document
+    get_owned_case(db, case_id, current_user)
+    f = _owned_file(db, case_id, file_id, current_user)
+    if f.status != "ready":
+        raise HTTPException(status_code=409, detail="The file's text is not ready")
+    wanted = set(body.pages) if body.pages else None
+    name = service.file_name(f)
+    pages = [(page_ref(name, f.media_type, p.page_no), file_store.decrypt_text(p.text_enc))
+             for p in f.pages if wanted is None or p.page_no in wanted]
+    pages = [(m, t) for m, t in pages if t.strip()]
+    if not pages:
+        raise HTTPException(status_code=422, detail="No text on the selected pages")
+    chars = sum(len(t) for _, t in pages)
+    if chars > MAX_PROVISIONS_CHARS:
+        raise HTTPException(status_code=422,
+                            detail=f"Too much text ({chars} characters, limit {MAX_PROVISIONS_CHARS}): "
+                                   "select fewer pages")
+    if config.DAILY_TOKEN_BUDGET and tokens_used_today(db, current_user) >= config.DAILY_TOKEN_BUDGET:
+        raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
+                                                    "It resets at 00:00 UTC.")
+    try:
+        items, dropped, usage = provisions_in_document(pages)
+    except Exception as e:
+        logger.warning("Provisions of case file %s unavailable: %s", file_id, type(e).__name__)
+        raise HTTPException(status_code=502, detail="The sections could not be read from the file. Try again.")
+    record_tokens(db, current_user, DOCUMENT_PROVISIONS, usage.total, chars)
+    audit(db_factory, "case_file.provisions", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http), details={"pages": len(pages), "found": len(items), "tokens": usage.total})
+    has_ipc = any(i["act"] == IPC for i in items)
+    return {"provisions": items, "dropped": dropped, "savings": bns_savings() if has_ipc else None,
+            "tokens_used": usage.total}

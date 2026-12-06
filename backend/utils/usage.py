@@ -9,7 +9,8 @@ from backend.database.models import QueryLog, User
 # query_logs rows that are not questions (no text, no case: they stay out of case history)
 DOCUMENT_FACTS = "document_facts"
 CASE_TIMELINE = "case_timeline"
-NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE)
+DOCUMENT_PROVISIONS = "document_provisions"
+NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE, DOCUMENT_PROVISIONS)
 # SQL filter: query_logs rows that are questions (counted in history, admin and analytics)
 IS_QUESTION = or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain.notin_(NOT_QUESTIONS))
 
