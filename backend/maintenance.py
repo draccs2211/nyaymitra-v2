@@ -4,6 +4,7 @@ Data retention maintenance.
     python -m backend.maintenance purge                 # use configured retention
     python -m backend.maintenance purge --dry-run
     python -m backend.maintenance purge --query-log-days 30 --audit-days 365
+    python -m backend.maintenance preflight             # configuration check before going live
 
 Deletes query logs and audit entries older than the retention period, and the run state
 (client question, facts, answer) of reviews older than the query-log retention: reviews
@@ -124,9 +125,13 @@ def main():
     c = sub.add_parser("create-firm", help="create a firm + one-time admin invite (production onboarding)")
     c.add_argument("--name", required=True)
     c.add_argument("--admin-email", required=True)
+    sub.add_parser("preflight", help="check this server's configuration before going live (exit 1 on errors)")
     args = parser.parse_args()
 
     from backend.database.connection import get_db_factory
+    if args.command == "preflight":
+        from backend import preflight
+        raise SystemExit(preflight.report(preflight.run(get_db_factory())))
     if args.command == "create-firm":
         token = create_firm(get_db_factory(), name=args.name, admin_email=args.admin_email)
         print(f"Firm created. One-time admin invite for {args.admin_email} (shown once):\n{token}")
