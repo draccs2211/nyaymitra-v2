@@ -109,6 +109,8 @@ export interface CaseRow {
   query_count: number;
   document_count: number;
   fact_count: number;
+  /** earliest limitation last date from today on */
+  next_deadline?: { last_date: string; article: string } | null;
 }
 
 export interface CaseDocument {
@@ -198,6 +200,43 @@ export interface FileProvisions {
   /** BNS s.358 (Repeal and savings), when the file lists IPC sections */
   savings: { act: string; section: string; title: string } | null;
   tokens_used: number;
+}
+
+export interface LimitationArticle {
+  number: string;
+  title: string;
+  division: string;
+  description: string;
+  period_text: string;
+  time_from: string;
+  periods: { text: string; countable: boolean }[];
+}
+
+export interface LimitationInfo {
+  articles: LimitationArticle[];
+  check_sections: { section: string; title: string }[];
+  s12_title: string;
+  s29_title: string;
+}
+
+export interface LimitationDeadline {
+  id: string;
+  proceeding: string;
+  article: string;
+  article_title: string;
+  period_index: number;
+  period_text: string;
+  start_date: string;
+  start_note: string;
+  /** start day excluded (s.12(1)) */
+  last_date: string;
+  created_at: string;
+}
+
+export interface LimitationSuggestion {
+  article: LimitationArticle;
+  why: string;
+  start_event: TimelineEvent | null;
 }
 
 export interface TimelineEvent {
@@ -439,6 +478,18 @@ export const api = {
     post<FactsProposal>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/facts`, pages ? { pages } : {}),
   provisionsInFile: (caseId: string, fileId: string) =>
     post<FileProvisions>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/provisions`, {}),
+  // limitation
+  limitationInfo: () => request<LimitationInfo>("/api/limitation/articles"),
+  limitation: (caseId: string) => request<{ deadlines: LimitationDeadline[] }>(`/api/cases/${seg(caseId)}/limitation`),
+  suggestArticles: (caseId: string, proceeding: string) =>
+    post<{ suggestions: LimitationSuggestion[]; special_law: boolean; tokens_used: number }>(
+      `/api/cases/${seg(caseId)}/limitation/suggest`, { proceeding }),
+  addDeadline: (caseId: string, d: { proceeding: string; article: string; period_index: number;
+    start_date: string; start_note: string }) =>
+    post<{ deadlines: LimitationDeadline[] }>(`/api/cases/${seg(caseId)}/limitation/deadlines`, d),
+  deleteDeadline: (caseId: string, id: string) =>
+    request<{ deadlines: LimitationDeadline[] }>(`/api/cases/${seg(caseId)}/limitation/deadlines/${seg(id)}`,
+      { method: "DELETE" }),
   // case timeline
   timeline: (caseId: string) => request<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`),
   saveTimeline: (caseId: string, t: CaseTimeline) => put<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`, t),

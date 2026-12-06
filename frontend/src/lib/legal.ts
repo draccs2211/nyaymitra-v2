@@ -58,7 +58,7 @@ export const PRIVACY: LegalDoc = {
       body: [
         "To produce an answer, some data has to be sent to the services below. Each receives only what its task needs. Text is read from uploaded files on our own servers: the files and photos themselves are never sent to a provider.",
         { table: [
-          ["OpenAI (AI language model)", "The question, the facts sheet and the legal text found for it, to write the answer, the facts sheet and any draft. When the question is asked in a case that has uploaded files: the passages of those files that relate to the question. When an advocate asks for facts or the sections listed in a file: the text of the pages they choose. When an advocate builds a case timeline: the case's facts sheet and the text of its uploaded files. Servers outside India."],
+          ["OpenAI (AI language model)", "The question, the facts sheet and the legal text found for it, to write the answer, the facts sheet and any draft. When the question is asked in a case that has uploaded files: the passages of those files that relate to the question. When an advocate asks for facts or the sections listed in a file: the text of the pages they choose. When an advocate builds a case timeline: the case's facts sheet and the text of its uploaded files. When an advocate asks which Limitation Act Articles may apply: the proceeding they describe and the case's facts sheet and timeline. Servers outside India."],
           ["Cohere (search ranking), if enabled", "The question and passages of legal text, to rank the most relevant law. Servers outside India."],
           ["Indian Kanoon (case-law search), when enabled", "Legal search terms derived from the question (for example \"retrenchment compensation\"), or if there are none a short English restatement of the legal issue; never the question as typed. Used to find related judgments."],
           ["LangSmith (diagnostics), off by default", "If switched on in production, only timings, errors and the order of steps; question and answer contents are hidden."],
@@ -86,7 +86,7 @@ export const PRIVACY: LegalDoc = {
           ["Answers sent for review (the question, facts sheet, answer and draft of that run)", "90 days after the review was requested or decided; answers that need no review are not kept once they are shown"],
           ["Security (audit) records", "365 days"],
           ["Uploaded case files (the file, the text read from it and its search index)", "Until the advocate deletes them, and at most 90 days after the case is closed (reopening the case stops this clock). Facts and timeline events the advocate added from a file stay with the case"],
-          ["Cases, facts sheets, timelines, documents and review records", "While the firm's account is active; deleted within [30] days after the firm asks or the account closes"],
+          ["Cases, facts sheets, timelines, limitation deadlines, documents and review records", "While the firm's account is active; deleted within [30] days after the firm asks or the account closes"],
           ["Accounts", "Until deactivated and removed at the firm's request; audit records about them follow the 365-day period"],
         ] },
         "Usage and audit records, and the files of cases closed longer than the period above, are removed by a daily deletion job. [Backups: describe how long backups are kept and how deletion reaches them.]",

@@ -4,6 +4,7 @@ import { api, type CaseRow, type CaseStatus } from "../lib/api";
 import { humanize } from "../lib/draft";
 import { fmtDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
+import { DaysLeft } from "../components/LimitationCard";
 
 const FILTERS: Array<CaseStatus | "all"> = ["active", "closed", "archived", "all"];
 
@@ -98,6 +99,11 @@ export function Cases() {
                             <span className="chip">{t.domains[c.legal_domain] ?? humanize(c.legal_domain)}</span>
                           )}
                           {c.status !== "active" && <span className="chip chip-muted">{t.caseStatuses[c.status]}</span>}
+                          {c.next_deadline && (
+                            <span title={`${t.limitation}: ${t.articleLabel(c.next_deadline.article)}`}>
+                              <DaysLeft lastDate={c.next_deadline.last_date} />
+                            </span>
+                          )}
                         </span>
                       </span>
                       <span className="case-row-meta">
