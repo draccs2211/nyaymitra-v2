@@ -35,6 +35,18 @@ class TestMentions:
     def test_bare_code_is_not_an_act(self):
         assert find_act_mentions("Under the Code, the employer must pay.") == []
 
+    @pytest.mark.parametrize("text", [
+        "Under Section 35 of This Act, a complaint may be filed.",      # answer eval 2026-12-06
+        "The said Act requires notice.", "Such Act applies only in UP.", "Any Act of Parliament",
+        "That Code allows an appeal.",
+    ])
+    def test_references_back_are_not_act_names(self, text):
+        assert find_act_mentions(text) == []
+
+    def test_reference_word_before_a_real_title_is_dropped(self):
+        [m] = find_act_mentions("This Consumer Protection Act, 2019 replaced the earlier law.")
+        assert (m.name, m.year) == ("Consumer Protection Act", "2019")
+
     def test_hindi(self):
         [m] = find_act_mentions("उपभोक्ता संरक्षण अधिनियम, 2019 के तहत शिकायत करें।")
         assert m.hindi and m.year == "2019"

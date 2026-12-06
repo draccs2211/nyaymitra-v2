@@ -113,6 +113,10 @@ def find_unverified_order_rules(texts: Iterable[str], allowed_context: str) -> L
 _ACT_WORDS = ("Act", "Code", "Sanhita", "Adhiniyam")
 _CONNECTORS = {"of", "and", "for", "on", "in", "to", "the", "at", "from", "&"}
 _STOP = _CONNECTORS | {"act", "code", "sanhita", "adhiniyam"}
+# Words that point back to an Act already named ("This Act", "the said Act", "such Code") instead of
+# naming one: a reference, not a title (answer eval 2026-12-06 flagged "This Act" as an unknown Act).
+_REFERENCES = {"this", "that", "these", "those", "such", "said", "same", "any", "every", "each",
+               "which", "whose", "its", "their", "another", "other", "principal", "an", "a"}
 _EN_ACT_RE = re.compile(r"\b(" + "|".join(_ACT_WORDS) + r")\b")
 _YEAR_AFTER_RE = re.compile(r"^\s*,?\s*(?:of\s+)?((?:18|19|20)\d{2})\b")
 # "Code on Wages", "Code of Civil Procedure": the name follows the word Code
@@ -171,13 +175,13 @@ def find_act_mentions(text: str) -> List[ActMention]:
                 break
             if len(name_tokens) >= 14:
                 break
-        # official titles have no "the" in the middle: the name starts after the last one
-        # ("Consider the Limitation Act" -> "Limitation Act")
+        # official titles have no "the" (or "this", "said"...) in the middle: the name starts after the
+        # last one ("Consider the Limitation Act" -> "Limitation Act", "Section 35 of This Act" -> nothing)
         for i in range(len(name_tokens) - 1, -1, -1):
-            if name_tokens[i].lower() == "the":
+            if name_tokens[i].lower() == "the" or name_tokens[i].lower() in _REFERENCES - {"a", "an"}:
                 name_tokens = name_tokens[i + 1:]
                 break
-        while name_tokens and name_tokens[0].lower() in _CONNECTORS:
+        while name_tokens and (name_tokens[0].lower() in _CONNECTORS or name_tokens[0].lower() in _REFERENCES):
             name_tokens.pop(0)
         after = text[m.end():]
         if m.group(1) == "Code" and not name_tokens:
