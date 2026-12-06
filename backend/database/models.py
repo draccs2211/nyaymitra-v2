@@ -119,6 +119,8 @@ class CaseFile(Base):
     error = Column(String, nullable=True)            # short code when failed, never client text
     page_count = Column(Integer, nullable=True)
     ocr_pages = Column(Integer, nullable=True)       # pages whose text came from OCR
+    # Agreement review the lawyer saved (AgreementReview JSON, encrypted: it quotes the file)
+    review_enc = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     processed_at = Column(DateTime, nullable=True)
 

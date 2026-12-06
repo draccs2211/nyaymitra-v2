@@ -28,7 +28,8 @@ from backend.utils.audit import audit, client_ip
 from backend.utils.auth import get_current_user
 from backend.utils.cases import get_owned_case
 from backend.utils.rate_limit import limit_by_user
-from backend.utils.usage import DOCUMENT_FACTS, DOCUMENT_PROVISIONS, record_tokens, tokens_used_today
+from backend.utils.usage import (AGREEMENT_REVIEW, DOCUMENT_FACTS, DOCUMENT_PROVISIONS, record_tokens,
+                                 tokens_used_today)
 
 router = APIRouter(prefix="/api/cases/{case_id}/files", tags=["case files"])
 logger = logging.getLogger("nyaymitra.case_files")
@@ -338,3 +339,100 @@ def provisions_in_file(
     has_ipc = any(i["act"] == IPC for i in items)
     return {"provisions": items, "dropped": dropped, "savings": bns_savings() if has_ipc else None,
             "tokens_used": usage.total}
+
+
+class ReviewRequest(BaseModel):
+    review: dict
+
+
+def _saved_review(f: CaseFile) -> Optional[dict]:
+    from backend.agents.schemas import AgreementReview
+    if not f.review_enc:
+        return None
+    try:
+        return AgreementReview.model_validate_json(file_store.decrypt_text(f.review_enc)).model_dump()
+    except Exception:
+        return None
+
+
+@router.post("/{file_id}/review")
+def review_file(
+    case_id: str,
+    file_id: str,
+    http: Request,
+    current_user: User = Depends(limit_by_user("query", config.RATE_LIMIT_QUERY_PER_MIN)),
+    db: Session = Depends(get_db),
+    db_factory=Depends(get_db_factory),
+):
+    """
+    Agreement review of the whole file (its text goes to the LLM; the legal corpus is searched for
+    provisions that may bear on it). Not saved: the lawyer saves it with PUT.
+    """
+    from backend.agents.agreement_review import MAX_REVIEW_CHARS, review_agreement
+    get_owned_case(db, case_id, current_user)
+    f = _owned_file(db, case_id, file_id, current_user)
+    if f.status != "ready":
+        raise HTTPException(status_code=409, detail="The file's text is not ready")
+    name = service.file_name(f)
+    pages = [(service.page_ref(name, f.media_type, p.page_no), file_store.decrypt_text(p.text_enc)) for p in f.pages]
+    pages = [(m, t) for m, t in pages if t.strip()]
+    if not pages:
+        raise HTTPException(status_code=422, detail="The file has no text")
+    chars = sum(len(m) + len(t) + 4 for m, t in pages)
+    if chars > MAX_REVIEW_CHARS:
+        raise HTTPException(status_code=422,
+                            detail=f"The agreement is too long to review at once ({chars} characters, "
+                                   f"limit {MAX_REVIEW_CHARS})")
+    if config.DAILY_TOKEN_BUDGET and tokens_used_today(db, current_user) >= config.DAILY_TOKEN_BUDGET:
+        raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
+                                                    "It resets at 00:00 UTC.")
+    try:
+        review, dropped, usage = review_agreement(pages)
+    except Exception as e:
+        logger.warning("Review of case file %s unavailable: %s", file_id, type(e).__name__)
+        raise HTTPException(status_code=502, detail="The agreement could not be reviewed. Try again.")
+    record_tokens(db, current_user, AGREEMENT_REVIEW, usage.total, chars)
+    audit(db_factory, "case_file.review", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http), details={"terms": len(review["clauses"]), "dropped": dropped,
+                                       "provisions": len(review["provisions"]), "tokens": usage.total})
+    return {"review": review, "dropped": dropped, "tokens_used": usage.total}
+
+
+@router.get("/{file_id}/review")
+def get_review(case_id: str, file_id: str, http: Request, current_user: User = Depends(get_current_user),
+               db: Session = Depends(get_db), db_factory=Depends(get_db_factory)):
+    f = _owned_file(db, case_id, file_id, current_user)
+    audit(db_factory, "case_file.review_view", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http))
+    return {"review": _saved_review(f)}
+
+
+@router.put("/{file_id}/review")
+def save_review(case_id: str, file_id: str, body: ReviewRequest, http: Request,
+                current_user: User = Depends(get_current_user),
+                db: Session = Depends(get_db), db_factory=Depends(get_db_factory)):
+    """Save a review the lawyer accepted (terms they removed stay out)."""
+    from backend.agents.schemas import AgreementReview
+    f = _owned_file(db, case_id, file_id, current_user)
+    try:
+        review = AgreementReview.model_validate(body.review)
+    except Exception:
+        raise HTTPException(status_code=422, detail="Not a valid review")
+    if not review.agreement_type and not review.clauses:
+        raise HTTPException(status_code=422, detail="Nothing to save")
+    f.review_enc = file_store.encrypt_text(review.model_dump_json())
+    db.commit()
+    audit(db_factory, "case_file.review_save", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http), details={"terms": len(review.clauses)})
+    return {"review": review.model_dump()}
+
+
+@router.delete("/{file_id}/review")
+def delete_review(case_id: str, file_id: str, http: Request, current_user: User = Depends(get_current_user),
+                  db: Session = Depends(get_db), db_factory=Depends(get_db_factory)):
+    f = _owned_file(db, case_id, file_id, current_user)
+    f.review_enc = None
+    db.commit()
+    audit(db_factory, "case_file.review_delete", user_id=current_user.id, resource=f"case_file:{file_id}",
+          ip=client_ip(http))
+    return {"review": None}

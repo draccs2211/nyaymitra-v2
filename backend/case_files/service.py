@@ -87,6 +87,7 @@ def file_summary(f: CaseFile) -> dict:
         "id": f.id, "case_id": f.case_id, "name": file_name(f), "media_type": f.media_type,
         "size_bytes": f.size_bytes, "status": f.status, "error": f.error,
         "page_count": f.page_count, "ocr_pages": f.ocr_pages, "low_confidence_pages": low,
+        "has_review": bool(f.review_enc),
         "created_at": f.created_at.isoformat() if f.created_at else None,
         "processed_at": f.processed_at.isoformat() if f.processed_at else None,
     }

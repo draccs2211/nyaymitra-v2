@@ -472,6 +472,105 @@ class CaseContradictions(BaseModel):
         return out[:MAX_CONTRADICTIONS]
 
 
+# ─── Agreement review (one case file) ─────────────────────────────────────────
+
+def _one_line(v, n: int) -> str:
+    return " ".join(str(v or "").split())[:n]
+
+
+class ReviewClause(BaseModel):
+    """One term of the agreement: a neutral summary and the exact words it rests on (checked on the page)."""
+    model_config = ConfigDict(extra="ignore")
+
+    heading: str = Field(min_length=1)
+    summary: str = Field(min_length=1)
+    quote: str = Field(min_length=1)
+    ref: str = ""
+
+    @model_validator(mode="before")
+    @classmethod
+    def _clean(cls, v):
+        if isinstance(v, dict):
+            v = {**v, "heading": _one_line(v.get("heading"), 80), "summary": _one_line(v.get("summary"), 400),
+                 "quote": _one_line(v.get("quote"), MAX_QUOTE_CHARS), "ref": _one_line(v.get("ref"), MAX_FACT_REF_CHARS)}
+        return v
+
+
+class ReviewGap(BaseModel):
+    """A term such agreements usually state that this one does not: a question for the lawyer."""
+    model_config = ConfigDict(extra="ignore")
+
+    point: str = Field(min_length=1)
+    question: str = Field(min_length=1)
+
+    @model_validator(mode="before")
+    @classmethod
+    def _clean(cls, v):
+        if isinstance(v, dict):
+            v = {**v, "point": _one_line(v.get("point"), 120), "question": _one_line(v.get("question"), 300)}
+        return v
+
+
+class ReviewProvision(BaseModel):
+    """A corpus provision that may bear on the agreement (Act, section, title and text from the corpus)."""
+    model_config = ConfigDict(extra="ignore")
+
+    act: str = Field(min_length=1)
+    section: str = ""
+    title: str = ""
+    jurisdiction: str = "IN"
+    repealed_by: str = ""
+    excerpt: str = ""
+    why: str = ""              # the AI's pointer: which term, what to check
+
+    @model_validator(mode="before")
+    @classmethod
+    def _clean(cls, v):
+        if isinstance(v, dict):
+            v = {**v, "excerpt": str(v.get("excerpt") or "").strip()[:600], "why": _one_line(v.get("why"), 400)}
+        return v
+
+
+class AgreementReview(BaseModel):
+    """Review of one agreement: terms as written, terms not written, provisions to check. No verdicts."""
+    model_config = ConfigDict(extra="ignore")
+
+    agreement_type: str = ""
+    clauses: List[ReviewClause] = Field(default_factory=list)
+    not_written: List[ReviewGap] = Field(default_factory=list)
+    provisions: List[ReviewProvision] = Field(default_factory=list)
+    outside_corpus: List[str] = Field(default_factory=list)    # laws named only, not in NyayMitra's texts
+    created_at: str = ""
+
+    @field_validator("agreement_type", mode="before")
+    @classmethod
+    def _type(cls, v):
+        return _one_line(v, 120)
+
+    @field_validator("clauses", "not_written", "provisions", mode="before")
+    @classmethod
+    def _lists(cls, v, info):
+        model, cap = {"clauses": (ReviewClause, 40), "not_written": (ReviewGap, 10),
+                      "provisions": (ReviewProvision, 8)}[info.field_name]
+        out = []
+        for raw in v or []:
+            try:
+                out.append(model.model_validate(raw))
+            except Exception:
+                continue
+        return out[:cap]
+
+    @field_validator("outside_corpus", mode="before")
+    @classmethod
+    def _outside(cls, v):
+        out = []
+        for name in v or []:
+            name = _one_line(name, 80)
+            if name and name.casefold() not in {n.casefold() for n in out}:
+                out.append(name)
+        return out[:5]
+
+
 class FactsOutput(_Base):
     tokens_used: Optional[int] = None
     case_facts: Dict[str, Any]                 # CaseFacts.model_dump()
