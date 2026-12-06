@@ -134,10 +134,12 @@ For each statement give a verdict:
 - "supported": the SOURCES say this (wording may differ; a correct summary counts),
 - "not_in_sources": the SOURCES do not say this (it may be true law, but it is not in them),
 - "contradicted": the SOURCES say something different.
-Quote the source sentence that supports or contradicts it (empty for not_in_sources).
-The ANSWER may be in Hindi; write each claim in English.
+Copy the exact words of the ANSWER that make the statement into answer_quote (no paraphrase), and
+quote the source sentence that supports or contradicts it (empty for not_in_sources).
+Only list statements the ANSWER really makes. The ANSWER may be in Hindi; write each claim in English
+(answer_quote stays in the ANSWER's own words).
 
-Return JSON: {"claims": [{"claim": "...", "verdict": "supported|not_in_sources|contradicted", "source_quote": "..."}]}"""
+Return JSON: {"claims": [{"claim": "...", "answer_quote": "...", "verdict": "supported|not_in_sources|contradicted", "source_quote": "..."}]}"""
 
 
 def sources_text(docs: List[dict]) -> str:
@@ -153,13 +155,20 @@ def sources_text(docs: List[dict]) -> str:
     return "\n\n".join(parts)
 
 
-def summarize_judgement(data: dict) -> dict:
-    claims = [c for c in (data.get("claims") or []) if isinstance(c, dict) and c.get("claim")]
+def summarize_judgement(data: dict, answer: str) -> dict:
+    """Counts per verdict. A claim counts only if its answer_quote is really in the answer (the judge
+    is a model too: claims it attributes to the answer without quoting it are dropped)."""
+    from backend.agents.contradictions import quote_key
+    answer_key = quote_key(answer)
+    raw = [c for c in (data.get("claims") or []) if isinstance(c, dict) and c.get("claim")]
+    claims = [c for c in raw if len(quote_key(c.get("answer_quote") or "")) >= 4
+              and quote_key(c["answer_quote"]) in answer_key]
     counts = {v: sum(c.get("verdict") == v for c in claims) for v in ("supported", "not_in_sources", "contradicted")}
     total = sum(counts.values())
     return {
         "faithfulness": round(counts["supported"] / total, 3) if total else None,
         **counts,
+        "dropped_unquoted": len(raw) - len(claims),
         "unsupported": [{"claim": c["claim"], "verdict": c.get("verdict"), "source_quote": c.get("source_quote", "")}
                         for c in claims if c.get("verdict") in ("not_in_sources", "contradicted")],
     }
@@ -170,7 +179,7 @@ def judge(answer: str, docs: List[dict]) -> Tuple[dict, int]:
     from backend.llm import chat_json
     user = f"SOURCES:\n{sources_text(docs) or '(none)'}\n\nANSWER:\n{answer[:MAX_ANSWER_CHARS]}"
     data, usage = chat_json(OpenAI, JUDGE_PROMPT, user, max_tokens=2500, temperature=0.0)
-    return summarize_judgement(data), usage.total
+    return summarize_judgement(data, answer[:MAX_ANSWER_CHARS]), usage.total
 
 
 # ─── runner ───────────────────────────────────────────────────────────────────

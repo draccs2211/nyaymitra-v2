@@ -126,19 +126,37 @@ class TestCheckAnswer:
 
 
 class TestJudgeAndReport:
+    ANSWER = ("Send a notice within 30 days of the return memo. The fine may extend to twice the amount. "
+              "File the complaint before the High Court. Interest at 9% is payable.")
+
     def test_summarize_judgement(self):
         out = ev.summarize_judgement({"claims": [
-            {"claim": "Notice within 30 days of return", "verdict": "supported", "source_quote": "within thirty days"},
-            {"claim": "Fine up to twice the amount", "verdict": "supported"},
-            {"claim": "Complaint before the High Court", "verdict": "contradicted", "source_quote": "Magistrate"},
-            {"claim": "Interest at 9%", "verdict": "not_in_sources"},
+            {"claim": "Notice within 30 days of return", "answer_quote": "notice within 30 days of the return memo",
+             "verdict": "supported", "source_quote": "within thirty days"},
+            {"claim": "Fine up to twice the amount", "answer_quote": "fine may extend to twice the amount",
+             "verdict": "supported"},
+            {"claim": "Complaint before the High Court", "answer_quote": "File the complaint before the High Court",
+             "verdict": "contradicted", "source_quote": "Magistrate"},
+            {"claim": "Interest at 9%", "answer_quote": "Interest at 9% is payable", "verdict": "not_in_sources"},
             {"verdict": "supported"},                                  # no claim text: ignored
-        ]})
+        ]}, self.ANSWER)
         assert out["faithfulness"] == 0.5 and out["contradicted"] == 1 and out["not_in_sources"] == 1
         assert [u["claim"] for u in out["unsupported"]] == ["Complaint before the High Court", "Interest at 9%"]
+        assert out["dropped_unquoted"] == 0
+
+    def test_claims_not_quoted_from_the_answer_are_dropped(self):
+        """Seen in the 2026-12-06 run: the judge 'found' a seven-year forgery penalty the answer never stated."""
+        out = ev.summarize_judgement({"claims": [
+            {"claim": "Forgery: up to seven years", "answer_quote": "forgery shall be punished with seven years",
+             "verdict": "contradicted"},
+            {"claim": "Fine up to twice the amount", "verdict": "supported"},             # no quote
+            {"claim": "Notice", "answer_quote": "Send a notice within 30 days", "verdict": "supported"},
+        ]}, self.ANSWER)
+        assert out["dropped_unquoted"] == 2 and out["supported"] == 1 and out["contradicted"] == 0
+        assert out["faithfulness"] == 1.0
 
     def test_no_claims(self):
-        assert ev.summarize_judgement({"claims": []})["faithfulness"] is None
+        assert ev.summarize_judgement({"claims": []}, "x")["faithfulness"] is None
 
     def test_sources_text_is_capped(self):
         docs = [{"content": "x" * 5000, "metadata": {"act": "A", "section": str(i)}} for i in range(10)]
