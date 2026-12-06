@@ -102,11 +102,19 @@ async def lifespan(app: FastAPI):
     yield
 
 
+def api_docs_urls(is_production: bool) -> dict:
+    """Interactive API docs and the OpenAPI schema only outside production (no public API map)."""
+    if is_production:
+        return {"docs_url": None, "redoc_url": None, "openapi_url": None}
+    return {"docs_url": "/docs", "redoc_url": "/redoc", "openapi_url": "/openapi.json"}
+
+
 app = FastAPI(
     lifespan=lifespan,
     title="NyayMitra 2.0 API",
     description="AI-powered legal intelligence platform for Indian lawyers",
-    version="2.0.0"
+    version="2.0.0",
+    **api_docs_urls(IS_PRODUCTION),
 )
 
 app.include_router(firms_router)

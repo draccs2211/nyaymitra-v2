@@ -49,6 +49,17 @@ class TestCors:
         assert "access-control-allow-origin" not in r.headers
 
 
+class TestApiDocs:
+    def test_hidden_in_production(self):
+        from backend.main import api_docs_urls
+        assert api_docs_urls(True) == {"docs_url": None, "redoc_url": None, "openapi_url": None}
+
+    def test_available_outside_production(self, client):
+        from backend.main import api_docs_urls
+        assert api_docs_urls(False)["docs_url"] == "/docs"
+        assert client.get("/openapi.json").status_code == 200
+
+
 # ─── Rate limiting ────────────────────────────────────────────────────────────
 
 class TestRateLimit:
