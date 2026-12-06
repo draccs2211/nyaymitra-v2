@@ -138,10 +138,30 @@ class CaseFilePage(Base):
     LOW_CONFIDENCE = 70.0
 
     @property
+    def text(self) -> str:
+        from backend.utils.file_store import decrypt_text
+        return decrypt_text(self.text_enc)
+
+    @property
     def confidence_low(self) -> bool:
         """OCR text the lawyer should check: low mean confidence or nothing read."""
         return self.method == "ocr" and not self.edited and (
             self.ocr_confidence is None or self.ocr_confidence < self.LOW_CONFIDENCE)
+
+
+class CaseFileChunk(Base):
+    """
+    Search index of a case file: a span of one page's text and its embedding (encrypted),
+    so questions on the case can use the relevant passages without re-embedding every time.
+    """
+    __tablename__ = "case_file_chunks"
+
+    id = Column(String, primary_key=True, default=generate_uuid)
+    file_id = Column(String, ForeignKey("case_files.id"), nullable=False, index=True)
+    page_no = Column(Integer, nullable=False)
+    start_char = Column(Integer, nullable=False)     # span in the page text
+    end_char = Column(Integer, nullable=False)
+    embedding_enc = Column(Text, nullable=True)      # encrypted float32 vector; null if embedding failed
 
 
 class Document(Base):

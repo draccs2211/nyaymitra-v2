@@ -25,7 +25,7 @@ from backend.utils.rate_limit import limit_by_ip, limit_by_user
 from backend.utils.redact import keyed_hash
 from backend.logging_config import request_id_var, setup_logging
 from backend.versioning import cache_version
-from backend.database.models import Approval, User, Firm, Case, Document, QueryLog, RevokedToken
+from backend.database.models import Approval, User, Firm, Case, CaseFile, Document, QueryLog, RevokedToken
 from backend.api.firms import router as firms_router
 from backend.api.case_files import router as case_files_router
 from backend.utils.cases import get_owned_case
@@ -208,6 +208,7 @@ class QueryResponse(BaseModel):
     case_facts: dict = {}                    # facts sheet of the matter after this message
     facts_changes: List[str] = []            # what this message added or corrected
     facts_status: str = ""                   # updated / unchanged / unavailable
+    case_documents: List[str] = []           # passages of the case's files the answer was given ("FIR.pdf, p.2")
     response_time_ms: int
 
 MAX_DOCUMENT_CHARS = 50_000
@@ -274,6 +275,8 @@ def _to_response(result: dict, session_id: str, response_time_ms: int) -> QueryR
         case_facts=result.get("case_facts") or {},
         facts_changes=result.get("facts_changes", []),
         facts_status=result.get("facts_status", ""),
+        case_documents=list(dict.fromkeys(d.get("ref", "") for d in result.get("case_documents") or []
+                                          if d.get("ref"))),
         response_time_ms=response_time_ms,
     )
 
@@ -518,11 +521,15 @@ async def process_query(
     # Detect language
     language = detect_language(request.query)
 
-    # Check query cache
+    # Check query cache. Not for a case with files: the answer depends on its documents
+    # (and must not be stored outside the case).
+    has_files = case is not None and db.query(CaseFile.id).filter(
+        CaseFile.case_id == case.id, CaseFile.status == "ready").first() is not None
+    cacheable = not request.session_id and not previous_facts and not has_files
     version = cache_version()
     cached = get_cached_query(request.query, scope=current_user.id, language=language,
-                              jurisdiction=request.jurisdiction, version=version)
-    if cached and not request.session_id and not previous_facts:
+                              jurisdiction=request.jurisdiction, version=version) if cacheable else None
+    if cached:
         _save_facts(db, case, session_id, current_user.id, conversation_history, request.query, cached)
         return _to_response(cached, session_id, int((time.time() - start_time) * 1000))
 
@@ -548,6 +555,7 @@ async def process_query(
             conversation_history=conversation_history,
             jurisdiction=request.jurisdiction,
             case_facts=previous_facts,
+            case_id=case.id if case is not None else None,
         )
     except Exception:
         logger.exception("Pipeline failed (user=%s session=%s)", current_user.id, session_id)
@@ -570,7 +578,7 @@ async def process_query(
         db.commit()
 
     # Cache only final, non-emergency responses — never ones awaiting review
-    if (not result.get("is_emergency") and not request.session_id and not previous_facts
+    if (cacheable and not result.get("is_emergency")
             and result.get("approval_status") == "not_required"):
         set_cached_query(request.query, result, scope=current_user.id, language=language,
                          jurisdiction=request.jurisdiction, version=version)

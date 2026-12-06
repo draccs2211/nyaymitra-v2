@@ -325,6 +325,16 @@ class KanoonCase(_Base):
 SourceStatus = Literal["ok", "not_configured", "unavailable", "error", "skipped"]
 
 
+class CaseDocExcerpt(BaseModel):
+    """A passage of one of the case's uploaded files (client evidence, not law)."""
+    model_config = ConfigDict(extra="ignore")
+
+    ref: str                                  # "FIR.pdf, p.2"
+    file_id: str = ""
+    page_no: int = 0
+    text: str
+
+
 class ResearchOutput(_Base):
     research_results: List[RetrievedDoc] = Field(default_factory=list)
     kanoon_cases: List[KanoonCase] = Field(default_factory=list)
@@ -332,6 +342,7 @@ class ResearchOutput(_Base):
     cited_sections: List[RetrievedDoc] = Field(default_factory=list)     # exact text of user-cited provisions
     unresolved_provisions: List[str] = Field(default_factory=list)       # cited but not in the corpus
     source_status: Dict[str, SourceStatus] = Field(default_factory=dict)
+    case_documents: List[CaseDocExcerpt] = Field(default_factory=list)  # passages of the case's files
 
 
 # ─── Analysis ─────────────────────────────────────────────────────────────────

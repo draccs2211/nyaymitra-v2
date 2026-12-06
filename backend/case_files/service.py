@@ -16,7 +16,7 @@ from sqlalchemy.orm import Session
 
 from backend import config
 from backend.case_files import extract
-from backend.database.models import CaseFile, CaseFilePage
+from backend.database.models import CaseFile, CaseFileChunk, CaseFilePage
 from backend.utils import file_store
 
 logger = logging.getLogger("nyaymitra.case_files")
@@ -60,7 +60,7 @@ def file_summary(f: CaseFile) -> dict:
 
 
 def page_payload(p: CaseFilePage) -> dict:
-    return {"page_no": p.page_no, "text": file_store.decrypt_text(p.text_enc), "method": p.method,
+    return {"page_no": p.page_no, "text": p.text, "method": p.method,
             "confidence": p.ocr_confidence, "low_confidence": p.confidence_low, "edited": bool(p.edited)}
 
 
@@ -86,6 +86,8 @@ def process_file(db_factory: Callable, file_id: str) -> Optional[str]:
             try:
                 pages = extract.extract(file_store.read_file(f.storage_key), f.media_type)
                 _store_pages(db, f, pages)
+                from backend.case_files.search import index_file
+                index_file(db, f, {p.page_no: p.text for p in pages})
                 f.status = "ready"
             except extract.ExtractionError as e:
                 db.rollback()
@@ -115,6 +117,7 @@ def mark_interrupted(db: Session) -> int:
 def delete_case_file(db: Session, f: CaseFile) -> None:
     """Remove the stored file, its page text and the row (commit included)."""
     file_store.delete_file(f.storage_key)
+    db.query(CaseFileChunk).filter(CaseFileChunk.file_id == f.id).delete()
     db.query(CaseFilePage).filter(CaseFilePage.file_id == f.id).delete()
     db.delete(f)
     db.commit()

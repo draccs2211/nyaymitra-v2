@@ -257,6 +257,7 @@ async def run_pipeline(
     run_id: Optional[str] = None,
     jurisdiction: str = "IN",
     case_facts: Optional[dict] = None,
+    case_id: Optional[str] = None,
 ) -> dict:
     """Run the graph. If approval is needed, returns with approval_status='pending'."""
     run_id = run_id or str(uuid.uuid4())
@@ -267,6 +268,7 @@ async def run_pipeline(
         conversation_history=conversation_history or [],
         jurisdiction=jurisdiction,
         case_facts=case_facts or {},
+        case_id=case_id or "",
     )
     # Sync invoke in a worker thread: agents are sync (would block the event
     # loop) and interrupt() needs contextvars that ainvoke loses on Python 3.10

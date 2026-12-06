@@ -153,6 +153,8 @@ def edit_page(
     page.text_enc = file_store.encrypt_text(body.text)
     page.char_count = len(body.text)
     page.edited = True
+    from backend.case_files.search import index_page
+    index_page(db, f.id, page, body.text)           # questions use the corrected text
     db.commit()
     audit(db_factory, "case_file.edit", user_id=current_user.id, resource=f"case_file:{file_id}",
           ip=client_ip(http), details={"page": page_no})

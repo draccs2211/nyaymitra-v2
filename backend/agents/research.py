@@ -132,6 +132,32 @@ async def _gather_mcp(kanoon_query: str, sections: List[str]):
     )
 
 
+# Session factory for searching case files; None = the app's database (tests set their own)
+CASE_DB_FACTORY = None
+
+
+def search_case_documents(state: NyayMitraState, queries: List[str]) -> List[dict]:
+    """Relevant passages of the case's uploaded files ([] without a case or on any error)."""
+    case_id = state.get("case_id")
+    if not case_id:
+        return []
+    try:
+        from backend.case_files.search import search_case
+        if CASE_DB_FACTORY is not None:
+            factory = CASE_DB_FACTORY
+        else:
+            from backend.database.connection import get_db_factory
+            factory = get_db_factory()
+        db = factory()
+        try:
+            return search_case(db, case_id, state.get("user_id", ""), queries)
+        finally:
+            db.close()
+    except Exception as e:      # the answer must not fail because the case files can't be searched
+        logger.warning("Case file search unavailable: %s", type(e).__name__)
+        return []
+
+
 @traceable(name="Research Agent")
 def research_agent(state: NyayMitraState) -> dict:
     query = state.get("user_query", "")
@@ -149,6 +175,7 @@ def research_agent(state: NyayMitraState) -> dict:
             extra.append(q)
     rag_results = hybrid_rag.search(query, domain, extra_queries=extra or None,
                                     jurisdiction=state.get("jurisdiction") or "IN")
+    case_documents = search_case_documents(state, [query] + extra)
     # Provisions the user cites by number: exact corpus text, or reported as not in corpus
     cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
     sections = ipc_sections_to_lookup(query, rag_results)
@@ -164,7 +191,7 @@ def research_agent(state: NyayMitraState) -> dict:
         "indian_kanoon": kanoon_status,
         "legal_reference": _combine([s for _, s in ipc_lookups]),
     }
-    logger.info(f"RAG={len(rag_results)} kanoon={len(kanoon_cases)} "
+    logger.info(f"RAG={len(rag_results)} case_files={len(case_documents)} kanoon={len(kanoon_cases)} "
           f"ipc_lookups={sections} status={source_status}")
 
     return to_state(ResearchOutput(
@@ -174,4 +201,5 @@ def research_agent(state: NyayMitraState) -> dict:
         cited_sections=[RetrievedDoc(**r) for r in cited],
         unresolved_provisions=unresolved,
         source_status=source_status,
+        case_documents=case_documents,
     ))
