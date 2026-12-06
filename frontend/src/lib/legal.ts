@@ -89,7 +89,7 @@ export const PRIVACY: LegalDoc = {
           ["Cases, facts sheets, timelines, limitation deadlines, saved points where sources differ, documents and review records", "While the firm's account is active; deleted within [30] days after the firm asks or the account closes"],
           ["Accounts", "Until deactivated and removed at the firm's request; audit records about them follow the 365-day period"],
         ] },
-        "Usage and audit records, and the files of cases closed longer than the period above, are removed by a daily deletion job. [Backups: describe how long backups are kept and how deletion reaches them.]",
+        "Usage and audit records, and the files of cases closed longer than the period above, are removed by a daily deletion job. Encrypted backups of the database and the uploaded files are made daily and kept for 14 days, so data deleted from the service is gone from the backups at most 14 days later. [Confirm where the backup copies are stored.]",
       ],
     },
     {
@@ -101,7 +101,7 @@ export const PRIVACY: LegalDoc = {
           "Passwords are stored as bcrypt hashes, never in plain text.",
           "Sign-ins expire after 8 hours. Signing out ends that sign-in at once; a role change or deactivation by the administrator ends all of that person's sign-ins.",
           "A case is visible only to the advocate who created it; reviews are visible only to reviewers in the same firm.",
-          "Connections to the service use HTTPS. [Confirm at deployment, together with encryption of stored data.]",
+          "Connections to the service use HTTPS only, and backups are encrypted. [Confirm at deployment whether the server's disk is encrypted.]",
           "Uploaded case files, their names and the text read from them are stored encrypted, with a key kept apart from the service's other secrets. Only the advocate who created the case can see them.",
           "Access to cases, documents and review decisions, and every upload, view, correction, download and deletion of a case file, is recorded in the audit log.",
         ] },

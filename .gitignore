@@ -51,3 +51,6 @@ node_modules/
 .next/
 # Local SQLite databases
 *.db
+
+# Encrypted backups (docker compose backup service) — client data, never commit
+backups/

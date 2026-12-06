@@ -22,3 +22,4 @@ backend/rag/test.py
 data/legal_corpus/_pending/
 data/legal_corpus/raw/
 scripts/
+backups/

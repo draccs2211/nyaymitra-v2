@@ -78,3 +78,14 @@ jobs:
           assert lookup_dlsa('Lucknow');
           assert load_helplines();
           print('runtime data OK')"
+      - name: Build web image (frontend + Caddy) and check its config
+        run: |
+          docker build -t nyaymitra-web:ci ./frontend
+          docker run --rm nyaymitra-web:ci caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
+      - name: Build backup image
+        run: docker build -t nyaymitra-backup:ci -f docker/backup.Dockerfile .
+      - name: Compose file is valid
+        env:
+          POSTGRES_PASSWORD: ci-only
+          BACKUP_PASSPHRASE: ci-only
+        run: touch .env && docker compose config --quiet

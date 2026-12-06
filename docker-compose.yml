@@ -1,32 +1,109 @@
-# Pilot stack: API + PostgreSQL + Redis on one host.
+# Pilot stack on one host (runbook: docs/DEPLOY.md):
+#   web (Caddy: HTTPS + frontend + /api proxy) -> api -> db (PostgreSQL) / redis
+#   scheduler: daily retention purge          backup: daily encrypted backups into ./backups
+#
 #   docker compose up -d --build
+#   docker compose exec api python -m backend.maintenance preflight
 #   docker compose exec api python -m backend.data_loader        # first run: load corpus
 #   docker compose exec api python -m backend.maintenance create-firm --name "..." --admin-email ...
-# Secrets (SECRET_KEY, OPENAI_API_KEY, ...) come from .env (see .env.example).
+# Secrets and settings come from .env (see .env.example); compose also reads POSTGRES_PASSWORD,
+# BACKUP_PASSPHRASE and SITE_ADDRESS from it.
+
+x-logging: &logging              # keep container logs from filling the disk
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+x-api-env: &api-env
+  DATABASE_URL: postgresql://nyaymitra:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}@db:5432/nyaymitra
+  REDIS_URL: redis://redis:6379/0
+
 services:
+  web:
+    build: ./frontend
+    image: nyaymitra-web
+    environment:
+      SITE_ADDRESS: ${SITE_ADDRESS:-localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - caddy_data:/data           # certificates: keep this volume
+      - caddy_config:/config
+    depends_on:
+      - api
+    restart: unless-stopped
+    logging: *logging
+
   api:
     build: .
+    image: nyaymitra-api
     env_file: .env
     environment:
-      DATABASE_URL: postgresql://nyaymitra:${POSTGRES_PASSWORD:-change-me}@db:5432/nyaymitra
-      REDIS_URL: redis://redis:6379/0
-    ports:
-      - "8000:8000"
+      <<: *api-env
+      CORS_ORIGINS: https://${SITE_ADDRESS:-localhost}
+      # The API port is not published: only containers of this stack reach it, so the client IP
+      # Caddy puts in X-Forwarded-For can be trusted. Never publish 8000 with this setting.
+      FORWARDED_ALLOW_IPS: "*"
+    expose:
+      - "8000"
     volumes:
       - chroma:/app/data/chroma_db
-      - uploads:/app/data/uploads     # case files (encrypted; back up with FILE_ENCRYPTION_KEY kept separately)
+      - uploads:/app/data/uploads     # case files (encrypted; FILE_ENCRYPTION_KEY is kept separately)
     depends_on:
       db:
         condition: service_healthy
       redis:
         condition: service_started
     restart: unless-stopped
+    logging: *logging
+
+  scheduler:
+    image: nyaymitra-api
+    build: .
+    env_file: .env
+    environment:
+      <<: *api-env
+      RUN_MIGRATIONS: "false"         # the api container migrates
+    volumes:
+      - uploads:/app/data/uploads     # the purge deletes expired case files
+    # Daily retention purge (query logs, audit, review run state, case files of closed cases).
+    command: ["sh", "-c", "while :; do python -m backend.maintenance purge || echo 'purge FAILED'; sleep 86400; done"]
+    healthcheck:
+      disable: true                   # the image's check is for the API server, not run here
+    depends_on:
+      - api
+    restart: unless-stopped
+    logging: *logging
+
+  backup:
+    build:
+      context: .
+      dockerfile: docker/backup.Dockerfile
+    image: nyaymitra-backup
+    environment:
+      PGHOST: db
+      PGUSER: nyaymitra
+      PGPASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
+      PGDATABASE: nyaymitra
+      BACKUP_PASSPHRASE: ${BACKUP_PASSPHRASE:?set BACKUP_PASSPHRASE in .env}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    volumes:
+      - uploads:/uploads
+      - ./backups:/backups            # copy this folder off the server (see docs/DEPLOY.md)
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+    logging: *logging
 
   db:
     image: postgres:16-alpine
     environment:
       POSTGRES_USER: nyaymitra
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in .env}
       POSTGRES_DB: nyaymitra
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -36,14 +113,18 @@ services:
       timeout: 3s
       retries: 10
     restart: unless-stopped
+    logging: *logging
 
   redis:
     image: redis:7-alpine
     # cache + sessions only: no persistence needed
     command: ["redis-server", "--save", "", "--appendonly", "no"]
     restart: unless-stopped
+    logging: *logging
 
 volumes:
   pgdata:
   chroma:
   uploads:
+  caddy_data:
+  caddy_config:
