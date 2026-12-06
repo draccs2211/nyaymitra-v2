@@ -5,8 +5,8 @@ Hindi or Hinglish; NyayMitra researches the law, gives a structured analysis
 (missing facts, uncertainties, questions for the lawyer — never "strong/weak case"
 verdicts), drafts documents, and routes anything risky to a senior for approval.
 
-> Status: backend pilot-ready for 1–5 firms. Legal content still needs lawyer review
-> (see **Known limitations**). No frontend yet.
+> Status: pilot-ready for 1–5 firms (API + React frontend, Docker deployment with HTTPS and
+> encrypted backups). Legal content still needs lawyer review (see **Known limitations**).
 
 ## How it works
 
@@ -44,19 +44,24 @@ Open <http://localhost:8000/docs>. In development, open signup is enabled
 
 ## Run with Docker (pilot deployment)
 
+Full runbook (server, domain, secrets, backups and restore, updates, monitoring, incidents):
+[`docs/DEPLOY.md`](docs/DEPLOY.md).
+
 ```bash
-cp .env.example .env            # SECRET_KEY, OPENAI_API_KEY, POSTGRES_PASSWORD; APP_ENV=production
-docker compose up -d --build    # api + postgres + redis; migrations run on start
+cp .env.example .env            # APP_ENV=production, SITE_ADDRESS, SECRET_KEY, OPENAI_API_KEY,
+                                # POSTGRES_PASSWORD, FILE_ENCRYPTION_KEY, BACKUP_PASSPHRASE
+docker compose up -d --build    # web (Caddy, HTTPS) + api + postgres + redis + scheduler + backup
 docker compose exec api python -m backend.data_loader
+docker compose restart api       # reload the keyword index
+docker compose exec api python -m backend.maintenance preflight
 docker compose exec api python -m backend.maintenance create-firm --name "Firm Name" --admin-email admin@firm.in
+python -m scripts.smoke_check https://app.example.in      # from your own computer
 ```
 
-`create-firm` prints a one-time invite token; the admin registers with it
-(`POST /api/auth/register` with `invite_token`) and invites colleagues from
-`POST /api/firms/invites`. Production registration is invite-only.
-
-Put a TLS-terminating reverse proxy in front of the API and set
-`FORWARDED_ALLOW_IPS` to the proxy's address and `CORS_ORIGINS` to the frontend origin.
+Caddy serves the frontend and `/api` on one HTTPS origin (Let's Encrypt certificate for
+`SITE_ADDRESS`); only ports 80/443 are public. `create-firm` prints a one-time invite code; the
+admin registers with it at `/invite` and invites colleagues from the Firm page. Production
+registration is invite-only.
 
 ## Configuration
 
@@ -82,7 +87,10 @@ All settings are environment variables; `.env.example` documents each one. The i
 |---|---|
 | Apply DB migrations | `alembic upgrade head` (the container does this on start) |
 | New migration after model changes | `alembic revision --autogenerate -m "..."` |
-| Retention purge (daily) | `python -m backend.maintenance purge [--dry-run]` |
+| Retention purge (daily; the `scheduler` container runs it) | `python -m backend.maintenance purge [--dry-run]` |
+| Configuration check before going live | `python -m backend.maintenance preflight` |
+| Check a deployed site from outside | `python -m scripts.smoke_check https://app.example.in` |
+| Backup now / restore | `docker compose exec backup backup.sh` / `docker compose run --rm backup restore.sh latest` (see `docs/DEPLOY.md`) |
 | Onboard a firm | `python -m backend.maintenance create-firm --name ... --admin-email ...` |
 | Liveness / readiness | `GET /health`, `GET /ready` (503 until DB, corpus, OpenAI key and schema are ready) |
 
@@ -104,7 +112,7 @@ numbers. Client text is never written to logs, the audit trail or (in production
 ## Testing
 
 ```powershell
-$env:HF_HUB_OFFLINE='1'; pytest -m "not paid"     # ~320 tests, no paid APIs (blocked by tests/conftest.py)
+$env:HF_HUB_OFFLINE='1'; pytest -m "not paid"     # no paid APIs (blocked by tests/conftest.py)
 pytest -m paid                                    # real OpenAI calls — costs money, run deliberately
 python -m backend.evaluation.retrieval_eval       # retrieval quality per language (local, free)
 ```

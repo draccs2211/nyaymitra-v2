@@ -23,6 +23,8 @@ Multi-agent AI legal research assistant for Indian law firms (B2B "Mode 2" first
 - Retrieval eval (local, free): `python -m backend.evaluation.retrieval_eval`
 - Retention purge (run daily): `python -m backend.maintenance purge [--dry-run]`
 - Onboard a firm (prod): `python -m backend.maintenance create-firm --name "..." --admin-email ...` (prints one-time admin invite)
+- Deploy (pilot, one server): `docs/DEPLOY.md`. `docker compose up -d --build` = web (Caddy: HTTPS for `SITE_ADDRESS`, security headers/CSP, frontend build, proxies `/api` + `/health` only; `frontend/Dockerfile`, `frontend/Caddyfile`) + api (port not published, `FORWARDED_ALLOW_IPS=*`) + db + redis + scheduler (daily purge) + backup (`docker/backup.sh`/`restore.sh`: daily pg_dump + uploads, AES-256 with `BACKUP_PASSPHRASE`, verified, kept `BACKUP_KEEP_DAYS`=14 as the privacy draft says; `tests/test_deploy_config.py` keeps these consistent). API docs/OpenAPI off in production
+- Pre-launch: `python -m backend.maintenance preflight` (on the server: settings, DB/migrations, corpus, run-state store, Redis, OCR tools; exit 1 on errors) and `python -m scripts.smoke_check https://<domain>` (from outside: redirect, headers, routes, `/health`, API needs login, `/ready` and docs not public)
 - DB migrations: `alembic upgrade head` (required in production; `/ready` is 503 until applied). After changing `backend/database/models.py`: `alembic revision --autogenerate -m "..."` (tests fail if models and migrations differ)
 
 ## Stack
