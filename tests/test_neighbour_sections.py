@@ -117,3 +117,58 @@ def test_search_reranks_hits_plus_neighbours_and_keeps_rrf_top(monkeypatch):
                         raising=False)
     rag.search("q", jurisdiction="IN-MH")
     assert seen[0] == [("The ", "48")]
+
+
+IRC = "The Industrial Relations Code, 2020"
+IRC_CORPUS = [_doc(IRC, str(n)) for n in range(60, 90)] + [_doc(BNSS, "47"), _doc(BNSS, "60")]
+
+
+def test_sections_between_close_hits_of_one_act():
+    rag = _rag(IRC_CORPUS)
+    hits = [_doc(IRC, "67"), _doc(BNSS, "47"), _doc(IRC, "75")]     # IRC 70 lies between (2026-12-07)
+    out = [d["metadata"]["section"] for d in rag.neighbour_sections(hits, width=0, span=8)]
+    assert out == ["68", "69", "70", "71", "72", "73", "74"]
+    assert rag.neighbour_sections(hits, width=0, span=7) == []                         # 8 apart > span
+    # only the first span_top hits count; other Acts never fill gaps of this one
+    assert rag.neighbour_sections([_doc(IRC, "67"), _doc(BNSS, "47"), _doc(IRC, "75")],
+                                  width=0, span=8, span_top=2) == []
+    assert rag.neighbour_sections([_doc(BNSS, "47"), _doc(IRC, "62")], width=0, span=20) == []
+
+
+def test_width_and_span_together_have_no_duplicates():
+    rag = _rag(IRC_CORPUS)
+    out = [d["metadata"]["section"] for d in rag.neighbour_sections([_doc(IRC, "67"), _doc(IRC, "70")],
+                                                                    width=1, span=8)]
+    assert out == ["66", "68", "69", "71"]
+
+
+def _search_with(rag, monkeypatch, reranked_scores):
+    docs = [_doc(BNSS, "48", "1/2"), _doc(CPC, "Order XXXIX Rule 1")]
+    docs[0]["metadata"]["domain"] = "criminal"
+    docs[1]["metadata"]["domain"] = "civil"
+    monkeypatch.setattr(rag, "retrieve", lambda queries, top_k: [dict(d) for d in docs], raising=False)
+    monkeypatch.setattr(rag, "neighbour_sections", lambda d: [], raising=False)
+
+    def rerank(q, pool, top_k):
+        if not reranked_scores:
+            return pool[:top_k]                                          # Cohere down: RRF order
+        return [{**pool[1], "rerank_score": 0.9}, {**pool[0], "rerank_score": 0.2}]
+    monkeypatch.setattr(rag, "rerank", rerank, raising=False)
+    return [d["metadata"]["section"] for d in rag.search("q", legal_domain="property")]
+
+
+def test_domain_label_does_not_drop_reranked_hits(monkeypatch):
+    # a "property" question whose best provision is tagged "civil" (CPC injunction, golden set 2026-12-07)
+    assert _search_with(_rag(CORPUS), monkeypatch, True) == ["Order XXXIX Rule 1", "48"]
+
+
+def test_domain_label_still_filters_the_rrf_fallback(monkeypatch):
+    rag = _rag(CORPUS)
+    docs = [_doc(BNSS, "48", "1/2"), {**_doc(LIM, "32"), "metadata": {**_doc(LIM, "32")["metadata"], "domain": "property"}}]
+    docs[0]["metadata"]["domain"] = "criminal"
+    monkeypatch.setattr(rag, "retrieve", lambda queries, top_k: [dict(d) for d in docs], raising=False)
+    monkeypatch.setattr(rag, "neighbour_sections", lambda d: [], raising=False)
+    monkeypatch.setattr(rag, "rerank", lambda q, pool, top_k: pool[:top_k], raising=False)
+    assert [d["metadata"]["section"] for d in rag.search("q", legal_domain="property")] == ["32"]
+    # nothing in the domain: unfiltered, as before
+    assert _search_with(_rag(CORPUS), monkeypatch, False) == ["48", "Order XXXIX Rule 1"]

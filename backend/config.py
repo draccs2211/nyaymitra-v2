@@ -126,9 +126,15 @@ RERANK_TOP_K = 5
 # Sections on each side of every retrieved statute section added to the rerank pool (0 = off):
 # an Act keeps related provisions together, so the governing section is often next to a hit
 NEIGHBOUR_SECTIONS = int(os.getenv("NEIGHBOUR_SECTIONS", "1"))
+# ... and every section between two of the first NEIGHBOUR_SPAN_TOP hits of one Act that are at
+# most NEIGHBOUR_SPAN sections apart (likely one chapter); 0 = off
+NEIGHBOUR_SPAN = int(os.getenv("NEIGHBOUR_SPAN", "8"))
+NEIGHBOUR_SPAN_TOP = int(os.getenv("NEIGHBOUR_SPAN_TOP", "10"))
 # rerank-multilingual-v2.0 was sunset by Cohere (Dec 2025). Rerank 5 is current; "fast" tier
 # for per-query latency/cost. Override if needed: rerank-v5.0-pro, rerank-v4.0-fast, rerank-v3.5.
-COHERE_RERANK_MODEL = os.getenv("COHERE_RERANK_MODEL", "rerank-v5.0-fast")
+# Pro since 2026-12-07 (owner's choice; costlier tier, same ~1 s latency on a 140-doc pool): golden set
+# top 3 for 24/25 items vs 23/25 with fast (pro ranks IRC s.70 and BNS s.318 first; fast did not).
+COHERE_RERANK_MODEL = os.getenv("COHERE_RERANK_MODEL", "rerank-v5.0-pro")
 RERANK_DISABLE_SECONDS = float(os.getenv("RERANK_DISABLE_SECONDS", "600"))
 
 # Confidence

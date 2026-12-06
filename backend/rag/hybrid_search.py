@@ -9,7 +9,7 @@ from rank_bm25 import BM25Okapi
 from backend.config import (
     EMBEDDING_MODEL, CHROMA_PERSIST_DIR,
     TOP_K_RESULTS, RERANK_TOP_K, COHERE_API_KEY, COHERE_RERANK_MODEL, RERANK_DISABLE_SECONDS,
-    NEIGHBOUR_SECTIONS,
+    NEIGHBOUR_SECTIONS, NEIGHBOUR_SPAN, NEIGHBOUR_SPAN_TOP,
 )
 from backend.rag.metadata import DocMetadata
 import cohere
@@ -250,30 +250,48 @@ class HybridRAG:
             self._neighbours = (first, order)
         return self._neighbours
 
-    def neighbour_sections(self, docs: List[Dict], width: int = NEIGHBOUR_SECTIONS) -> List[Dict]:
+    def neighbour_sections(self, docs: List[Dict], width: int = NEIGHBOUR_SECTIONS,
+                           span: int = NEIGHBOUR_SPAN, span_top: int = NEIGHBOUR_SPAN_TOP) -> List[Dict]:
         """
-        The sections next to each statute section in docs (same Act, in Act order, `width` on each
-        side; first part of each), leaving out those already in docs. An Act keeps related
-        provisions together, so the section that governs an issue is often next to one the search
-        found (golden set 2026-12-07: BNSS 47 next to 48, CPA 35 next to 34/36).
+        Sections next to the statute sections in docs (same Act, in Act order; first part of each),
+        leaving out those already in docs. An Act keeps related provisions together, so the section
+        that governs an issue is often next to one the search found:
+        - `width` on each side of every hit (golden set 2026-12-07: BNSS 47 next to 48, CPA 35);
+        - every section between two of the first `span_top` hits of one Act at most `span` sections
+          apart, which then likely share a chapter (IRC 70 between hits 67 and 75).
         """
-        if width <= 0 or not docs:
+        if (width <= 0 and span <= 0) or not docs:
             return []
         first, order = self._section_order()
         seen = {d["id"] for d in docs}
-        out = []
-        for d in docs:
+        out: List[Dict] = []
+        tops: Dict[tuple, tuple] = {}
+
+        def add(act: str, label: str) -> None:
+            n = first[(act, label)]
+            if n["id"] not in seen:
+                seen.add(n["id"])
+                out.append({"id": n["id"], "content": n["content"], "metadata": dict(n["metadata"]),
+                            "source": "neighbour"})
+
+        for rank, d in enumerate(docs):
             m = d.get("metadata") or {}
             hit = order.get((m.get("act"), m.get("section")))
             if not hit:
                 continue
             labels, i = hit
-            for j in range(max(0, i - width), min(len(labels), i + width + 1)):
-                n = first[(m["act"], labels[j])]
-                if n["id"] not in seen:
-                    seen.add(n["id"])
-                    out.append({"id": n["id"], "content": n["content"], "metadata": dict(n["metadata"]),
-                                "source": "neighbour"})
+            for j in range(max(0, i - max(width, 0)), min(len(labels), i + max(width, 0) + 1)):
+                add(m["act"], labels[j])
+            if rank < span_top:
+                tops.setdefault((m["act"], id(labels)), (labels, set()))[1].add(i)
+
+        if span > 0:
+            for (act, _), (labels, positions) in tops.items():
+                ordered = sorted(positions)
+                for a, b in zip(ordered, ordered[1:]):
+                    if b - a <= span:
+                        for j in range(a + 1, b):
+                            add(act, labels[j])
         return out
 
     # ── Embeddings ────────────────────────────────────────────────────────────
@@ -448,8 +466,12 @@ class HybridRAG:
            ranked the expected provision in the top 3 for 20/25 items vs 17/25 with the question
            alone (experiment 2026-12-07)
            The pool also holds the sections next to each statute hit (NEIGHBOUR_SECTIONS on each
-           side): golden set 2026-12-07, top 3 for 22/25 items vs 20/25 without
-        4. Domain filtering (falls back to unfiltered if it removes everything)
+           side) and those between close hits of one Act (NEIGHBOUR_SPAN): golden set 2026-12-07,
+           top 3 for 22/25 items vs 20/25 without
+        4. Domain filtering only when the rerank fell back to RRF order. After a rerank the
+           orchestrator's domain label is not applied: it dropped the reranker's top hit when the
+           label differed from the document's (golden set 2026-12-07: "property" question, CPC
+           Order XXXIX Rule 1 tagged "civil"); with rerank-v5.0-pro and no filter 24/25 in the top 3
         """
         fused = self.retrieve([query] + list(extra_queries or []), top_k)
         fused = filter_by_jurisdiction(fused, jurisdiction)
@@ -457,8 +479,9 @@ class HybridRAG:
         fused += filter_by_jurisdiction(self.neighbour_sections(fused), jurisdiction)
 
         reranked = self.rerank(rerank_query or query, fused, top_k=RERANK_TOP_K)
+        was_reranked = bool(reranked) and "rerank_score" in reranked[0]
 
-        if legal_domain:
+        if legal_domain and not was_reranked:
             filtered = [
                 d for d in reranked
                 if d.get("metadata", {}).get("domain", "") in [legal_domain, "general"]
