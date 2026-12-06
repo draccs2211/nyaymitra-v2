@@ -10,7 +10,8 @@ from backend.database.models import QueryLog, User
 DOCUMENT_FACTS = "document_facts"
 CASE_TIMELINE = "case_timeline"
 DOCUMENT_PROVISIONS = "document_provisions"
-NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE, DOCUMENT_PROVISIONS)
+LIMITATION_SUGGEST = "limitation_suggest"
+NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE, DOCUMENT_PROVISIONS, LIMITATION_SUGGEST)
 # SQL filter: query_logs rows that are questions (counted in history, admin and analytics)
 IS_QUESTION = or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain.notin_(NOT_QUESTIONS))
 

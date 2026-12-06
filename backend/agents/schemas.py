@@ -356,6 +356,45 @@ class CaseTimeline(BaseModel):
         return out[:MAX_TIMELINE_EVENTS]
 
 
+# ─── Limitation deadlines ─────────────────────────────────────────────────────
+
+MAX_DEADLINES = 20
+
+
+class LimitationDeadline(BaseModel):
+    """A last date counted from a Limitation Act Article the lawyer chose and a start date they confirmed."""
+    model_config = ConfigDict(extra="ignore")
+
+    id: str
+    proceeding: str = Field(min_length=1, max_length=300)    # e.g. "Suit to recover the loan"
+    article: str
+    article_title: str = ""
+    period_index: int = 0
+    period_text: str
+    start_date: str                                          # YYYY-MM-DD
+    start_note: str = Field(default="", max_length=300)      # what the start date is (event / ref)
+    last_date: str                                           # YYYY-MM-DD, start day excluded (s.12(1))
+    created_at: str = ""
+
+
+class CaseLimitation(BaseModel):
+    model_config = ConfigDict(extra="ignore")
+
+    deadlines: List[LimitationDeadline] = Field(default_factory=list)
+
+    @field_validator("deadlines", mode="before")
+    @classmethod
+    def _deadlines(cls, v):
+        out = []
+        for raw in v or []:
+            try:
+                out.append(LimitationDeadline.model_validate(raw))
+            except Exception:
+                continue
+        out.sort(key=lambda d: d.last_date)
+        return out[:MAX_DEADLINES]
+
+
 class FactsOutput(_Base):
     tokens_used: Optional[int] = None
     case_facts: Dict[str, Any]                 # CaseFacts.model_dump()

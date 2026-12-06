@@ -29,6 +29,7 @@ from backend.database.models import Approval, User, Firm, Case, CaseFile, Docume
 from backend.api.firms import router as firms_router
 from backend.api.case_files import router as case_files_router
 from backend.api.timeline import router as timeline_router
+from backend.api.limitation import articles_router as limitation_articles_router, next_deadline, router as limitation_router
 from backend.utils.cases import get_owned_case
 from backend.utils.usage import IS_QUESTION, tokens_used_today
 from backend.utils.invites import InviteError, find_usable_invite
@@ -110,6 +111,8 @@ app = FastAPI(
 app.include_router(firms_router)
 app.include_router(case_files_router)
 app.include_router(timeline_router)
+app.include_router(limitation_articles_router)
+app.include_router(limitation_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -919,6 +922,7 @@ async def get_cases(
             "query_count": queries.get(c.id, (0, None))[0],
             "document_count": docs.get(c.id, (0, None))[0],
             "fact_count": len((c.facts or {}).get("items") or []),
+            "next_deadline": next_deadline(c),
         }
         for c in cases
     ]

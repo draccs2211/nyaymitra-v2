@@ -83,6 +83,8 @@ class Case(Base):
     # Dated events of the matter (CaseTimeline dict), proposed from facts and case files and
     # saved by the lawyer. Client information, like the facts sheet.
     timeline = Column(JSON, nullable=True)
+    # Limitation deadlines (CaseLimitation dict): Article + start date confirmed by the lawyer
+    limitation = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     # Set when the status becomes "closed", cleared on reopening: case files are deleted
