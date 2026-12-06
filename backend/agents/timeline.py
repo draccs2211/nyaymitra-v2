@@ -37,10 +37,15 @@ Rules:
 - An event is something about THIS matter that happened, or is due, on a date written in the sources:
   incident, complaint/FIR, arrest, notice sent or received, payment, cheque issued/presented/returned,
   agreement signed, possession handed over, termination, order, hearing, a date fixed by a document.
+- Go through every source line by line and list EVERY such date. One document usually holds several:
+  an FIR has its own date AND the date of occurrence; a notice has its own date AND the dates of the
+  cheque, loan or payment it mentions. Each date is a separate event.
 - "date_text": the date copied EXACTLY as written in the source (same digits, words and script),
   nothing else (no "on", no time of day).
 - "date": the same date as YYYY-MM-DD, or YYYY-MM / YYYY when only the month or year is written.
   Numeric dates in Indian documents are day first: 05/03/2026 is 5 March 2026.
+  If a day and month are written without a year (e.g. "8 सितम्बर") and the year is clear from the
+  same document, still list it with that year; the code marks such dates for the lawyer to check.
 - Only dates actually written in the sources. Never calculate a date ("two days later", "within 15
   days") and never guess one. An event without a written date is left out.
 - "ref": the page marker where the date is written (e.g. "FIR.pdf, p.1"), or "F3" for facts item 3.
