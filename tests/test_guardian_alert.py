@@ -106,3 +106,70 @@ def test_alert_renders_every_type():
         alert = build_lawyer_alert(etype, "HIGH")
         assert "APPLICABLE SECTIONS" in alert
         assert all(s in alert for s in IMMEDIATE_LEGAL_REMEDIES[etype]["sections"])
+
+
+# ─── Hindi alert (answers in Hindi get it in place of the English one) ──────────
+
+from backend.agents import guardian  # noqa: E402
+
+_DEV = re.compile(r"[\u0900-\u097F]")
+_LAT = re.compile(r"[A-Za-z]")
+
+
+def _nums(text: str):
+    return sorted(re.findall(r"\d+[A-Z]?", text))
+
+
+def test_hindi_templates_cover_every_type_line_for_line():
+    assert set(guardian.IMMEDIATE_LEGAL_REMEDIES_HI) == set(IMMEDIATE_LEGAL_REMEDIES)
+    for etype, en in IMMEDIATE_LEGAL_REMEDIES.items():
+        hi = guardian.IMMEDIATE_LEGAL_REMEDIES_HI[etype]
+        assert len(hi["remedies"]) == len(en["remedies"]), etype
+        for h, e in zip(hi["remedies"], en["remedies"]):
+            assert _nums(h) == _nums(e), f"{etype}: numbers differ: {h!r} vs {e!r}"
+        for key in ("court", "time_sensitivity"):
+            assert _nums(hi[key]) == _nums(en[key]) and _DEV.search(hi[key]), (etype, key)
+    assert [_nums(h) for h in guardian.CRITICAL_SAFETY_HELPLINES_HI] == \
+           [_nums(e) for e in guardian.CRITICAL_SAFETY_HELPLINES]
+
+
+@pytest.mark.parametrize("etype", list(IMMEDIATE_LEGAL_REMEDIES))
+def test_hindi_alert_renders_with_the_same_sections(etype):
+    alert = build_lawyer_alert(etype, guardian.URGENCY_LEVELS[etype], "English screener note", language="hi")
+    assert all(s in alert for s in IMMEDIATE_LEGAL_REMEDIES[etype]["sections"])   # sections unchanged
+    assert "APPLICABLE SECTIONS" not in alert and "English screener note" not in alert
+    rest = alert
+    for s in IMMEDIATE_LEGAL_REMEDIES[etype]["sections"]:
+        rest = rest.replace(s, "")
+    assert len(_DEV.findall(rest)) > 3 * len(_LAT.findall(rest))        # Devanagari outside section names
+    assert ("112" in alert) == (guardian.URGENCY_LEVELS[etype] == "CRITICAL")
+
+
+def test_unknown_type_hindi_alert_has_no_english_note():
+    alert = build_lawyer_alert("other", "HIGH", "screened as urgent", language="hi")
+    assert "screened as urgent" not in alert and _DEV.search(alert) and not _LAT.search(alert)
+    assert "screened as urgent" in build_lawyer_alert("other", "HIGH", "screened as urgent")
+
+
+def test_english_alert_unchanged_for_other_languages():
+    for lang in ("en", "hinglish", ""):
+        alert = build_lawyer_alert("domestic_violence", "CRITICAL", language=lang)
+        assert alert.startswith("🚨 URGENT CASE — CRITICAL PRIORITY") and "IMMEDIATE LEGAL REMEDIES:" in alert
+        assert not _DEV.search(alert)
+
+
+def test_verification_puts_the_hindi_alert_on_hindi_answers():
+    from backend.agents.verification import verification_agent
+    from tests.test_pipeline import make_state
+    english = build_lawyer_alert("anticipatory_bail_urgent", "HIGH", "note")
+    common = dict(final_response="उत्तर " * 100, is_emergency=True, emergency_type="anticipatory_bail_urgent",
+                  urgency_level="HIGH", urgent_alert=english)
+
+    out = verification_agent(make_state(language="hi", **common))
+    hindi = build_lawyer_alert("anticipatory_bail_urgent", "HIGH", language="hi")
+    assert out["urgent_alert"] == hindi and out["final_response"].startswith(hindi)
+    assert "URGENT CASE" not in out["final_response"]
+
+    for lang in ("en", "hinglish"):
+        out = verification_agent(make_state(language=lang, **common))
+        assert "urgent_alert" not in out and out["final_response"].startswith(english)

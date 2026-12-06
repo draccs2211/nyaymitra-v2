@@ -6,6 +6,7 @@ from backend.state import NyayMitraState, initial_state
 from backend.config import CONFIDENCE_THRESHOLD
 from backend.agents.schemas import VerificationOutput, to_state
 from backend.agents.analysis import context_documents
+from backend.agents.guardian import build_lawyer_alert
 from backend.utils.sources import source_label  # noqa: F401  (re-exported for callers/tests)
 from langsmith import traceable
 import logging
@@ -133,8 +134,14 @@ def verification_agent(state: NyayMitraState) -> dict:
 
     enhanced_response = final_response + (disclaimer_hi if language == "hi" else disclaimer_en)
 
-    # Guardian's urgent alert goes first so it can't be missed
+    # Guardian's urgent alert goes first so it can't be missed. The guardian runs before the
+    # language is known, so its alert is English; a Hindi answer gets the Hindi alert
+    # (answer eval 2026-12-06: Hindi questions got an English block on top).
     urgent_alert = state.get("urgent_alert", "")
+    localized_alert = None
+    if urgent_alert and language == "hi" and state.get("emergency_type"):
+        localized_alert = urgent_alert = build_lawyer_alert(
+            state["emergency_type"], state.get("urgency_level", ""), language="hi")
     if urgent_alert:
         enhanced_response = urgent_alert + "\n\n" + enhanced_response
 
@@ -158,6 +165,7 @@ def verification_agent(state: NyayMitraState) -> dict:
         approval_status="pending" if human_approval_needed else "not_required",
         verified_sources=sources,
         final_response=enhanced_response,
+        urgent_alert=localized_alert,
     ))
 
 

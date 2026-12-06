@@ -787,6 +787,7 @@ class VerificationOutput(_Base):
     approval_status: Literal["not_required", "pending"]
     verified_sources: List[str] = Field(default_factory=list)
     final_response: str
+    urgent_alert: Optional[str] = None      # set only when rebuilt in the answer's language
 
 
 # ─── Human approval ───────────────────────────────────────────────────────────
