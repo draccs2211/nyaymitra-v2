@@ -134,11 +134,11 @@ class TestGuardianOutput:
 # ─── Orchestrator ─────────────────────────────────────────────────────────────
 
 class TestOrchestratorOutput:
-    def _run(self, monkeypatch, payload):
+    def _run(self, monkeypatch, payload, query="q"):
         from backend.agents import orchestrator
         content = payload if isinstance(payload, str) else json.dumps(payload)
         monkeypatch.setattr(orchestrator, "OpenAI", fake_openai(content))
-        return orchestrator.orchestrator_agent(make_state(user_query="q"))
+        return orchestrator.orchestrator_agent(make_state(user_query=query))
 
     def test_valid_llm_json(self, monkeypatch):
         out = self._run(monkeypatch, {
@@ -175,7 +175,7 @@ class TestOrchestratorOutput:
         assert out["requested_actions"] == ["referral"]
 
     def test_case_normalized(self, monkeypatch):
-        out = self._run(monkeypatch, {"legal_domain": " Criminal ", "language": "HI"})
+        out = self._run(monkeypatch, {"legal_domain": " Criminal ", "language": "HI"}, query="ज़मानत कैसे मिलेगी")
         assert out["legal_domain"] == "criminal"
         assert out["language"] == "hi"
 

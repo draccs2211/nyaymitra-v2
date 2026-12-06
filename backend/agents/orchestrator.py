@@ -16,6 +16,7 @@ logger = logging.getLogger("nyaymitra.orchestrator")
 from openai import OpenAI
 from pydantic import ValidationError
 import json
+import re
 
 
 CLASSIFICATION_PROMPT = """You are an expert Indian legal classifier for a law firm AI tool.
@@ -86,8 +87,9 @@ Cited provisions (cited_provisions):
 - Empty list if no section is cited. Never add provisions the user did not cite.
 
 Language detection:
-- hi: Query predominantly in Hindi (Devanagari script)
-- hinglish: Mix of Hindi and English, or Roman Hindi
+- hi: Query predominantly in Hindi written in Devanagari script (the answer is written in Devanagari)
+- hinglish: Hindi or Hindi-English mix written in Roman letters, e.g. "landlord deposit wapas nahi kar raha"
+  (the answer is written in English)
 - en: Query predominantly in English
 
 Urgency levels:
@@ -97,6 +99,24 @@ Urgency levels:
 - low: General research, no time pressure
 
 Return ONLY valid JSON. No explanation outside JSON."""
+
+
+_DEVANAGARI = re.compile(r"[ऀ-ॿ]")
+_LATIN = re.compile(r"[A-Za-z]")
+
+
+def script_language(query: str, detected: str) -> str:
+    """
+    The answer language follows the script the user wrote in (a fact about the text, not a judgement of
+    its content): "hi" means a Devanagari answer, so a query with no Devanagari is never "hi"
+    (Roman Hinglish was answered in Hindi in the 2026-12-06 eval); a query mostly in Devanagari is "hi".
+    """
+    dev, lat = len(_DEVANAGARI.findall(query or "")), len(_LATIN.findall(query or ""))
+    if detected == "hi" and dev == 0:
+        return "hinglish" if lat else detected
+    if detected != "hi" and dev and dev >= lat:
+        return "hi"
+    return detected
 
 
 @traceable(name="Orchestrator Agent")
@@ -136,7 +156,7 @@ Classify this query and return JSON."""
         return to_state(OrchestratorOutput(
             legal_domain=result.legal_domain,
             requested_actions=result.requested_actions,
-            language=result.language,
+            language=script_language(query, result.language),
             search_query_en=result.search_query_en,
             search_terms_en=result.search_terms_en,
             cited_provisions=result.cited_provisions,
