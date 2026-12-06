@@ -180,6 +180,31 @@ export interface FactsProposal {
   tokens_used: number;
 }
 
+export interface TimelineEvent {
+  /** ISO, possibly partial: "2026-03-05", "2026-03" or "2026" */
+  date: string;
+  text: string;
+  date_text?: string;
+  source?: "document" | "facts" | "lawyer";
+  ref?: string;
+  /** the full date is not written in the source: check it */
+  uncertain?: boolean;
+}
+
+export interface CaseTimeline {
+  events: TimelineEvent[];
+}
+
+/** Saved events + new ones from the facts and files; not saved until the lawyer saves it. */
+export interface TimelineProposal {
+  timeline: CaseTimeline;
+  added: number;
+  dropped: number;
+  files_used: string[];
+  files_skipped: string[];
+  tokens_used: number;
+}
+
 export interface FirmSummary {
   id: string;
   name: string;
@@ -392,4 +417,8 @@ export const api = {
     requestFile(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/pages/${pageNo}/image`, "page.png"),
   factsFromFile: (caseId: string, fileId: string, pages?: number[]) =>
     post<FactsProposal>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/facts`, pages ? { pages } : {}),
+  // case timeline
+  timeline: (caseId: string) => request<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`),
+  saveTimeline: (caseId: string, t: CaseTimeline) => put<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`, t),
+  buildTimeline: (caseId: string) => post<TimelineProposal>(`/api/cases/${seg(caseId)}/timeline/build`, {}),
 };
