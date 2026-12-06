@@ -2,7 +2,7 @@ from fastapi import FastAPI, Depends, HTTPException, Query, status, BackgroundTa
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import OAuth2PasswordRequestForm
 from fastapi.responses import JSONResponse, Response
-from sqlalchemy import func, or_, text
+from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, field_validator
 from contextlib import asynccontextmanager
@@ -28,8 +28,9 @@ from backend.versioning import cache_version
 from backend.database.models import Approval, User, Firm, Case, CaseFile, Document, QueryLog, RevokedToken
 from backend.api.firms import router as firms_router
 from backend.api.case_files import router as case_files_router
+from backend.api.timeline import router as timeline_router
 from backend.utils.cases import get_owned_case
-from backend.utils.usage import DOCUMENT_FACTS, tokens_used_today
+from backend.utils.usage import IS_QUESTION, tokens_used_today
 from backend.utils.invites import InviteError, find_usable_invite
 from backend.utils.auth import (
     SECRET_KEY, verify_password, get_password_hash,
@@ -108,6 +109,7 @@ app = FastAPI(
 
 app.include_router(firms_router)
 app.include_router(case_files_router)
+app.include_router(timeline_router)
 
 app.add_middleware(
     CORSMiddleware,
@@ -1149,7 +1151,7 @@ async def get_analytics(
 ):
     total_queries = db.query(QueryLog).filter(
         QueryLog.user_id == current_user.id,
-        or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain != DOCUMENT_FACTS),
+        IS_QUESTION,
     ).count()
 
     total_cases = db.query(Case).filter(

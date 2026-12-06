@@ -107,7 +107,8 @@ def index_file(db: Session, f: CaseFile, texts: Dict[int, str]) -> int:
     return len(items)
 
 
-def _ref(name: str, media_type: str, page_no: int) -> str:
+def page_ref(name: str, media_type: str, page_no: int) -> str:
+    """How a page is cited: "FIR.pdf, p.2" (PDF) or the file name (photo)."""
     return f"{name}, p.{page_no}" if media_type == "application/pdf" else name
 
 
@@ -171,6 +172,6 @@ def search_case(db: Session, case_id: str, user_id: str, queries: Sequence[str],
     for i in best:
         c, f = chunks[i], files[chunks[i].file_id]
         name = file_store.decrypt_text(f.name_enc)
-        out.append({"ref": _ref(name, f.media_type, c.page_no), "file_id": f.id, "page_no": c.page_no,
+        out.append({"ref": page_ref(name, f.media_type, c.page_no), "file_id": f.id, "page_no": c.page_no,
                     "text": " ".join(texts[i].split())[:max_chars]})
     return out

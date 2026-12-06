@@ -1,13 +1,17 @@
 """Daily LLM token budget per firm (per user without a firm), counted from query_logs."""
 from datetime import datetime
 
-from sqlalchemy import func
+from sqlalchemy import func, or_
 from sqlalchemy.orm import Session
 
 from backend.database.models import QueryLog, User
 
 # query_logs rows that are not questions (no text, no case: they stay out of case history)
 DOCUMENT_FACTS = "document_facts"
+CASE_TIMELINE = "case_timeline"
+NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE)
+# SQL filter: query_logs rows that are questions (counted in history, admin and analytics)
+IS_QUESTION = or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain.notin_(NOT_QUESTIONS))
 
 
 def tokens_used_today(db: Session, user: User) -> int:

@@ -9,7 +9,7 @@ from typing import Literal, Optional
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
-from sqlalchemy import case as sql_case, func, or_
+from sqlalchemy import case as sql_case, func
 from sqlalchemy.orm import Session
 
 from backend.config import DAILY_TOKEN_BUDGET
@@ -18,10 +18,7 @@ from backend.database.models import Firm, Invite, QueryLog, User
 from backend.utils.audit import audit, client_ip
 from backend.utils.auth import get_current_user
 from backend.utils.invites import create_invite
-from backend.utils.usage import DOCUMENT_FACTS
-
-# question rows only (query_logs also counts tokens of facts read from documents)
-_IS_QUESTION = or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain != DOCUMENT_FACTS)
+from backend.utils.usage import IS_QUESTION as _IS_QUESTION   # query_logs also counts document/timeline tokens
 
 router = APIRouter(prefix="/api/firms", tags=["firms"])
 

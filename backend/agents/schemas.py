@@ -285,6 +285,77 @@ class FactsLLMOutput(CaseFacts):
         return [" ".join(str(c).split())[:MAX_FACT_CHARS] for c in (v or []) if str(c).strip()][:10]
 
 
+# ─── Case timeline ────────────────────────────────────────────────────────────
+
+TimelineSource = Literal["document", "facts", "lawyer"]
+MAX_TIMELINE_EVENTS = 100
+MAX_TIMELINE_DATE_TEXT = 80
+
+
+class TimelineEvent(BaseModel):
+    """One dated event of a matter. `date` is ISO, possibly partial ("2026-03" / "2026")."""
+    model_config = ConfigDict(extra="ignore")
+
+    date: str
+    text: str = Field(min_length=1)
+    date_text: str = ""        # the date as written in the source ("05/03/2026", "12 अक्टूबर 2026")
+    source: TimelineSource = "lawyer"
+    ref: str = ""              # "FIR.pdf, p.1" for document events
+    uncertain: bool = False    # date not stated in full (e.g. year taken from context): check it
+
+    @field_validator("date", mode="before")
+    @classmethod
+    def _date(cls, v):
+        from backend.utils.dates import valid_partial_iso
+        v = str(v or "").strip()
+        if not valid_partial_iso(v):
+            raise ValueError("date must be YYYY, YYYY-MM or YYYY-MM-DD")
+        return v
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return " ".join(str(v or "").split())[:MAX_FACT_CHARS]
+
+    @field_validator("date_text", mode="before")
+    @classmethod
+    def _date_text(cls, v):
+        return " ".join(str(v or "").split())[:MAX_TIMELINE_DATE_TEXT]
+
+    @field_validator("ref", mode="before")
+    @classmethod
+    def _ref(cls, v):
+        return " ".join(str(v or "").split())[:MAX_FACT_REF_CHARS]
+
+    @field_validator("source", mode="before")
+    @classmethod
+    def _source(cls, v):
+        return v if v in get_args(TimelineSource) else "lawyer"
+
+
+class CaseTimeline(BaseModel):
+    """Dated events of a matter, oldest first (partial dates sort before full ones of that period)."""
+    model_config = ConfigDict(extra="ignore")
+
+    events: List[TimelineEvent] = Field(default_factory=list)
+
+    @field_validator("events", mode="before")
+    @classmethod
+    def _events(cls, v):
+        out, seen = [], set()
+        for raw in v or []:
+            try:
+                ev = TimelineEvent.model_validate(raw)
+            except Exception:
+                continue
+            key = (ev.date, ev.text.casefold())
+            if key not in seen:
+                seen.add(key)
+                out.append(ev)
+        out.sort(key=lambda e: e.date)          # stable: same-date events keep their order
+        return out[:MAX_TIMELINE_EVENTS]
+
+
 class FactsOutput(_Base):
     tokens_used: Optional[int] = None
     case_facts: Dict[str, Any]                 # CaseFacts.model_dump()

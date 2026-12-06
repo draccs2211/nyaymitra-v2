@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session
 
 from backend import config
 from backend.case_files import extract, service
+from backend.case_files.search import page_ref
 from backend.database.connection import get_db, get_db_factory
 from backend.database.models import CaseFile, CaseFilePage, User
 from backend.utils import file_store
@@ -269,8 +270,7 @@ def facts_from_file(
         raise HTTPException(status_code=409, detail="The file's text is not ready")
     wanted = set(body.pages) if body.pages else None
     name = service.file_name(f)
-    pages = [(f"{name}, p.{p.page_no}" if f.media_type == extract.PDF else name,
-              file_store.decrypt_text(p.text_enc))
+    pages = [(page_ref(name, f.media_type, p.page_no), file_store.decrypt_text(p.text_enc))
              for p in f.pages if wanted is None or p.page_no in wanted]
     pages = [(m, t) for m, t in pages if t.strip()]
     if not pages:
