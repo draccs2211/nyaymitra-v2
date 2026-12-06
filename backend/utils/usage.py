@@ -11,7 +11,8 @@ DOCUMENT_FACTS = "document_facts"
 CASE_TIMELINE = "case_timeline"
 DOCUMENT_PROVISIONS = "document_provisions"
 LIMITATION_SUGGEST = "limitation_suggest"
-NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE, DOCUMENT_PROVISIONS, LIMITATION_SUGGEST)
+CASE_CONTRADICTIONS = "case_contradictions"
+NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE, DOCUMENT_PROVISIONS, LIMITATION_SUGGEST, CASE_CONTRADICTIONS)
 # SQL filter: query_logs rows that are questions (counted in history, admin and analytics)
 IS_QUESTION = or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain.notin_(NOT_QUESTIONS))
 

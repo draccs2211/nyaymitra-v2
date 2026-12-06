@@ -395,6 +395,83 @@ class CaseLimitation(BaseModel):
         return out[:MAX_DEADLINES]
 
 
+# ─── Contradictions between sources ───────────────────────────────────────────
+
+MAX_CONTRADICTIONS = 50
+MAX_QUOTE_CHARS = 400
+ContradictionTopic = Literal["date", "amount", "name", "place", "sequence", "other"]
+QuoteSource = Literal["document", "facts"]
+
+
+class ContradictionSide(BaseModel):
+    """What one source says: an exact quote and where it is (page ref, or the facts sheet)."""
+    model_config = ConfigDict(extra="ignore")
+
+    quote: str = Field(min_length=1)
+    source: QuoteSource = "document"
+    ref: str = ""              # "FIR.pdf, p.1"; empty for the facts sheet
+
+    @field_validator("quote", mode="before")
+    @classmethod
+    def _quote(cls, v):
+        return " ".join(str(v or "").split())[:MAX_QUOTE_CHARS]
+
+    @field_validator("ref", mode="before")
+    @classmethod
+    def _ref(cls, v):
+        return " ".join(str(v or "").split())[:MAX_FACT_REF_CHARS]
+
+
+class Contradiction(BaseModel):
+    """Two sources of a matter that say different things about the same point. No view on which is right."""
+    model_config = ConfigDict(extra="ignore")
+
+    id: str = Field(min_length=1, max_length=40)
+    topic: ContradictionTopic = "other"
+    text: str = Field(min_length=1)            # what differs, neutral
+    a: ContradictionSide
+    b: ContradictionSide
+    status: Literal["open", "resolved"] = "open"
+    note: str = ""                             # the lawyer's note (e.g. how it was explained)
+
+    @field_validator("topic", mode="before")
+    @classmethod
+    def _topic(cls, v):
+        return v if v in get_args(ContradictionTopic) else "other"
+
+    @field_validator("text", mode="before")
+    @classmethod
+    def _text(cls, v):
+        return " ".join(str(v or "").split())[:300]
+
+    @field_validator("note", mode="before")
+    @classmethod
+    def _note(cls, v):
+        return str(v or "").strip()[:1000]
+
+
+class CaseContradictions(BaseModel):
+    """Contradictions the lawyer kept for a case (open first, in the order they were saved)."""
+    model_config = ConfigDict(extra="ignore")
+
+    items: List[Contradiction] = Field(default_factory=list)
+
+    @field_validator("items", mode="before")
+    @classmethod
+    def _items(cls, v):
+        out, seen = [], set()
+        for raw in v or []:
+            try:
+                c = Contradiction.model_validate(raw)
+            except Exception:
+                continue
+            if c.id not in seen:
+                seen.add(c.id)
+                out.append(c)
+        out.sort(key=lambda c: c.status != "open")
+        return out[:MAX_CONTRADICTIONS]
+
+
 class FactsOutput(_Base):
     tokens_used: Optional[int] = None
     case_facts: Dict[str, Any]                 # CaseFacts.model_dump()

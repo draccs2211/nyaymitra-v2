@@ -10,7 +10,7 @@ import re
 import threading
 import unicodedata
 from datetime import datetime
-from typing import Callable, List, Optional
+from typing import Callable, List, Optional, Sequence, Tuple
 
 from sqlalchemy.orm import Session
 
@@ -45,6 +45,39 @@ def file_name(f: CaseFile) -> str:
         return file_store.decrypt_text(f.name_enc)
     except file_store.FileStoreError:
         return "document"
+
+
+def page_ref(name: str, media_type: str, page_no: int) -> str:
+    """How a page is cited: "FIR.pdf, p.2" (PDF) or the file name (photo)."""
+    return f"{name}, p.{page_no}" if media_type == "application/pdf" else name
+
+
+def case_pages(db: Session, case_id: str, user_id: str, file_ids: Optional[Sequence[str]],
+               max_chars: int) -> Tuple[List[Tuple[str, str]], List[str], List[str], int]:
+    """
+    Decrypted page text of a case's ready files ([(page ref, text)]), oldest file first, for a
+    prompt of at most `max_chars`. Whole files only: a file is read completely or skipped.
+    `file_ids` None = every ready file. Returns (pages, used file ids, skipped file ids, chars).
+    """
+    q = db.query(CaseFile).filter(CaseFile.case_id == case_id, CaseFile.user_id == user_id,
+                                  CaseFile.status == "ready")
+    if file_ids is not None:
+        q = q.filter(CaseFile.id.in_(list(file_ids)))
+    pages, used, skipped, chars = [], [], [], 0
+    for f in q.order_by(CaseFile.created_at).all():
+        name = file_name(f)
+        texts = [(page_ref(name, f.media_type, p.page_no), file_store.decrypt_text(p.text_enc)) for p in f.pages]
+        texts = [(m, t) for m, t in texts if t.strip()]
+        if not texts:
+            continue
+        size = sum(len(m) + len(t) + 4 for m, t in texts)
+        if chars + size > max_chars:
+            skipped.append(f.id)
+            continue
+        pages += texts
+        used.append(f.id)
+        chars += size
+    return pages, used, skipped, chars
 
 
 def file_summary(f: CaseFile) -> dict:

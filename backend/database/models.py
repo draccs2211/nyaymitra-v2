@@ -85,6 +85,8 @@ class Case(Base):
     timeline = Column(JSON, nullable=True)
     # Limitation deadlines (CaseLimitation dict): Article + start date confirmed by the lawyer
     limitation = Column(JSON, nullable=True)
+    # Contradictions between the case's sources (CaseContradictions dict) the lawyer kept
+    contradictions = Column(JSON, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
     # Set when the status becomes "closed", cleared on reopening: case files are deleted

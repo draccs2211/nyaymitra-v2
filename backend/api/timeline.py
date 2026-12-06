@@ -18,10 +18,8 @@ from sqlalchemy.orm import Session
 from backend import config
 from backend.agents.schemas import CaseTimeline, TimelineEvent
 from backend.case_files import service
-from backend.case_files.search import page_ref
 from backend.database.connection import get_db, get_db_factory
-from backend.database.models import CaseFile, User
-from backend.utils import file_store
+from backend.database.models import User
 from backend.utils.audit import audit, client_ip
 from backend.utils.auth import get_current_user
 from backend.utils.cases import get_owned_case
@@ -77,24 +75,8 @@ def build(case_id: str, body: BuildRequest, http: Request,
           db: Session = Depends(get_db), db_factory=Depends(get_db_factory)):
     from backend.agents.timeline import MAX_TIMELINE_CHARS, build_timeline
     case = get_owned_case(db, case_id, current_user)
-    q = db.query(CaseFile).filter(CaseFile.case_id == case.id, CaseFile.user_id == current_user.id,
-                                  CaseFile.status == "ready")
-    if body.file_ids is not None:
-        q = q.filter(CaseFile.id.in_(body.file_ids))
-    pages, used, skipped, chars = [], [], [], 0
-    for f in q.order_by(CaseFile.created_at).all():
-        name = service.file_name(f)
-        texts = [(page_ref(name, f.media_type, p.page_no), file_store.decrypt_text(p.text_enc)) for p in f.pages]
-        texts = [(m, t) for m, t in texts if t.strip()]
-        size = sum(len(m) + len(t) + 4 for m, t in texts)
-        if not texts:
-            continue
-        if chars + size > MAX_TIMELINE_CHARS:
-            skipped.append(f.id)               # whole files only: a file is read completely or not at all
-            continue
-        pages += texts
-        used.append(f.id)
-        chars += size
+    pages, used, skipped, chars = service.case_pages(db, case.id, current_user.id, body.file_ids,
+                                                     MAX_TIMELINE_CHARS)
     if not pages and not (case.facts or {}).get("items"):
         raise HTTPException(status_code=422, detail="Nothing to build a timeline from: add facts or case files first")
     if config.DAILY_TOKEN_BUDGET and tokens_used_today(db, current_user) >= config.DAILY_TOKEN_BUDGET:

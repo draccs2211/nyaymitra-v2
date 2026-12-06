@@ -18,6 +18,7 @@ import numpy as np
 from rank_bm25 import BM25Okapi
 from sqlalchemy.orm import Session
 
+from backend.case_files.service import page_ref
 from backend.database.models import CaseFile, CaseFileChunk, CaseFilePage
 from backend.rag.hybrid_search import tokenize
 from backend.utils import file_store
@@ -105,11 +106,6 @@ def index_file(db: Session, f: CaseFile, texts: Dict[int, str]) -> int:
         db.add(CaseFileChunk(file_id=f.id, page_no=page_no, start_char=a, end_char=b,
                              embedding_enc=_vec_enc(vec) if vec is not None else None))
     return len(items)
-
-
-def page_ref(name: str, media_type: str, page_no: int) -> str:
-    """How a page is cited: "FIR.pdf, p.2" (PDF) or the file name (photo)."""
-    return f"{name}, p.{page_no}" if media_type == "application/pdf" else name
 
 
 def search_case(db: Session, case_id: str, user_id: str, queries: Sequence[str],
