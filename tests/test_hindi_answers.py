@@ -67,3 +67,37 @@ def test_failed_retry_keeps_first_answer(monkeypatch):
     out, calls = run(monkeypatch, [json.dumps(SLIPPED), "not json"])
     assert len(calls) == 2
     assert out["case_analysis"]["questions_for_lawyer"] == ["Has the client sent any prior notice to the landlord?"]
+
+
+# ─── missing facts never empty (answer eval 2026-12-06: 5/5 Hindi answers had none) ───────────
+
+NO_FACTS = {**HINDI, "missing_facts": []}
+
+
+def test_empty_missing_facts_asks_once_and_keeps_the_rest(monkeypatch):
+    out, calls = run(monkeypatch, [json.dumps(NO_FACTS), json.dumps({"missing_facts": ["जमा राशि देने की तिथि"]})])
+    assert len(calls) == 2 and "empty missing_facts" in calls[1]
+    ca = out["case_analysis"]
+    assert ca["missing_facts"] == ["जमा राशि देने की तिथि"]
+    assert ca["questions_for_lawyer"] == HINDI["questions_for_lawyer"] and ca["summary"] == HINDI["summary"]
+    assert "**अनुपलब्ध तथ्य**" in out["final_response"]
+
+
+def test_missing_facts_present_no_extra_call(monkeypatch):
+    _, calls = run(monkeypatch, [json.dumps(HINDI)])
+    assert len(calls) == 1
+
+
+def test_missing_facts_retry_failure_keeps_answer(monkeypatch):
+    out, calls = run(monkeypatch, [json.dumps(NO_FACTS), "not json"])
+    assert len(calls) == 2
+    assert out["case_analysis"]["missing_facts"] == [] and out["case_analysis"]["summary"] == HINDI["summary"]
+
+
+def test_missing_facts_retry_returning_nothing(monkeypatch):
+    out, calls = run(monkeypatch, [json.dumps(NO_FACTS), json.dumps({"missing_facts": []})])
+    assert len(calls) == 2 and out["case_analysis"]["missing_facts"] == []
+
+
+def test_prompt_requires_missing_facts():
+    assert "missing_facts is never empty" in analysis.SYSTEM_PROMPT and "अनुपलब्ध तथ्य" in analysis.SYSTEM_PROMPT

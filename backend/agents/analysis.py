@@ -62,6 +62,10 @@ Rules:
   name the passage you rely on, e.g. "(FIR.pdf, p.2)". A section a document mentions is only what that
   document says: write e.g. "the FIR lists section 115(2) BNS" and explain it only if its text is in
   the LEGAL CONTEXT. If a document contradicts the facts or the question, state it as an uncertainty.
+- missing_facts is never empty: list the facts the lawyer still has to get from the client or the
+  documents (dates, amounts, documents, who did what, where). Write them as short statements, not
+  questions (questions go in questions_for_lawyer, open legal points in uncertainties). This applies
+  to Hindi answers too ("अनुपलब्ध तथ्य").
 - Write all values in the user's language (Hindi in Devanagari for "hi"; English for "en" and "hinglish").
 - Be concise and practical."""
 
@@ -236,6 +240,30 @@ def english_values(result: AnalysisLLMOutput) -> list:
     return [v for v in values if v and not _DEVANAGARI.search(v) and len(_LATIN_WORD.findall(v)) >= 4]
 
 
+MISSING_FACTS_PROMPT = (
+    "\n\nYour previous reply had an empty missing_facts list. Return ONLY JSON "
+    '{"missing_facts": ["..."]}: 1-5 facts the lawyer still has to get from the client or the documents '
+    "(dates, amounts, documents, who did what, where), as short statements, not questions, in the "
+    "user's language (Hindi in Devanagari for \"hi\"). Do not repeat facts already given above."
+)
+
+
+def fill_missing_facts(prompt: str, result: AnalysisLLMOutput):
+    """One short call when the model left missing_facts empty (seen in ~2 of 5 Hindi answers,
+    2026-12-07); returns (result, usage or None). Keeps the answer as it was if the call fails."""
+    if result.missing_facts:
+        return result, None
+    try:
+        data, usage = chat_json(OpenAI, SYSTEM_PROMPT, prompt + MISSING_FACTS_PROMPT, max_tokens=400, temperature=0.2)
+        facts = AnalysisLLMOutput.model_validate({"summary": "x", "missing_facts": data.get("missing_facts")}).missing_facts
+        if facts:
+            result = result.model_copy(update={"missing_facts": facts[:5]})
+        return result, usage
+    except Exception as e:
+        logger.warning("missing-facts retry failed: %s", e)
+        return result, None
+
+
 @traceable(name="Analysis Agent")
 def analysis_agent(state: NyayMitraState) -> dict:
     domain = state.get("legal_domain", "general")
@@ -261,6 +289,9 @@ def analysis_agent(state: NyayMitraState) -> dict:
                     usage = usage + usage2
                 except Exception as e:   # keep the first answer rather than fail
                     logger.warning("Hindi retry failed: %s", e)
+        result, usage3 = fill_missing_facts(prompt, result)
+        if usage3 is not None:
+            usage = usage + usage3
         text = render(result, language)
         context = research_context(state)
         unverified = find_unverified_citations([text], context) + find_unverified_acts([text], context)
