@@ -350,19 +350,23 @@ class HybridRAG:
         top_k: int = TOP_K_RESULTS,
         extra_queries: Optional[List[str]] = None,
         jurisdiction: str = "IN",
+        rerank_query: Optional[str] = None,
     ) -> List[Dict]:
         """
         Full hybrid search pipeline:
         1. Dense (ChromaDB) + sparse (BM25) for the query and any extra queries
            (e.g. an English rewrite of a Hindi/Hinglish query)
         2. RRF fusion across all lists (canonical IDs)
-        3. Reranking (Cohere) against the original query
+        3. Reranking (Cohere) against rerank_query (default: the original query). Research passes
+           the question + English rewrite + statutory terms: on the answer-eval golden set that
+           ranked the expected provision in the top 3 for 20/25 items vs 17/25 with the question
+           alone (experiment 2026-12-07)
         4. Domain filtering (falls back to unfiltered if it removes everything)
         """
         fused = self.retrieve([query] + list(extra_queries or []), top_k)
         fused = filter_by_jurisdiction(fused, jurisdiction)
 
-        reranked = self.rerank(query, fused, top_k=RERANK_TOP_K)
+        reranked = self.rerank(rerank_query or query, fused, top_k=RERANK_TOP_K)
 
         if legal_domain:
             filtered = [

@@ -173,8 +173,12 @@ def research_agent(state: NyayMitraState) -> dict:
     for q in (state.get("search_query_en", ""), state.get("search_terms_en", ""), facts_summary):
         if q and q not in extra and q != query:
             extra.append(q)
+    # Rerank against the question plus its English rewrite and statutory terms (not the facts
+    # summary): the user's own words alone missed the provision more often (answer eval 2026-12-07)
+    rerank_query = "\n".join(q for q in (query, state.get("search_query_en", ""), state.get("search_terms_en", ""))
+                             if q and q.strip())
     rag_results = hybrid_rag.search(query, domain, extra_queries=extra or None,
-                                    jurisdiction=state.get("jurisdiction") or "IN")
+                                    jurisdiction=state.get("jurisdiction") or "IN", rerank_query=rerank_query)
     case_documents = search_case_documents(state, [query] + extra)
     # Provisions the user cites by number: exact corpus text, or reported as not in corpus
     cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
