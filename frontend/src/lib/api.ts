@@ -24,11 +24,15 @@ export const FACT_CATEGORIES = [
 ] as const;
 export type FactCategory = (typeof FACT_CATEGORIES)[number];
 
-/** One fact of the matter. source "lawyer" = typed or edited by the lawyer in the facts panel. */
+/**
+ * One fact of the matter. source "lawyer" = typed or edited by the lawyer in the facts panel;
+ * "document" = read from an uploaded case file, `ref` says where ("FIR.pdf, p.2").
+ */
 export interface FactItem {
   category: FactCategory;
   text: string;
-  source: "user" | "lawyer";
+  source: "user" | "lawyer" | "document";
+  ref?: string;
 }
 
 /** Running facts sheet of a matter (backend CaseFacts). */
@@ -62,6 +66,8 @@ export interface QueryResponse {
   case_facts: Partial<CaseFacts>;
   facts_changes: string[];
   facts_status: "" | "updated" | "unchanged" | "unavailable";
+  /** Passages of the case's uploaded files the answer was given ("FIR.pdf, p.2"). */
+  case_documents?: string[];
   response_time_ms: number;
 }
 
@@ -123,6 +129,7 @@ export interface CaseDetail {
   notes: string | null;
   created_at: string | null;
   updated_at: string | null;
+  closed_at?: string | null;
   facts: CaseFacts;
   documents: CaseDocument[];
   reviews: { run_id: string; status: ApprovalStatus; document_type: string | null;
@@ -131,6 +138,46 @@ export interface CaseDetail {
   questions: { created_at: string | null; language: string; legal_domain: string;
     is_emergency: boolean; query: string | null }[];
   query_text_stored: boolean;
+}
+
+export type CaseFileStatus = "processing" | "ready" | "failed";
+
+/** A document or photo uploaded to a case (no page text). */
+export interface CaseFile {
+  id: string;
+  case_id: string;
+  name: string;
+  media_type: "application/pdf" | "image/jpeg" | "image/png";
+  size_bytes: number;
+  status: CaseFileStatus;
+  /** Short code when failed: unreadable, too_many_pages, ocr_unavailable, interrupted, ... */
+  error: string | null;
+  page_count: number | null;
+  ocr_pages: number | null;
+  /** OCR pages to check against the picture (low confidence or nothing read). */
+  low_confidence_pages: number[];
+  created_at: string | null;
+  processed_at: string | null;
+}
+
+export interface CaseFilePage {
+  page_no: number;
+  text: string;
+  method: "text" | "ocr";
+  confidence: number | null;
+  low_confidence: boolean;
+  edited: boolean;
+}
+
+export interface CaseFileDetail extends CaseFile {
+  pages: CaseFilePage[];
+}
+
+/** Facts sheet with what a file adds; not saved until the lawyer saves it. */
+export interface FactsProposal {
+  facts: CaseFacts;
+  changes: string[];
+  tokens_used: number;
 }
 
 export interface FirmSummary {
@@ -241,6 +288,19 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   return body as T;
 }
 
+/** The UTF-8 file name of Content-Disposition (filename*=UTF-8''...), else the ASCII one. */
+export function dispositionName(cd: string, fallback: string): string {
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(cd)?.[1];
+  if (star) {
+    try {
+      return decodeURIComponent(star);
+    } catch {
+      /* malformed: use the plain name */
+    }
+  }
+  return /filename="([^"]+)"/.exec(cd)?.[1] ?? fallback;
+}
+
 /** Binary download (e.g. .docx). File name from Content-Disposition when readable. */
 async function requestFile(path: string, fallbackName: string): Promise<{ blob: Blob; filename: string }> {
   const headers = new Headers();
@@ -252,9 +312,20 @@ async function requestFile(path: string, fallbackName: string): Promise<{ blob: 
     if (res.status === 401 && token) onUnauthorized();
     throw new ApiError(res.status, errorMessage(body, `Request failed (${res.status})`));
   }
-  const cd = res.headers.get("Content-Disposition") ?? "";
-  const filename = /filename="([^"]+)"/.exec(cd)?.[1] ?? fallbackName;
+  const filename = dispositionName(res.headers.get("Content-Disposition") ?? "", fallbackName);
   return { blob: await res.blob(), filename };
+}
+
+/**
+ * Upload a file as the raw request body (the server reads it into memory and encrypts it;
+ * multipart would be spooled to an unencrypted temporary file).
+ */
+function uploadFile<T>(path: string, file: File): Promise<T> {
+  return request<T>(path, {
+    method: "POST",
+    body: file,
+    headers: { "Content-Type": file.type || "application/octet-stream", "X-File-Name": encodeURIComponent(file.name) },
+  });
 }
 
 const post = <T>(path: string, data?: unknown) =>
@@ -304,4 +375,21 @@ export const api = {
   invite: (email: string, role: Role) => post<NewInvite>("/api/firms/invites", { email, role }),
   cancelInvite: (inviteId: string) => request<null>(`/api/firms/invites/${seg(inviteId)}`, { method: "DELETE" }),
   endSession: (sessionId: string) => request<null>(`/api/sessions/${seg(sessionId)}`, { method: "DELETE" }),
+  // case files (documents/photos uploaded to a case)
+  caseFiles: (caseId: string) => request<CaseFile[]>(`/api/cases/${seg(caseId)}/files`),
+  caseFile: (caseId: string, fileId: string) =>
+    request<CaseFileDetail>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}`),
+  uploadCaseFile: (caseId: string, file: File) => uploadFile<CaseFile>(`/api/cases/${seg(caseId)}/files`, file),
+  editCaseFilePage: (caseId: string, fileId: string, pageNo: number, text: string) =>
+    put<CaseFilePage>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/pages/${pageNo}`, { text }),
+  retryCaseFile: (caseId: string, fileId: string) =>
+    post<CaseFile>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/retry`),
+  deleteCaseFile: (caseId: string, fileId: string) =>
+    request<null>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}`, { method: "DELETE" }),
+  downloadCaseFile: (caseId: string, fileId: string) =>
+    requestFile(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/download`, "document"),
+  caseFilePageImage: (caseId: string, fileId: string, pageNo: number) =>
+    requestFile(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/pages/${pageNo}/image`, "page.png"),
+  factsFromFile: (caseId: string, fileId: string, pages?: number[]) =>
+    post<FactsProposal>(`/api/cases/${seg(caseId)}/files/${seg(fileId)}/facts`, pages ? { pages } : {}),
 };

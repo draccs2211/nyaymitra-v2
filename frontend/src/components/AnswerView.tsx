@@ -76,6 +76,12 @@ export function SourcesPanel({ result }: { result: QueryResponse }) {
       ) : (
         <p className="muted">{t.noSources}</p>
       )}
+      {(result.case_documents ?? []).length > 0 && (
+        <div className="case-docs-used">
+          <p className="label-strong">{t.caseDocsUsed}</p>
+          <ul className="source-list">{result.case_documents!.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        </div>
+      )}
       {degraded.map(([name, v]) => (
         <p key={name} className="muted small">{name.replace(/_/g, " ")}: {t.sourceStatus[v] ?? v}</p>
       ))}

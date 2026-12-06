@@ -126,6 +126,7 @@ export function FactsPanel({ facts, changes = [], status = "", onSave }: Props) 
                   <dd key={i}>
                     {item.text}
                     {item.source === "lawyer" && <span className="tag">{t.factsByYou}</span>}
+                    {item.source === "document" && <span className="tag">{item.ref || t.fromDocument}</span>}
                   </dd>
                 ))}
               </div>

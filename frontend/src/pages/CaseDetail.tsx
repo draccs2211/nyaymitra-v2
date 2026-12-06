@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
+import { CaseFiles } from "../components/CaseFiles";
 import { DraftPanel } from "../components/DraftPanel";
 import { FactsPanel, toFacts } from "../components/FactsPanel";
 import { api, ApiError, type CaseDetail as Detail, type CaseFacts, type CaseStatus } from "../lib/api";
@@ -142,6 +143,9 @@ export function CaseDetail() {
       <div className="workspace">
         <section className="col-main" aria-label={t.documents}>
           <FactsPanel facts={toFacts(detail.facts)} onSave={saveFacts} />
+
+          <CaseFiles caseId={id} active={detail.status === "active"} facts={toFacts(detail.facts)}
+            onSaveFacts={saveFacts} />
 
           <section className="card stack" aria-labelledby="docs-h">
             <h2 id="docs-h" className="h-serif h-card">{t.documents}</h2>
