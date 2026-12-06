@@ -10,8 +10,10 @@ export default defineConfig(({ mode }) => ({
     proxy: { "/api": "http://localhost:8000" },
     // Tests read two backend files as text (?raw) to check the legal pages against the code's
     // defaults (src/test/legal.test.tsx). Allowed only in Vitest ("test" mode), so the dev
-    // server never serves backend files. Relative paths resolve against this folder.
-    fs: mode === "test" ? { allow: [".", "../backend/config.py", "../backend/main.py"] } : undefined,
+    // server never serves backend files. A folder, not the two files: Vite compares the id
+    // with its "?raw" query, which never equals a file entry (only cached transforms passed).
+    // Relative paths resolve against this folder; .env is outside ../backend and on Vite's deny list.
+    fs: mode === "test" ? { allow: [".", "../backend"] } : undefined,
   },
   test: {
     environment: "jsdom",
