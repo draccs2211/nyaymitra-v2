@@ -264,6 +264,39 @@ export interface TimelineProposal {
   tokens_used: number;
 }
 
+export type ContradictionTopic = "date" | "amount" | "name" | "place" | "sequence" | "other";
+
+/** What one source says: an exact quote and where (page ref; empty ref = the facts sheet). */
+export interface ContradictionSide {
+  quote: string;
+  source: "document" | "facts";
+  ref: string;
+}
+
+/** Two sources that say different things about the same point. No view on which is right. */
+export interface Contradiction {
+  id: string;
+  topic: ContradictionTopic;
+  text: string;
+  a: ContradictionSide;
+  b: ContradictionSide;
+  status: "open" | "resolved";
+  note: string;
+}
+
+export interface CaseContradictions {
+  items: Contradiction[];
+}
+
+/** New points (both quotes found in their sources); nothing saved until the lawyer saves. */
+export interface ContradictionCheck {
+  proposals: Contradiction[];
+  dropped: number;
+  files_used: string[];
+  files_skipped: string[];
+  tokens_used: number;
+}
+
 export interface FirmSummary {
   id: string;
   name: string;
@@ -494,4 +527,10 @@ export const api = {
   timeline: (caseId: string) => request<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`),
   saveTimeline: (caseId: string, t: CaseTimeline) => put<CaseTimeline>(`/api/cases/${seg(caseId)}/timeline`, t),
   buildTimeline: (caseId: string) => post<TimelineProposal>(`/api/cases/${seg(caseId)}/timeline/build`, {}),
+  // contradictions between the case's sources
+  contradictions: (caseId: string) => request<CaseContradictions>(`/api/cases/${seg(caseId)}/contradictions`),
+  saveContradictions: (caseId: string, c: CaseContradictions) =>
+    put<CaseContradictions>(`/api/cases/${seg(caseId)}/contradictions`, c),
+  checkContradictions: (caseId: string) =>
+    post<ContradictionCheck>(`/api/cases/${seg(caseId)}/contradictions/check`, {}),
 };

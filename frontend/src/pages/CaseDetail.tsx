@@ -1,6 +1,7 @@
 import { useEffect, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CaseFiles } from "../components/CaseFiles";
+import { CaseContradictions } from "../components/CaseContradictions";
 import { CaseTimeline } from "../components/CaseTimeline";
 import { LimitationCard } from "../components/LimitationCard";
 import { DraftPanel } from "../components/DraftPanel";
@@ -150,6 +151,8 @@ export function CaseDetail() {
             onSaveFacts={saveFacts} />
 
           <CaseTimeline caseId={id} />
+
+          <CaseContradictions caseId={id} />
 
           <LimitationCard caseId={id} />
 
