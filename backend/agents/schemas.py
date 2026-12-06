@@ -408,8 +408,14 @@ class ContradictionSide(BaseModel):
     model_config = ConfigDict(extra="ignore")
 
     quote: str = Field(min_length=1)
+    value: str = ""            # the differing detail, as written inside the quote
     source: QuoteSource = "document"
     ref: str = ""              # "FIR.pdf, p.1"; empty for the facts sheet
+
+    @field_validator("value", mode="before")
+    @classmethod
+    def _value(cls, v):
+        return " ".join(str(v or "").split())[:120]
 
     @field_validator("quote", mode="before")
     @classmethod

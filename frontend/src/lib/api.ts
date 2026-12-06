@@ -313,6 +313,8 @@ export type ContradictionTopic = "date" | "amount" | "name" | "place" | "sequenc
 /** What one source says: an exact quote and where (page ref; empty ref = the facts sheet). */
 export interface ContradictionSide {
   quote: string;
+  /** the differing detail, as written inside the quote */
+  value?: string;
   source: "document" | "facts";
   ref: string;
 }

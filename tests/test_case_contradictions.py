@@ -25,11 +25,11 @@ PAGES = [("FIR.pdf, p.1", "FIR No. 0456, P.S. Kotwali. Date: 14/02/2023. Occurre
          ("notice.pdf, p.1", "कानूनी नोटिस — दिनांक १२.१०.२०२६। राशि ₹2,50,000 लौटाएँ। आरोपी: मुकेश यादव")]
 
 DATE = {"topic": "date", "text": "The FIR gives the occurrence as 02/01/2023; the facts sheet gives 5 January 2023.",
-        "a": {"quote": "Occurrence: 02/01/2023", "ref": "FIR.pdf, p.1"},
-        "b": {"quote": "handed over on 5 January 2023", "ref": "F1"}}
+        "a": {"quote": "Occurrence: 02/01/2023", "value": "02/01/2023", "ref": "FIR.pdf, p.1"},
+        "b": {"quote": "handed over on 5 January 2023", "value": "5 January 2023", "ref": "F1"}}
 AMOUNT = {"topic": "amount", "text": "The FIR says Rs 3,00,000; the notice says ₹2,50,000.",
-          "a": {"quote": "Amount: Rs 3,00,000", "ref": "FIR.pdf, p.1"},      # punctuation differs from the page
-          "b": {"quote": "राशि ₹2,50,000", "ref": "notice.pdf, p.1"}}
+          "a": {"quote": "Amount: Rs 3,00,000", "value": "Rs 3,00,000", "ref": "FIR.pdf, p.1"},   # punctuation differs
+          "b": {"quote": "राशि ₹2,50,000", "value": "₹2,50,000", "ref": "notice.pdf, p.1"}}
 
 
 def mock_llm(monkeypatch, items, seen=None):
@@ -55,32 +55,56 @@ class TestQuoteKey:
         assert agent.quote_key("मुकेश") != agent.quote_key("मकश")
 
 
+class TestSameValue:
+    @pytest.mark.parametrize("topic,a,b", [
+        ("date", "02/01/2023", "2 January 2023"), ("other", "02.01.2023", "2nd January, 2023"),
+        ("amount", "Rs 3,00,000", "₹3 lakh"), ("amount", "Rs. 300000/-", "3,00,000"), ("amount", "₹2.5 लाख", "2,50,000"),
+        ("name", "Rakesh  Yadav", "rakesh yadav"),
+    ])
+    def test_same(self, topic, a, b):
+        assert agent.same_value(topic, a, b)
+
+    @pytest.mark.parametrize("topic,a,b", [
+        ("date", "02/01/2023", "5 January 2023"), ("amount", "Rs 3,00,000", "₹2,50,000"),
+        ("name", "Rakesh Yadav", "Mukesh Yadav"), ("place", "Charbagh", "Aminabad"),
+        ("other", "FIR No. 456", "FIR No. 0457"),
+    ])
+    def test_different(self, topic, a, b):
+        assert not agent.same_value(topic, a, b)
+
+
 class TestCheck:
     def test_verified_pairs_kept_unfound_dropped(self, monkeypatch):
         seen = {}
         mock_llm(monkeypatch, [
             DATE, AMOUNT,
             {"topic": "name", "text": "Different accused names.",
-             "a": {"quote": "Accused: Rakesh Yadav", "ref": "notice.pdf, p.1"},     # wrong ref, found on the FIR
-             "b": {"quote": "आरोपी: मुकेश यादव", "ref": "notice.pdf, p.1"}},
-            {"topic": "date", "text": "Invented.", "a": {"quote": "Occurrence: 03/01/2023", "ref": "FIR.pdf, p.1"},
-             "b": {"quote": "5 January 2023", "ref": "F1"}},                           # quote not in the FIR
-            {"topic": "other", "text": "Same text.", "a": {"quote": "Rakesh Yadav", "ref": "F2"},
-             "b": {"quote": "Rakesh Yadav", "ref": "FIR.pdf, p.1"}},                  # both sides the same
-            {"topic": "other", "text": "Too short.", "a": {"quote": "3", "ref": "FIR.pdf, p.1"},
-             "b": {"quote": "2,50,000", "ref": "notice.pdf, p.1"}},
+             "a": {"quote": "Accused: Rakesh Yadav", "value": "Rakesh Yadav", "ref": "notice.pdf, p.1"},  # found on the FIR
+             "b": {"quote": "आरोपी: मुकेश यादव", "value": "मुकेश यादव", "ref": "notice.pdf, p.1"}},
+            {"topic": "date", "text": "Invented.", "a": {"quote": "Occurrence: 03/01/2023", "value": "03/01/2023", "ref": "FIR.pdf, p.1"},
+             "b": {"quote": "5 January 2023", "value": "5 January 2023", "ref": "F1"}},   # quote not in the FIR
+            {"topic": "other", "text": "Same text.", "a": {"quote": "Rakesh Yadav", "value": "Rakesh Yadav", "ref": "F2"},
+             "b": {"quote": "Rakesh Yadav", "value": "Rakesh Yadav", "ref": "FIR.pdf, p.1"}},  # same
+            {"topic": "other", "text": "Too short.", "a": {"quote": "3", "value": "3", "ref": "FIR.pdf, p.1"},
+             "b": {"quote": "2,50,000", "value": "2,50,000", "ref": "notice.pdf, p.1"}},
+            {"topic": "amount", "text": "Same amount.", "a": {"quote": "Amount: Rs. 3,00,000", "value": "Rs. 3,00,000",
+             "ref": "FIR.pdf, p.1"}, "b": {"quote": "राशि ₹2,50,000", "value": "₹3 lakh", "ref": "notice.pdf, p.1"}},
+            {"topic": "date", "text": "No value.", "a": {"quote": "Occurrence: 02/01/2023", "ref": "FIR.pdf, p.1"},
+             "b": {"quote": "handed over on 5 January 2023", "value": "5 January 2023", "ref": "F1"}},
             {"topic": "verdict", "text": "", "a": {}, "b": {}},
             "not a dict",
         ], seen)
         out, dropped, usage = agent.check_contradictions({}, FACTS, PAGES)
         assert [c["topic"] for c in out] == ["date", "amount", "name"]
         date, amount, name = out
-        assert date["a"] == {"quote": "Occurrence: 02/01/2023", "source": "document", "ref": "FIR.pdf, p.1"}
-        assert date["b"] == {"quote": "handed over on 5 January 2023", "source": "facts", "ref": ""}
+        assert date["a"] == {"quote": "Occurrence: 02/01/2023", "value": "02/01/2023", "source": "document",
+                             "ref": "FIR.pdf, p.1"}
+        assert date["b"] == {"quote": "handed over on 5 January 2023", "value": "5 January 2023", "source": "facts",
+                             "ref": ""}
         assert amount["a"]["quote"] == "Amount: Rs 3,00,000"           # stored as the LLM quoted it
         assert name["a"]["ref"] == "FIR.pdf, p.1"                         # moved to where it is written
         assert all(c["status"] == "open" and c["note"] == "" and len(c["id"]) == 12 for c in out)
-        assert dropped == 5 and usage.total == 380
+        assert dropped == 7 and usage.total == 380
         assert "[F1] Client says" in seen["user"] and "[notice.pdf, p.1]" in seen["user"]
         assert "Points already recorded:\n(none)" in seen["user"]
 
