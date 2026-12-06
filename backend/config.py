@@ -123,6 +123,9 @@ EMBEDDING_MODEL = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 CHROMA_PERSIST_DIR = "./data/chroma_db"
 TOP_K_RESULTS = 10
 RERANK_TOP_K = 5
+# Sections on each side of every retrieved statute section added to the rerank pool (0 = off):
+# an Act keeps related provisions together, so the governing section is often next to a hit
+NEIGHBOUR_SECTIONS = int(os.getenv("NEIGHBOUR_SECTIONS", "1"))
 # rerank-multilingual-v2.0 was sunset by Cohere (Dec 2025). Rerank 5 is current; "fast" tier
 # for per-query latency/cost. Override if needed: rerank-v5.0-pro, rerank-v4.0-fast, rerank-v3.5.
 COHERE_RERANK_MODEL = os.getenv("COHERE_RERANK_MODEL", "rerank-v5.0-fast")

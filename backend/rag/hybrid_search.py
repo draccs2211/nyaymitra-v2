@@ -8,7 +8,8 @@ import chromadb
 from rank_bm25 import BM25Okapi
 from backend.config import (
     EMBEDDING_MODEL, CHROMA_PERSIST_DIR,
-    TOP_K_RESULTS, RERANK_TOP_K, COHERE_API_KEY, COHERE_RERANK_MODEL, RERANK_DISABLE_SECONDS
+    TOP_K_RESULTS, RERANK_TOP_K, COHERE_API_KEY, COHERE_RERANK_MODEL, RERANK_DISABLE_SECONDS,
+    NEIGHBOUR_SECTIONS,
 )
 from backend.rag.metadata import DocMetadata
 import cohere
@@ -34,6 +35,34 @@ def tokenize(text: str) -> List[str]:
     "498A," -> "498a").
     """
     return _TOKEN_RE.findall((text or "").lower())
+
+
+_ROMAN = {"I": 1, "V": 5, "X": 10, "L": 50, "C": 100}
+_ORDER_RULE = re.compile(r"^Order ([IVXLC]+)(-?[A-Z]*) Rule (\d+)([A-Z]*)$")
+_NUMBERED = re.compile(r"^(Article )?(\d+)([A-Z]*)$")
+
+
+def _roman(s: str) -> int:
+    total = 0
+    for i, ch in enumerate(s):
+        v = _ROMAN[ch]
+        total += -v if i + 1 < len(s) and _ROMAN[s[i + 1]] > v else v
+    return total
+
+
+def section_key(label: str):
+    """
+    (group, sort key) for a section label in Act order: "48" < "48A" < "49"; CPC "Order XXXIX Rule 1"
+    by Order (Roman) then Rule; Limitation "Article 12" a group of its own. Labels of other shapes
+    (schedules) get group None: they have no neighbours.
+    """
+    m = _ORDER_RULE.match(label or "")
+    if m:
+        return "order", (_roman(m.group(1)), m.group(2), int(m.group(3)), m.group(4))
+    m = _NUMBERED.match(label or "")
+    if m:
+        return ("article" if m.group(1) else "section"), (int(m.group(2)), m.group(3))
+    return None, None
 
 
 def filter_by_jurisdiction(docs: List[Dict], jurisdiction: str) -> List[Dict]:
@@ -68,6 +97,7 @@ class HybridRAG:
         self.bm25_id_map: Dict[str, int] = {}   # canonical_id → list index
         self.bm25_ids: List[str] = []            # list index → canonical_id
         self.bm25_metas: List[Dict] = []         # list index → metadata
+        self._neighbours = None                  # section order per Act, built on first use
 
         self.collection = None
         self._init_collection()
@@ -145,6 +175,7 @@ class HybridRAG:
             self.bm25_id_map = cache["id_map"]
             self.bm25_ids = cache["ids"]
             self.bm25_metas = cache.get("metas") or [{} for _ in self.bm25_ids]
+            self._neighbours = None
             logger.info(f"BM25 index loaded from disk — {len(self.bm25_docs)} docs")
         except Exception as e:
             logger.warning(f"BM25 load failed: {e}")
@@ -159,6 +190,7 @@ class HybridRAG:
         self.bm25_id_map = {}
         self.bm25_ids = []
         self.bm25_metas = []
+        self._neighbours = None
 
         for doc in docs:
             canonical_id = doc["id"]
@@ -189,6 +221,60 @@ class HybridRAG:
         """Every indexed chunk as {'id','content','metadata'} (in-memory BM25 copy, no DB call)."""
         return [{"id": i, "content": c, "metadata": m}
                 for i, c, m in zip(self.bm25_ids, self.bm25_docs, self.bm25_metas)]
+
+    # ── Neighbouring sections ─────────────────────────────────────────────────
+
+    def _section_order(self):
+        """({(act, section): first chunk}, {(act, section): (labels in Act order, position)})."""
+        if self._neighbours is None:
+            first: Dict[tuple, Dict] = {}
+            groups: Dict[tuple, list] = {}
+            for cid, content, meta in zip(self.bm25_ids, self.bm25_docs, self.bm25_metas):
+                act, sec = meta.get("act"), meta.get("section")
+                if meta.get("doc_type") != "statute_section" or not act or not sec:
+                    continue
+                group, key = section_key(sec)
+                if group is None:
+                    continue
+                head = content.split("\n", 1)[0]
+                if (act, sec) not in first:
+                    groups.setdefault((act, group), []).append((key, sec))
+                elif "(part 1/" not in head:
+                    continue                      # keep the section's first part
+                first[(act, sec)] = {"id": cid, "content": content, "metadata": meta}
+            order = {}
+            for (act, _), secs in groups.items():
+                labels = [s for _, s in sorted(secs)]
+                for i, s in enumerate(labels):
+                    order[(act, s)] = (labels, i)
+            self._neighbours = (first, order)
+        return self._neighbours
+
+    def neighbour_sections(self, docs: List[Dict], width: int = NEIGHBOUR_SECTIONS) -> List[Dict]:
+        """
+        The sections next to each statute section in docs (same Act, in Act order, `width` on each
+        side; first part of each), leaving out those already in docs. An Act keeps related
+        provisions together, so the section that governs an issue is often next to one the search
+        found (golden set 2026-12-07: BNSS 47 next to 48, CPA 35 next to 34/36).
+        """
+        if width <= 0 or not docs:
+            return []
+        first, order = self._section_order()
+        seen = {d["id"] for d in docs}
+        out = []
+        for d in docs:
+            m = d.get("metadata") or {}
+            hit = order.get((m.get("act"), m.get("section")))
+            if not hit:
+                continue
+            labels, i = hit
+            for j in range(max(0, i - width), min(len(labels), i + width + 1)):
+                n = first[(m["act"], labels[j])]
+                if n["id"] not in seen:
+                    seen.add(n["id"])
+                    out.append({"id": n["id"], "content": n["content"], "metadata": dict(n["metadata"]),
+                                "source": "neighbour"})
+        return out
 
     # ── Embeddings ────────────────────────────────────────────────────────────
 
@@ -361,10 +447,14 @@ class HybridRAG:
            the question + English rewrite + statutory terms: on the answer-eval golden set that
            ranked the expected provision in the top 3 for 20/25 items vs 17/25 with the question
            alone (experiment 2026-12-07)
+           The pool also holds the sections next to each statute hit (NEIGHBOUR_SECTIONS on each
+           side): golden set 2026-12-07, top 3 for 22/25 items vs 20/25 without
         4. Domain filtering (falls back to unfiltered if it removes everything)
         """
         fused = self.retrieve([query] + list(extra_queries or []), top_k)
         fused = filter_by_jurisdiction(fused, jurisdiction)
+        # Next to the fused hits in RRF order, so without Cohere the RRF top is unchanged
+        fused += filter_by_jurisdiction(self.neighbour_sections(fused), jurisdiction)
 
         reranked = self.rerank(rerank_query or query, fused, top_k=RERANK_TOP_K)
 
