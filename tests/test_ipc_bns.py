@@ -40,3 +40,16 @@ def test_every_mapped_bns_section_exists_in_corpus():
     assert len(secs) == 358
     missing = {b for v in _mapping()["ipc_to_bns"].values() for b in v} - set(secs)
     assert not missing, missing
+
+
+def test_no_misparsed_same_number_rows():
+    """A BNS row listing its own number next to a far-off IPC number was a table-parsing error
+    (e.g. BNS 238 <- IPC 201 and '238'): those IPC numbers must not map to the same BNS number."""
+    import re
+    from backend.utils.ipc_bns import _mapping
+    num = lambda s: int(re.match(r"\d+", s).group())   # noqa: E731
+    bad = [b for b, ipcs in _mapping()["bns_to_ipc"].items()
+           if b in ipcs and any(abs(num(i) - num(b)) > 30 for i in ipcs if i != b)]
+    assert not bad, bad
+    assert lookup_ipc("322") is None and lookup_ipc("63") is None      # removed, not guessed
+    assert lookup_ipc("201")["bns"][0]["section"] == "238"
