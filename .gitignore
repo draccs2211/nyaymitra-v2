@@ -54,3 +54,4 @@ node_modules/
 
 # Encrypted backups (docker compose backup service) — client data, never commit
 backups/
+answer_eval_report*.json

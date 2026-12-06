@@ -115,6 +115,7 @@ numbers. Client text is never written to logs, the audit trail or (in production
 $env:HF_HUB_OFFLINE='1'; pytest -m "not paid"     # no paid APIs (blocked by tests/conftest.py)
 pytest -m paid                                    # real OpenAI calls — costs money, run deliberately
 python -m backend.evaluation.retrieval_eval       # retrieval quality per language (local, free)
+python -m backend.evaluation.answer_eval          # whole answers on 26 golden questions (PAID, ~cents)
 ```
 
 CI (GitHub Actions) runs the free tests and builds the Docker image on every push.
