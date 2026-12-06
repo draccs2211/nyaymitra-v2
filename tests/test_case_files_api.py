@@ -211,6 +211,45 @@ class TestNames:
         assert service.ascii_name(name) == ascii_
 
 
+class TestRetention:
+    def _case_with_file(self, files, title, closed_days_ago=None, status="closed"):
+        from datetime import datetime, timedelta
+        from backend.database.models import Case
+        case_id = new_case(files, title=title)
+        fid = upload(files, case_id, PDF_BYTES).json()["id"]
+        db = files.Session()
+        c = db.get(Case, case_id)
+        c.status = status
+        c.closed_at = (datetime(2026, 12, 6) - timedelta(days=closed_days_ago)) if closed_days_ago is not None else None
+        db.commit()
+        db.close()
+        return case_id, fid
+
+    def test_files_deleted_after_case_closed_long_enough(self, files, fake_extract):
+        from datetime import datetime
+        from backend.database.models import CaseFileChunk
+        from backend.maintenance import purge
+        old, old_fid = self._case_with_file(files, "Closed long ago", closed_days_ago=91)
+        recent, recent_fid = self._case_with_file(files, "Closed recently", closed_days_ago=10)
+        reopened, reopened_fid = self._case_with_file(files, "Reopened", status="active")
+        archived, archived_fid = self._case_with_file(files, "Archived", status="archived")
+        now = datetime(2026, 12, 6)
+        kwargs = dict(query_log_days=90, audit_days=365, case_files_days=90, now=now)
+        dry = purge(files.Session, dry_run=True, **kwargs)
+        assert dry["case_files"] == 1 and len(list(files.upload_dir.rglob("*.bin"))) == 4
+        done = purge(files.Session, **kwargs)
+        assert done["case_files"] == 1 and "case_files_not_removed_from_disk" not in done
+        db = files.Session()
+        remaining = {f.id for f in db.query(CaseFile).all()}
+        assert remaining == {recent_fid, reopened_fid, archived_fid}
+        assert db.query(CaseFilePage).filter(CaseFilePage.file_id == old_fid).count() == 0
+        assert db.query(CaseFileChunk).filter(CaseFileChunk.file_id == old_fid).count() == 0
+        db.close()
+        assert len(list(files.upload_dir.rglob("*.bin"))) == 3
+        assert not (files.upload_dir / old).exists()
+        assert purge(files.Session, **kwargs)["case_files"] == 0          # idempotent
+
+
 @needs_poppler
 class TestRealPdf:
     def test_text_pdf_end_to_end(self, files):

@@ -33,6 +33,7 @@ export const PRIVACY: LegalDoc = {
         { list: [
           "Account data: name, email address, firm, role (associate, senior, admin), a password stored only as a bcrypt hash, whether the account is active, and invites sent to an email address.",
           "Matter data: questions asked, the \"Facts so far\" sheet built from those questions, case titles, notes and status, drafts and approved documents, and review decisions (who reviewed, when, approved or rejected).",
+          "Case files: documents and photos an advocate uploads to a case (for example an FIR, a notice or an agreement), the text read from them, the advocate's corrections to that text, and a search index of it. Photos are stored without their metadata (such as the location where they were taken).",
           "Usage records for each question: date and time, language, legal area, response time, AI usage (tokens), whether it was flagged urgent, and a keyed hash (HMAC) of the question that lets repeated questions be counted without storing them. The question text itself is stored only if the firm switches on the setting that keeps it (off by default).",
           "Security (audit) records: sign-ins, invites, role changes, deactivations, review decisions and opening of cases and documents, with the account and IP address involved.",
           "In your browser: the sign-in token is kept in session storage and is removed when the tab is closed; your language choice (English or Hindi) is kept in local storage. We do not use advertising or analytics cookies.",
@@ -55,9 +56,9 @@ export const PRIVACY: LegalDoc = {
       id: "providers",
       heading: "4. Service providers that receive data",
       body: [
-        "To produce an answer, some data has to be sent to the services below. Each receives only what its task needs.",
+        "To produce an answer, some data has to be sent to the services below. Each receives only what its task needs. Text is read from uploaded files on our own servers: the files and photos themselves are never sent to a provider.",
         { table: [
-          ["OpenAI (AI language model)", "The question, the facts sheet and the legal text found for it, to write the answer, the facts sheet and any draft. Servers outside India."],
+          ["OpenAI (AI language model)", "The question, the facts sheet and the legal text found for it, to write the answer, the facts sheet and any draft. When the question is asked in a case that has uploaded files: the passages of those files that relate to the question. When an advocate asks for facts from a file: the text of the pages they choose. Servers outside India."],
           ["Cohere (search ranking), if enabled", "The question and passages of legal text, to rank the most relevant law. Servers outside India."],
           ["Indian Kanoon (case-law search), when enabled", "Legal search terms derived from the question (for example \"retrenchment compensation\"), or if there are none a short English restatement of the legal issue; never the question as typed. Used to find related judgments."],
           ["LangSmith (diagnostics), off by default", "If switched on in production, only timings, errors and the order of steps; question and answer contents are hidden."],
@@ -84,10 +85,11 @@ export const PRIVACY: LegalDoc = {
           ["Usage records", "90 days"],
           ["Answers sent for review (the question, facts sheet, answer and draft of that run)", "90 days after the review was requested or decided; answers that need no review are not kept once they are shown"],
           ["Security (audit) records", "365 days"],
+          ["Uploaded case files (the file, the text read from it and its search index)", "Until the advocate deletes them, and at most 90 days after the case is closed (reopening the case stops this clock). Facts the advocate added from a file stay in the case's facts sheet"],
           ["Cases, facts sheets, documents and review records", "While the firm's account is active; deleted within [30] days after the firm asks or the account closes"],
           ["Accounts", "Until deactivated and removed at the firm's request; audit records about them follow the 365-day period"],
         ] },
-        "Usage and audit records are removed by a daily deletion job. [Backups: describe how long backups are kept and how deletion reaches them.]",
+        "Usage and audit records, and the files of cases closed longer than the period above, are removed by a daily deletion job. [Backups: describe how long backups are kept and how deletion reaches them.]",
       ],
     },
     {
@@ -100,7 +102,8 @@ export const PRIVACY: LegalDoc = {
           "Sign-ins expire after 8 hours. Signing out ends that sign-in at once; a role change or deactivation by the administrator ends all of that person's sign-ins.",
           "A case is visible only to the advocate who created it; reviews are visible only to reviewers in the same firm.",
           "Connections to the service use HTTPS. [Confirm at deployment, together with encryption of stored data.]",
-          "Access to cases, documents and review decisions is recorded in the audit log.",
+          "Uploaded case files, their names and the text read from them are stored encrypted, with a key kept apart from the service's other secrets. Only the advocate who created the case can see them.",
+          "Access to cases, documents and review decisions, and every upload, view, correction, download and deletion of a case file, is recorded in the audit log.",
         ] },
         "If a personal data breach happens, we will inform the affected firm without delay and help it notify the Data Protection Board of India and the people affected, as the DPDP Act and its Rules require.",
       ],
@@ -181,7 +184,8 @@ export const TERMS: LegalDoc = {
       heading: "4. The firm's data and confidentiality",
       body: [
         "The firm owns the matter data it enters and the documents it produces. It gives us permission to process that data only to provide NyayMitra to the firm, as described in the Privacy Policy.",
-        "The firm confirms it is allowed to enter its clients' information and should enter only what a question needs. We keep matter data confidential, do not use it to train AI models, and share it only with the service providers named in the Privacy Policy.",
+        "The firm confirms it is allowed to enter its clients' information and should enter only what a question needs. The same applies to files it uploads: only documents it is entitled to use for the matter, and only those the matter needs. We keep matter data confidential, do not use it to train AI models, and share it only with the service providers named in the Privacy Policy.",
+        "Text read from scans and photos can contain reading errors. The advocate checks it against the file before relying on it.",
         { note: "Lawyer to settle the confidentiality and professional-privilege wording, and whether a separate data processing agreement with each firm is needed." },
       ],
     },

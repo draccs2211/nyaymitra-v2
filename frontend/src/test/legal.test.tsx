@@ -27,6 +27,7 @@ describe("Privacy Policy matches the backend", () => {
     expect(privacyText).toContain("24 hours");
     expect(Number(main.match(/SESSION_TTL_SECONDS = (\d+)/)![1])).toBe(3600);
     expect(privacyText).toContain("1 hour after the last question");
+    expect(privacyText).toContain(`${configDefault("RETENTION_CASE_FILES_DAYS")} days after the case is closed`);
   });
 });
 
