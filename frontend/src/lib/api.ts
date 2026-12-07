@@ -353,6 +353,13 @@ export interface FirmSummary {
   queries_today: number;
   /** 0 = no limit */
   daily_token_budget: number;
+  /** search ranking: "paused" = answers use the basic order (e.g. 429: reranker key limit used up) */
+  reranker?: {
+    state: "ok" | "paused" | "off" | "unknown";
+    paused_for_seconds?: number | null;
+    last_error_status?: number | null;
+    last_error_at?: string | null;
+  };
 }
 
 export interface Member {

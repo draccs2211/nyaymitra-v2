@@ -37,6 +37,26 @@ describe("firm helpers", () => {
 });
 
 describe("Firm page", () => {
+  it("warns when search ranking is paused by the reranker's limit", async () => {
+    mockAuth(admin);
+    mockApi();
+    vi.spyOn(api, "firm").mockResolvedValue({ ...summary,
+      reranker: { state: "paused", paused_for_seconds: 550, last_error_status: 429, last_error_at: null } });
+    render(<MemoryRouter><Firm /></MemoryRouter>);
+    const note = await screen.findByRole("status");
+    expect(note.textContent).toContain("usage limit was reached");
+    expect(note.textContent).toContain("about 10 min");
+  });
+
+  it("says nothing about ranking when it works", async () => {
+    mockAuth(admin);
+    mockApi();
+    vi.spyOn(api, "firm").mockResolvedValue({ ...summary, reranker: { state: "ok" } });
+    render(<MemoryRouter><Firm /></MemoryRouter>);
+    expect(await screen.findByText("Sharma & Co")).toBeTruthy();
+    expect(screen.queryByText(/Search ranking/)).toBeNull();
+  });
+
   it("shows usage and members; cannot change own role", async () => {
     mockAuth(admin);
     mockApi();

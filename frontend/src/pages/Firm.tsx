@@ -204,6 +204,13 @@ export function Firm() {
                   </div>
                 )}
                 <p className="muted small">{t.queriesToday(summary.queries_today)} · {t.usageReset}</p>
+                {summary.reranker?.state === "paused" && (
+                  <p className="alert alert-warn" role="status">
+                    {t.rerankPaused(Math.max(1, Math.ceil((summary.reranker.paused_for_seconds ?? 0) / 60)),
+                      summary.reranker.last_error_status === 429)}
+                  </p>
+                )}
+                {summary.reranker?.state === "off" && <p className="muted small">{t.rerankOff}</p>}
               </>
             )}
           </section>

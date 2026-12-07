@@ -170,6 +170,10 @@ const en = {
   usageNoLimit: (used: string) => `${used} tokens (no daily limit)`,
   usageReset: "Resets at 00:00 UTC (5:30 am IST). Questions stop for the whole firm when the limit is reached.",
   queriesToday: (n: number) => (n === 1 ? "1 question" : `${n} questions`),
+  rerankPaused: (minutes: number, limit: boolean) =>
+    `Search ranking is paused${limit ? " (the reranker's usage limit was reached)" : " (the reranker returned an error)"}. ` +
+    `Answers still work but find the right section less often. Next try in about ${minutes} min.`,
+  rerankOff: "Search ranking is off (no reranker key): answers find the right section less often.",
   inviteColleague: "Invite a colleague",
   role: "Role",
   roles: { associate: "Associate", senior: "Senior", admin: "Admin" } as Record<string, string>,
@@ -531,6 +535,10 @@ const hi: Labels = {
   usageNoLimit: (used: string) => `${used} टोकन (कोई दैनिक सीमा नहीं)`,
   usageReset: "00:00 UTC (सुबह 5:30 IST) पर रीसेट होता है। सीमा पूरी होने पर पूरी फ़र्म के प्रश्न रुक जाते हैं।",
   queriesToday: (n: number) => `${n} प्रश्न`,
+  rerankPaused: (minutes: number, limit: boolean) =>
+    `खोज की रैंकिंग रुकी हुई है${limit ? " (रीरैंकर की उपयोग सीमा पूरी हो गई)" : " (रीरैंकर ने त्रुटि दी)"}। ` +
+    `उत्तर मिलते रहेंगे, पर सही धारा कम बार ऊपर आएगी। लगभग ${minutes} मिनट में फिर कोशिश होगी।`,
+  rerankOff: "खोज की रैंकिंग बंद है (रीरैंकर की key नहीं): सही धारा कम बार ऊपर आएगी।",
   inviteColleague: "सहकर्मी को आमंत्रित करें",
   role: "भूमिका",
   roles: { associate: "एसोसिएट", senior: "वरिष्ठ", admin: "एडमिन" },
