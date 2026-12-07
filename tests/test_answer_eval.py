@@ -173,6 +173,19 @@ class TestJudgeAndReport:
         assert row["sources"] == ["The Negotiable Instruments Act, 1881 138"]
         assert all(v is not False for v in row["checks"].values())
 
+    def test_judge_sees_the_answer_without_the_urgent_alert(self, monkeypatch):
+        import backend.agents.analysis as analysis
+        from backend.agents.guardian import build_lawyer_alert
+        monkeypatch.setattr(analysis, "context_documents", lambda state: [DOC])
+        alert = build_lawyer_alert("anticipatory_bail_urgent", "HIGH", language="hi")
+        answer = alert + "\n\nThe answer itself."
+        run = lambda item: _state(research_results=[DOC], urgent_alert=alert, final_response=answer)  # noqa: E731
+        judged = []
+        row = ev.evaluate_item(ITEM, run, judge_fn=lambda a, d: judged.append(a) or ({"faithfulness": 1.0}, 0))
+        assert judged == ["The answer itself."]
+        assert row["answer"].startswith(alert)                       # the report keeps the full answer
+        assert ev.judged_text({"final_response": "No alert."}) == "No alert."
+
     def test_pipeline_error_is_recorded_not_raised(self):
         def boom(item):
             raise TimeoutError("LLM timeout")

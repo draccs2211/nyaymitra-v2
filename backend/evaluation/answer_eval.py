@@ -182,6 +182,18 @@ def judge(answer: str, docs: List[dict]) -> Tuple[dict, int]:
     return summarize_judgement(data, answer[:MAX_ANSWER_CHARS]), usage.total
 
 
+def judged_text(state: dict) -> str:
+    """The answer the judge checks: the final response without the guardian's urgent alert. The alert is
+    a fixed template checked against the corpus by tests/test_guardian_alert.py, not text written from
+    the retrieved sources, so judging it against them only measured the template (2026-12-07: most
+    "not in sources" claims of the urgent Hindi items came from the alert)."""
+    answer = state.get("final_response") or ""
+    alert = state.get("urgent_alert") or ""
+    if alert and answer.startswith(alert):
+        answer = answer[len(alert):].lstrip()
+    return answer[:MAX_ANSWER_CHARS]
+
+
 # ─── runner ───────────────────────────────────────────────────────────────────
 
 def make_runner() -> Callable[[dict], dict]:
@@ -222,9 +234,10 @@ def evaluate_item(item: dict, run: Callable[[dict], dict], use_judge: bool = Tru
         "judge": None,
         "answer": (state.get("final_response") or "")[:MAX_ANSWER_CHARS],
     }
-    if use_judge and row["answer"]:
+    judged = judged_text(state)
+    if use_judge and judged:
         try:
-            row["judge"], judge_tokens = judge_fn(row["answer"], docs)
+            row["judge"], judge_tokens = judge_fn(judged, docs)
             row["tokens"] += judge_tokens
         except Exception as e:
             row["judge"] = {"error": f"{type(e).__name__}: {e}"[:200]}
