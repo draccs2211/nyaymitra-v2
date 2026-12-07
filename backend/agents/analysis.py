@@ -130,8 +130,11 @@ def source_tags(metadata: dict) -> str:
     return tags
 
 
-MAX_RESEARCH_DOCS = 3          # retrieved provisions put into the analysis prompt
-MAX_RESEARCH_CHUNK_CHARS = 400  # per retrieved chunk
+# Retrieved provisions put into the analysis prompt, and characters per retrieved chunk. Raised from
+# 3 x 400 on 2026-12-07 (owner's choice): 400 characters often stopped before the operative words
+# of a section, so answers stated law the prompt never showed.
+MAX_RESEARCH_DOCS = 4
+MAX_RESEARCH_CHUNK_CHARS = 700
 MAX_CASE_DOC_CHARS = 600       # per passage of the client's files
 MAX_CITED_PROVISIONS = 4       # user-cited provisions, first 2 chunks of each
 

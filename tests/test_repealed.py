@@ -54,7 +54,7 @@ class TestMetadata:
 
 class TestPrompt:
     def test_label_comes_before_the_truncated_text(self):
-        long_text = "Wrongful termination: " + "x" * 600 + " [Repealed from 21-11-2025 ...]"
+        long_text = "Wrongful termination: " + "x" * (analysis.MAX_RESEARCH_CHUNK_CHARS + 200) + " [Repealed from 21-11-2025 ...]"
         state = initial_state(user_query="fired", research_results=[
             {"id": "1", "content": long_text, "metadata": IDA}])
         prompt = analysis._build_prompt(state)

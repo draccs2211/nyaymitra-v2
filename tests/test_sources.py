@@ -75,19 +75,22 @@ class TestContextDocuments:
         bnss = {**STATUTE, "act": "Bharatiya Nagarik Suraksha Sanhita, 2023", "section": "144"}
         sca = {**STATUTE, "act": "Maintenance and Welfare of Parents and Senior Citizens Act, 2007"}
         research = [doc(1, doc_type="legal_guidance", topic="maintenance"),
-                    {**doc(2, **bnss), "content": "part one " + "x" * 500},
+                    {**doc(2, **bnss), "content": "part one " + "x" * 2000},
                     {**doc(3, **bnss), "content": "part two"},
                     doc(4, **{**sca, "section": "5"}), doc(5, **{**sca, "section": "4"})]
+        research += [doc(10 + i, doc_type="legal_guidance", topic=f"extra{i}") for i in range(MAX_RESEARCH_DOCS)]
         docs = prompt_research_docs(initial_state(research_results=research))
-        assert [d["id"] for d in docs] == ["d1", "d2", "d4"]
+        assert [d["id"] for d in docs] == (["d1", "d2", "d4", "d5"] + [f"d{10 + i}" for i in range(MAX_RESEARCH_DOCS)])[
+            :MAX_RESEARCH_DOCS]
+        assert "d4" in [d["id"] for d in docs]                       # the Senior Citizens Act is in
         assert docs[1]["content"] == "part one " + "x" * (MAX_RESEARCH_CHUNK_CHARS - 9) + "\npart two"
         labels = build_sources_list([], context_documents(initial_state(research_results=research)))
-        assert len(labels) == len(set(labels)) == 3
+        assert len(labels) == len(set(labels)) == MAX_RESEARCH_DOCS
 
     def test_documents_without_section_are_not_merged(self):
-        research = [doc(i, doc_type="legal_guidance", topic="same") for i in range(4)]
+        research = [doc(i, doc_type="legal_guidance", topic="same") for i in range(MAX_RESEARCH_DOCS + 2)]
         docs = prompt_research_docs(initial_state(research_results=research))
-        assert [d["id"] for d in docs] == ["d0", "d1", "d2"]
+        assert [d["id"] for d in docs] == [f"d{i}" for i in range(MAX_RESEARCH_DOCS)]
 
 
 @pytest.mark.asyncio
