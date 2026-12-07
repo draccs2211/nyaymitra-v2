@@ -12,15 +12,21 @@ NALSA_INFO = {
     "helpline": "15100",
     "website": "nalsa.gov.in",
     "description": "Provides free legal services to eligible persons",
+    # Legal Services Authorities Act, 1987, s.12: any ONE category is enough (s.13(1)); the income
+    # limit belongs to clause (h) only and is set by each State Government, so no amount is given here.
     "eligibility": [
-        "Annual income below ₹3 lakh",
-        "SC/ST community members",
-        "Women and children",
-        "Persons with disabilities",
-        "Victims of trafficking",
-        "Industrial workmen",
-        "Persons in custody"
+        "Members of a Scheduled Caste or Scheduled Tribe (s.12(a))",
+        "Victims of trafficking in human beings or begar (s.12(b))",
+        "Women and children, whatever their income (s.12(c))",
+        "Persons with disabilities (s.12(d))",
+        "Persons in undeserved want, e.g. victims of a mass disaster, ethnic violence, caste atrocity, "
+        "flood, drought, earthquake or industrial disaster (s.12(e))",
+        "Industrial workmen (s.12(f))",
+        "Persons in custody (s.12(g))",
+        "Persons with annual income below the limit prescribed by the State Government "
+        "(Central Government for Supreme Court cases); the amount differs by State (s.12(h))",
     ],
+    "condition": "The Authority must be satisfied that the person has a prima facie case (s.13(1)).",
     "services": [
         "Free legal representation",
         "Legal advice",
