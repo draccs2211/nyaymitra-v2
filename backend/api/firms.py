@@ -139,7 +139,18 @@ def firm_summary(admin: User = Depends(require_firm_admin), db: Session = Depend
         "tokens_used_today": int(usage[0] or 0),
         "queries_today": int(usage[1] or 0),
         "daily_token_budget": DAILY_TOKEN_BUDGET,   # 0 = no limit
+        "reranker": _reranker_summary(),
     }
+
+
+def _reranker_summary() -> dict:
+    """Search ranking state for the admin page: 'ok', 'paused' (answers use the basic order), 'off' or 'unknown'."""
+    try:
+        from backend.rag.hybrid_search import hybrid_rag
+        s = hybrid_rag.rerank_status()
+    except Exception:
+        return {"state": "unknown"}
+    return {k: s.get(k) for k in ("state", "paused_for_seconds", "last_error_status", "last_error_at")}
 
 
 @router.post("/users/{user_id}")

@@ -353,6 +353,16 @@ def _check_corpus() -> dict:
         return {"ok": False, "error": type(e).__name__}
 
 
+def _rerank_check() -> dict:
+    """Cohere rerank: configured and not paused after a failed call (429 = trial key limit used up)."""
+    try:
+        from backend.rag.hybrid_search import hybrid_rag
+        status = hybrid_rag.rerank_status()
+    except Exception as e:
+        return {"ok": False, "error": type(e).__name__}
+    return {"ok": status["state"] == "ok", **status}
+
+
 @app.get("/ready")
 async def ready(db: Session = Depends(get_db)):
     """
@@ -360,7 +370,7 @@ async def ready(db: Session = Depends(get_db)):
     (database, loaded corpus, OpenAI key) is missing. Optional ones (Redis,
     Cohere, Indian Kanoon) only mark the response "degraded".
     """
-    from backend.config import COHERE_API_KEY, INDIAN_KANOON_API_KEY, OPENAI_API_KEY
+    from backend.config import INDIAN_KANOON_API_KEY, OPENAI_API_KEY
     from backend.utils.cache import redis_available
     db_check = _check_database(db)
     schema = _check_schema(db) if db_check["ok"] else {"ok": False, "error": "database unavailable"}
@@ -372,7 +382,7 @@ async def ready(db: Session = Depends(get_db)):
     }
     optional = {
         "redis": {"ok": redis_available()},
-        "cohere_rerank": {"ok": bool(COHERE_API_KEY)},
+        "cohere_rerank": _rerank_check(),
         "indian_kanoon": {"ok": bool(INDIAN_KANOON_API_KEY)},
     }
     # Schema drift blocks traffic in production. In dev/test tables come from

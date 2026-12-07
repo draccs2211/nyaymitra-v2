@@ -19,6 +19,7 @@ import os
 import re
 import threading
 import time
+from datetime import datetime, timezone
 
 logger = logging.getLogger("nyaymitra.rag")
 
@@ -87,6 +88,8 @@ class HybridRAG:
         self.cohere_client = cohere.Client(COHERE_API_KEY) if COHERE_API_KEY else None
         self.rerank_model = COHERE_RERANK_MODEL
         self._rerank_disabled_until = 0.0   # set after a failure; avoids a failing call per query
+        self._rerank_last_error: Optional[Dict] = None   # {status, at} of the last failed rerank call
+        self.rerank_fallbacks = 0           # searches answered in RRF order although Cohere is configured
 
         # ── CANONICAL ID FIX ──────────────────────────────────────────────────
         # BM25 aur ChromaDB same canonical IDs use karenge
@@ -438,12 +441,34 @@ class HybridRAG:
             except Exception as e:
                 self._rerank_disabled_until = time.monotonic() + RERANK_DISABLE_SECONDS
                 status = getattr(e, "status_code", None)
+                self._rerank_last_error = {"status": status, "at": time.time()}
                 detail = getattr(e, "body", None) or str(e)
                 logger.warning("Cohere rerank failed (model=%s, status=%s): %s — RRF order used, "
                                "rerank paused %.0fs", self.rerank_model, status,
                                str(detail)[:200], RERANK_DISABLE_SECONDS)
 
+        if self.cohere_client:
+            self.rerank_fallbacks += 1
         return docs[:top_k]
+
+    def rerank_status(self) -> Dict:
+        """
+        Whether results are reranked right now (this process): "off" (no Cohere key), "ok", or "paused"
+        after a failed call (e.g. 429 when a trial key's monthly or per-minute limit is used up; answers
+        then use RRF order, lower quality). Shown to firm admins and in /ready so it is not silent.
+        """
+        if not self.cohere_client:
+            return {"state": "off", "model": self.rerank_model}
+        paused_for = max(0, round(self._rerank_disabled_until - time.monotonic()))
+        err = self._rerank_last_error or {}
+        return {
+            "state": "paused" if paused_for else "ok",
+            "model": self.rerank_model,
+            "paused_for_seconds": paused_for,
+            "last_error_status": err.get("status"),
+            "last_error_at": (datetime.fromtimestamp(err["at"], timezone.utc).isoformat() if err.get("at") else None),
+            "fallbacks_since_start": self.rerank_fallbacks,
+        }
 
     # ── Main Search ───────────────────────────────────────────────────────────
 
