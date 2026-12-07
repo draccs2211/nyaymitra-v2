@@ -290,13 +290,35 @@ def _durations(text: str):
     return out
 
 
+_ORD_SMALL = {w: i for i, w in enumerate(
+    "first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth thirteenth fourteenth "
+    "fifteenth sixteenth seventeenth eighteenth nineteenth".split(), 1)}
+_ORD_TENS = {w: 10 * i for i, w in enumerate(
+    "twentieth thirtieth fortieth fiftieth sixtieth seventieth eightieth ninetieth".split(), 2)}
+_ORDINAL_RE = re.compile(
+    rf"\b(?:(?:({'|'.join(_TENS)})[\s-]+)?({'|'.join(_ORD_SMALL)})|({'|'.join(_ORD_TENS)})|(\d{{1,3}})(?:st|nd|rd|th))"
+    r"\s+(day|month|year)s?\b", re.IGNORECASE)
+
+
+def _ordinal_periods(text: str) -> set:
+    """{(number, unit)} for 'the seventh day', 'the 30th day', 'the twenty-first day' in a source: an answer's
+    'within 7 days' restates Code on Wages s.17 'before the expiry of the seventh day' (answer eval 2026-12-07)."""
+    out = set()
+    for m in _ORDINAL_RE.finditer(text or ""):
+        tens, small, ord_tens, digits, unit = (g.lower() if g else g for g in m.groups())
+        n = int(digits) if digits else (_ORD_TENS[ord_tens] if ord_tens else _TENS.get(tens, 0) + _ORD_SMALL[small])
+        out.add((str(n), unit))
+    return out
+
+
 def find_unverified_durations(texts: Iterable[str], allowed_text: str) -> List[str]:
     """
     Durations ("15 days", "3-6 months", "30 दिनों") in `texts` that appear nowhere in
     `allowed_text` (the sources plus what the user told us). Guessed time limits are a
-    legal risk: a wrong limitation period can cost the client the claim.
+    legal risk: a wrong limitation period can cost the client the claim. An ordinal in the
+    sources ("the seventh day") allows the same number of days.
     """
-    allowed = set()
+    allowed = _ordinal_periods(allowed_text)
     for _, pairs in _durations(allowed_text):
         allowed |= pairs
     out: List[str] = []

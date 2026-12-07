@@ -55,6 +55,23 @@ class TestDurations:
         assert find_unverified_durations(["within 15 days"], "within thirty days") == ["15 days"]
         assert find_unverified_durations(["within fifteen days"], "within thirty days") == ["15 days"]
 
+    @pytest.mark.parametrize("answer, sources", [
+        # answer eval 2026-12-07 (wages-en): Code on Wages s.17
+        ("Monthly wages must be paid within seven days of the succeeding month.",
+         "before the expiry of the seventh day of the succeeding month"),
+        ("within 7 days", "on or before the 7th day"),
+        ("within 30 days", "before the thirtieth day"),
+        ("within 21 days", "by the twenty-first day"),
+        ("within 2 months", "before the end of the second month"),
+    ])
+    def test_ordinals_in_sources_count(self, answer, sources):
+        assert find_unverified_durations([answer], sources) == []
+
+    def test_ordinals_compared_by_value(self):
+        assert find_unverified_durations(["within 10 days"], "the seventh day") == ["10 days"]
+        assert find_unverified_durations(["within 7 days"], "the seventh month") == ["7 days"]
+        assert find_unverified_durations(["within 2 days"], "a second appeal") == ["2 days"]
+
     def test_numbers_without_units_ignored(self):
         assert find_unverified_durations(["Section 318 and Rs 50,000; step 3."], SOURCES) == []
 
