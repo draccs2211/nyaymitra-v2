@@ -633,6 +633,7 @@ class ResearchOutput(_Base):
     ipc_sections: List[RetrievedDoc] = Field(default_factory=list)
     cited_sections: List[RetrievedDoc] = Field(default_factory=list)     # exact text of user-cited provisions
     unresolved_provisions: List[str] = Field(default_factory=list)       # cited but not in the corpus
+    referenced_sections: List[RetrievedDoc] = Field(default_factory=list)  # sections those provisions refer to
     source_status: Dict[str, SourceStatus] = Field(default_factory=dict)
     case_documents: List[CaseDocExcerpt] = Field(default_factory=list)  # passages of the case's files
 

@@ -41,6 +41,7 @@ class NyayMitraState(TypedDict):
     cited_provisions: List[Dict[str, Any]]   # [{act, section}] the user explicitly cites (orchestrator)
     cited_sections: List[Dict[str, Any]]     # corpus text of those provisions (research, exact lookup)
     unresolved_provisions: List[str]         # cited provisions not found in the corpus
+    referenced_sections: List[Dict[str, Any]]  # same-Act sections the prompt's provisions refer to (research)
     # Passages of the case's uploaded files relevant to the question: client evidence, NOT law
     # (never part of the citation guard's allowed context). [{ref, file_id, page_no, text}]
     case_documents: List[Dict[str, Any]]
@@ -117,6 +118,7 @@ def initial_state(**overrides) -> NyayMitraState:
         "cited_provisions": [],
         "cited_sections": [],
         "unresolved_provisions": [],
+        "referenced_sections": [],
         "case_documents": [],
         "source_status": {},
         "case_analysis": {},

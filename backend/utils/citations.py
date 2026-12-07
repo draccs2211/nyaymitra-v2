@@ -312,7 +312,7 @@ def find_unverified_durations(texts: Iterable[str], allowed_text: str) -> List[s
 def research_context(state: dict) -> str:
     """Text a generated answer may cite from: corpus results (with their Act titles), statutory refs, case snippets."""
     docs = list(state.get("research_results", [])) + list(state.get("ipc_sections", [])) \
-        + list(state.get("cited_sections", []))
+        + list(state.get("cited_sections", [])) + list(state.get("referenced_sections", []))
     parts = []
     for r in docs:
         act = (r.get("metadata") or {}).get("act")

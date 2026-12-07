@@ -175,9 +175,15 @@ def prompt_cited_docs(state: NyayMitraState) -> list:
     return [s for chunks in list(per_provision.values())[:MAX_CITED_PROVISIONS] for s in chunks[:2]]
 
 
+def prompt_referenced_docs(state: NyayMitraState) -> list:
+    """Sections the retrieved provisions refer to (research, `provisions.referenced_sections`), each cut."""
+    return [{**d, "content": (d.get("content") or "")[:MAX_RESEARCH_CHUNK_CHARS]}
+            for d in state.get("referenced_sections", [])]
+
+
 def context_documents(state: NyayMitraState) -> list:
-    """Every corpus document the answer was grounded on: cited provisions first, then retrieved ones."""
-    return prompt_cited_docs(state) + prompt_research_docs(state)
+    """Every corpus document the answer was grounded on: cited provisions, retrieved ones, the sections they refer to."""
+    return prompt_cited_docs(state) + prompt_research_docs(state) + prompt_referenced_docs(state)
 
 
 def case_documents_block(state: NyayMitraState) -> str:
@@ -209,6 +215,12 @@ def _build_prompt(state: NyayMitraState) -> str:
         context_parts.append("\nRelevant Legal Information:")
         for result in retrieved:
             context_parts.append(f"- {source_tags(result.get('metadata'))}{result.get('content', '')}")
+    referenced = prompt_referenced_docs(state)
+    if referenced:
+        context_parts.append("\nSections the provisions above refer to (same Act, official text):")
+        for d in referenced:
+            context_parts.append(f"- (referred to by {d.get('referenced_by', 'a provision above')}) "
+                                 f"{source_tags(d.get('metadata'))}{d.get('content', '')}")
     cited = prompt_cited_docs(state)
     unresolved = state.get("unresolved_provisions", [])
     if cited or unresolved:

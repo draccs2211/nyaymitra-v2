@@ -87,6 +87,55 @@ def section_chunks(act: str, section: str, docs: List[dict]) -> List[dict]:
     return sorted(hits, key=part)
 
 
+# "section 4", "sections 9", "sub-section (2) of section 5" -> "4", "9", "5". A reference followed by
+# "of the ..." / "of that ..." names another Act ("section 125 of the Code of Criminal Procedure") and is
+# skipped; "of this Act" is the same Act. Footnote forms ("s. 8") are not read.
+_SECTION_REF = re.compile(r"(?i)\bsections?\s+(\d{1,3}[a-z]{0,2})\b((?:\s*\(\w{1,4}\))*)(\s*,?\s*of\s+(?:the|that)\b)?")
+MAX_REFERENCED_SECTIONS = 2
+
+
+def section_references(text: str) -> List[str]:
+    """Section numbers of the same Act that a provision's text refers to, in order, without repeats."""
+    out: List[str] = []
+    for m in _SECTION_REF.finditer(text or ""):
+        number = m.group(1).upper()
+        if not m.group(3) and number not in out:
+            out.append(number)
+    return out
+
+
+def referenced_sections(shown: List[dict], docs: List[dict], exclude: List[dict] = (),
+                        limit: int = MAX_REFERENCED_SECTIONS) -> List[dict]:
+    """
+    Sections of the same Act that the statute sections in `shown` refer to by number (e.g. Senior Citizens
+    Act s.5(1): "An application for maintenance under section 4") anywhere in the section's corpus text,
+    as their first chunk from the corpus
+    `docs`, tagged source "reference" and referenced_by. A section already in `shown` or `exclude` is skipped,
+    so is one not in the corpus (nothing is guessed). Found 2026-12-07: s.5 reached the answer, s.4 not.
+    """
+    have = {((d.get("metadata") or {}).get("act"), normalize_section((d.get("metadata") or {}).get("section", "")))
+            for d in list(shown) + list(exclude)}
+    out: List[dict] = []
+    for d in shown:
+        m = d.get("metadata") or {}
+        if m.get("doc_type") != "statute_section" or not m.get("act") or not m.get("section"):
+            continue
+        # the whole section, not just the chunk shown: s.5 has 8 parts and "under section 4" is in part 1
+        whole = section_chunks(m["act"], normalize_section(m["section"]), docs)
+        text = "\n".join(c.get("content", "") for c in whole) or d.get("content", "")
+        for number in section_references(text):
+            key = (m["act"], normalize_section(number))
+            if key in have:
+                continue
+            have.add(key)
+            chunks = section_chunks(m["act"], key[1], docs)
+            if chunks:
+                out.append({**chunks[0], "source": "reference", "referenced_by": f"s.{m['section']}"})
+                if len(out) >= limit:
+                    return out
+    return out
+
+
 def lookup_cited(provisions: List[dict], docs: List[dict]) -> Tuple[List[dict], List[str]]:
     """-> (chunks of every resolved provision, 'Act s.N' labels that are not in the corpus)."""
     corpus_acts = sorted({(d.get("metadata") or {}).get("act", "") for d in docs} - {""})
