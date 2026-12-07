@@ -214,6 +214,36 @@ class TestVersioning:
         monkeypatch.setattr(analysis, "SYSTEM_PROMPT", analysis.SYSTEM_PROMPT + " ")
         assert versioning.pipeline_fingerprint() != before
 
+    def test_retrieval_settings_change_fingerprint(self, monkeypatch):
+        from backend import config, versioning
+        before = versioning.pipeline_fingerprint()
+        monkeypatch.setattr(config, "COHERE_RERANK_MODEL", "rerank-v5.0-fast")
+        assert versioning.pipeline_fingerprint() != before
+        monkeypatch.undo()
+        monkeypatch.setattr(config, "NEIGHBOUR_SECTIONS", 0)
+        assert versioning.pipeline_fingerprint() != before
+
+    def test_answer_code_change_changes_fingerprint(self, monkeypatch):
+        import inspect
+        from backend import versioning
+        before = versioning.pipeline_fingerprint()
+        real = inspect.getsource
+        monkeypatch.setattr(versioning.inspect, "getsource",
+                            lambda m: real(m) + ("\n# edit" if m.__name__ == "backend.agents.research" else ""))
+        versioning.code_fingerprint.cache_clear()
+        try:
+            assert versioning.pipeline_fingerprint() != before
+        finally:
+            monkeypatch.undo()
+            versioning.code_fingerprint.cache_clear()
+        assert versioning.pipeline_fingerprint() == before
+
+    def test_answer_modules_exist(self):
+        import importlib
+        from backend import versioning
+        for name in versioning.ANSWER_MODULES:
+            importlib.import_module(name)
+
     def test_corpus_fingerprint_cached_and_resettable(self, monkeypatch):
         from backend import versioning
         from backend.rag.hybrid_search import hybrid_rag
