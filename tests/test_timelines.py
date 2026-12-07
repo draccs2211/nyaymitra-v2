@@ -17,7 +17,7 @@ SOURCES = ("Section 70. ... the worker has been given one month's notice in writ
 class TestDurations:
     @pytest.mark.parametrize("answer, flagged", [
         ("Legal notice can be sent within 1 week; expect a response within 15 days. "
-         "If no response, file a complaint within 1 month.", ["1 week", "15 days", "1 month"]),
+         "If no response, file a complaint within 2 months.", ["1 week", "15 days", "2 months"]),
         ("Approximately 3-6 months for filing a complaint and potential resolution.", ["3-6 months"]),
         ("कानूनी नोटिस भेजने के बाद 15-30 दिन, शिकायत दर्ज करने में 1-2 महीने लग सकते हैं।", ["15-30 दिन", "1-2 महीने"]),
     ])
@@ -38,6 +38,22 @@ class TestDurations:
 
     def test_range_needs_both_ends(self):
         assert find_unverified_durations(["within 30-45 days"], SOURCES) == ["30-45 days"]
+
+    @pytest.mark.parametrize("answer, sources", [
+        ("Send the notice within 30 days of the bank's memo.", "within thirty days of the receipt of information"),
+        ("Resided in the district for at least 30 days.", "has resided for a period of not less than thirty days"),
+        ("Bail if not charge-sheeted within 180 days.", "a period of one hundred and eighty days"),
+        ("within thirty days", "within 30 days"),                       # words in the answer, digits in the source
+        ("within 21 days", "within twenty-one days"),
+        ("1 month's notice", SOURCES),                                  # "one month's notice" in SOURCES
+    ])
+    def test_number_words_in_statutes_count(self, answer, sources):
+        # statutes write time limits in words (answer eval 2026-12-07: "30 days" flagged against SMA s.5)
+        assert find_unverified_durations([answer], sources) == []
+
+    def test_number_words_still_compared_by_value(self):
+        assert find_unverified_durations(["within 15 days"], "within thirty days") == ["15 days"]
+        assert find_unverified_durations(["within fifteen days"], "within thirty days") == ["15 days"]
 
     def test_numbers_without_units_ignored(self):
         assert find_unverified_durations(["Section 318 and Rs 50,000; step 3."], SOURCES) == []

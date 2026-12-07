@@ -256,10 +256,34 @@ _DURATION_RE = re.compile(
 )
 
 
+_SMALL = {w: i for i, w in enumerate(
+    "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen "
+    "sixteen seventeen eighteen nineteen".split())}
+_TENS = {w: 10 * i for i, w in enumerate("twenty thirty forty fifty sixty seventy eighty ninety".split(), 2)}
+_NUM_WORD = "|".join(sorted(list(_SMALL) + list(_TENS) + ["hundred"], key=len, reverse=True))
+_NUM_WORDS_RE = re.compile(rf"\b(?:{_NUM_WORD})(?:(?:\s+|-)(?:and\s+)?(?:{_NUM_WORD}))*\b", re.IGNORECASE)
+
+
+def _number_words_to_digits(text: str) -> str:
+    """'thirty days' -> '30 days', 'one hundred and eighty days' -> '180 days', 'twenty-one' -> '21':
+    statutes write time limits in words, answers usually in digits."""
+    def value(m: re.Match) -> str:
+        total = 0
+        for w in re.split(r"[\s-]+", m.group(0).lower()):
+            if w == "and":
+                continue
+            if w == "hundred":
+                total = max(total, 1) * 100
+            else:
+                total += _SMALL.get(w, 0) + _TENS.get(w, 0)
+        return str(total)
+    return _NUM_WORDS_RE.sub(value, text or "")
+
+
 def _durations(text: str):
-    """[(as written, {(number, unit), ...})] for every duration in `text`."""
+    """[(as written, {(number, unit), ...})] for every duration in `text` (number words read as digits)."""
     out = []
-    for m in _DURATION_RE.finditer(text or ""):
+    for m in _DURATION_RE.finditer(_number_words_to_digits(text)):
         unit = _UNITS[m.group(3).lower()]
         nums = {m.group(1)} | ({m.group(2)} if m.group(2) else set())
         out.append((m.group(0).strip(), {(n.lstrip("0") or "0", unit) for n in nums}))
