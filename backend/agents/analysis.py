@@ -66,6 +66,10 @@ Rules:
   documents (dates, amounts, documents, who did what, where). Write them as short statements, not
   questions (questions go in questions_for_lawyer, open legal points in uncertainties). This applies
   to Hindi answers too ("अनुपलब्ध तथ्य").
+- When a provision lists alternative categories or conditions ((a), (b), (c) ... or "or"), a person who
+  falls in one category qualifies under it without meeting the conditions of another category. Never
+  merge conditions from different categories into one requirement (e.g. do not apply an income limit
+  stated for one category to a category listed separately); state each category's own conditions.
 - Write all values in the user's language (Hindi in Devanagari for "hi"; English for "en" and "hinglish").
 - Be concise and practical."""
 

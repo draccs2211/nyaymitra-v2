@@ -289,6 +289,12 @@ class TestAnalysisOutput:
         assert "NEVER give a verdict" in SYSTEM_PROMPT
         assert not any(f in schemas.AnalysisLLMOutput.model_fields for f in ("case_strength", "verdict"))
 
+    def test_prompt_keeps_alternative_categories_apart(self):
+        # answer eval 2026-12-07 (lsa12-hi): the answer applied an income limit to a woman's legal aid,
+        # although LSA s.12 lists women as a category of their own
+        from backend.agents.analysis import SYSTEM_PROMPT
+        assert "merge conditions from different categories" in SYSTEM_PROMPT
+
 
 # ─── Drafting / Referral / Verification ──────────────────────────────────────
 
