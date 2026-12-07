@@ -151,51 +151,8 @@ async def get_case_details(tid: str) -> dict:
         return {"status": "error", "message": str(e)}
 
 
-@mcp.tool()
-async def check_case_validity(citation: str) -> dict:
-    """
-    Check if a case citation is valid and not overruled.
-
-    Args:
-        citation: Case citation string e.g. "AIR 2020 SC 123"
-    """
-    cache_key = make_key("kanoon_validity", citation)
-    cached = cache_get_json(cache_key)
-    if cached:
-        return cached
-
-    try:
-        search_result = await search_case_laws(
-            query=citation,
-            max_results=3
-        )
-
-        if search_result.get("results"):
-            output = {
-                "status": "found",
-                "citation": citation,
-                "cases": search_result["results"],
-                "validity": "Please verify on official court website",
-                "official_sources": {
-                    "Supreme Court": "main.sci.gov.in",
-                    "Allahabad HC": "allahabadhighcourt.in",
-                    "eCourts": "ecourts.gov.in"
-                },
-                "disclaimer": "⚠️ Indian Kanoon cannot confirm if a case is overruled. Always verify from official sources."
-            }
-        else:
-            output = {
-                "status": "not_found",
-                "citation": citation,
-                "message": "Citation not found in Indian Kanoon database",
-                "disclaimer": "Please verify directly on official court websites."
-            }
-
-        cache_set_json(cache_key, output, KANOON_CACHE_TTL)
-        return output
-
-    except Exception as e:
-        return {"status": "error", "message": str(e)}
+# No "is this case still good law" tool: Indian Kanoon search cannot tell whether a judgment was
+# overruled, and a tool named check_case_validity (removed 2026-12-07, never called) suggested it could.
 
 
 if __name__ == "__main__":

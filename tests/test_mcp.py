@@ -291,3 +291,14 @@ class TestIndianKanoonRequests:
         ik, sent = kanoon
         await ik.get_case_details("123")
         assert sent[0]["method"] == "POST" and sent[0]["url"].endswith("/doc/123/")
+
+
+def test_kanoon_server_claims_no_validity_check():
+    """Indian Kanoon is discovery only: no tool may claim to tell whether a case is still good law."""
+    import inspect
+    from backend.mcp_servers import indiankanoon_mcp as ik
+    assert not hasattr(ik, "check_case_validity")
+    source = inspect.getsource(ik).lower()
+    for line in source.splitlines():
+        if "overruled" in line:
+            assert "cannot" in line or "removed" in line or line.strip().startswith("#"), line
