@@ -40,6 +40,8 @@ class TestMetadata:
             "The Payment of Wages Act, 1936": ("2025-11-21", "The Code on Wages, 2019"),
             "The Industrial Disputes Act, 1947": ("2025-11-21", "The Industrial Relations Code, 2020"),
             "The Indian Penal Code, 1860": ("2024-07-01", "The Bharatiya Nyaya Sanhita, 2023"),
+            # BNSS s.531(1); found 2026-12-07: the senior-en answer listed CrPC s.125 as a current source
+            "The Code of Criminal Procedure, 1973": ("2024-07-01", "The Bharatiya Nagarik Suraksha Sanhita, 2023"),
             "The Uttar Pradesh Urban Buildings (Regulation of Letting, Rent and Eviction) Act, 1972":
                 ("2021-01-11", "The Uttar Pradesh Regulation of Urban Premises Tenancy Act, 2021"),
         }
@@ -92,3 +94,19 @@ class TestPrompt:
 def test_sources_label_says_repealed():
     assert source_label(IDA) == ("Guidance: Wrongful termination — Industrial Disputes Act, 1947 "
                                  "(repealed 2025-11-21; replaced by Industrial Relations Code, 2020)")
+
+
+def test_crpc_summaries_name_bnss_sections_that_exist():
+    """The repeal notes of the CrPC summaries point to BNSS sections present in the corpus."""
+    import re
+    rows = [json.loads(line) for line in
+            Path("data/legal_corpus/curated_summaries.jsonl").read_text(encoding="utf-8").splitlines()]
+    bnss = Path("data/legal_corpus/bnss_2023.md").read_text(encoding="utf-8")
+    crpc = [r for r in rows if r["metadata"].get("act") == "The Code of Criminal Procedure, 1973"]
+    assert len(crpc) == 3
+    for r in crpc:
+        note = r["content"].split("[Repealed from 01-07-2024")[1]
+        numbers = re.findall(r"\b(\d{3})\b", note.split("Current provision")[1])
+        assert numbers
+        for n in numbers:
+            assert f"\n## Section {n} — " in bnss, n
