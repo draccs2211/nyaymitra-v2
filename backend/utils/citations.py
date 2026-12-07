@@ -332,7 +332,11 @@ def find_unverified_durations(texts: Iterable[str], allowed_text: str) -> List[s
 # ── the context answers may cite from ──────────────────────────────────────────
 
 def research_context(state: dict) -> str:
-    """Text a generated answer may cite from: corpus results (with their Act titles), statutory refs, case snippets."""
+    """
+    Text a generated answer may cite from: corpus results (with their Act titles), statutory refs, user-cited
+    and referenced sections. Indian Kanoon snippets are left out: a section number in a two-line headline of a
+    judgment is not the statute's text, so it must not make that section "verified" (Kanoon = discovery only).
+    """
     docs = list(state.get("research_results", [])) + list(state.get("ipc_sections", [])) \
         + list(state.get("cited_sections", [])) + list(state.get("referenced_sections", []))
     parts = []
@@ -341,5 +345,4 @@ def research_context(state: dict) -> str:
         if act:
             parts.append(f"Source: {act}.")
         parts.append(r.get("content", ""))
-    parts += [c.get("snippet", "") for c in state.get("kanoon_cases", [])]
     return "\n".join(p for p in parts if p)

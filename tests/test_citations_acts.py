@@ -89,6 +89,17 @@ def test_research_context_includes_act_titles():
     assert "Source: The Industrial Relations Code, 2020." in research_context(state)
 
 
+def test_case_law_snippets_do_not_verify_sections():
+    """A judgment's headline naming 'section 138' is not the statute: the guard still flags it (Kanoon = discovery)."""
+    from backend.utils.citations import find_unverified_citations
+    state = initial_state(kanoon_cases=[{
+        "title": "A v B", "court": "Supreme Court", "url": "https://indiankanoon.org/doc/1/",
+        "snippet": "complaint under section 138 of the Negotiable Instruments Act within 30 days"}])
+    context = research_context(state)
+    assert "section 138" not in context
+    assert find_unverified_citations(["File a complaint under Section 138."], context) == ["138"]
+
+
 def test_analysis_flags_act_missing_from_sources(monkeypatch):
     from backend.agents import analysis
     monkeypatch.setattr(analysis, "OpenAI", fake_openai(analysis_json(
