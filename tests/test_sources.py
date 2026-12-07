@@ -6,7 +6,8 @@ import json
 
 import pytest
 
-from backend.agents.analysis import MAX_RESEARCH_DOCS, context_documents
+from backend.agents.analysis import (MAX_RESEARCH_CHUNK_CHARS, MAX_RESEARCH_DOCS, context_documents,
+                                     prompt_research_docs)
 from backend.agents.verification import MAX_SOURCES, build_sources_list, source_label
 from backend.state import initial_state
 from tests.test_agent_outputs import analysis_json, fake_openai
@@ -68,6 +69,25 @@ class TestContextDocuments:
                  for i in range(3)]                          # 3 chunks of one provision -> first 2 used
         docs = context_documents(initial_state(research_results=research, cited_sections=cited))
         assert [d["id"] for d in docs] == ["d100", "d101"] + [f"d{i}" for i in range(MAX_RESEARCH_DOCS)]
+
+    def test_chunks_of_one_section_take_one_place(self):
+        # answer eval 2026-12-07: two chunks of BNSS s.144 pushed the Senior Citizens Act out of the prompt
+        bnss = {**STATUTE, "act": "Bharatiya Nagarik Suraksha Sanhita, 2023", "section": "144"}
+        sca = {**STATUTE, "act": "Maintenance and Welfare of Parents and Senior Citizens Act, 2007"}
+        research = [doc(1, doc_type="legal_guidance", topic="maintenance"),
+                    {**doc(2, **bnss), "content": "part one " + "x" * 500},
+                    {**doc(3, **bnss), "content": "part two"},
+                    doc(4, **{**sca, "section": "5"}), doc(5, **{**sca, "section": "4"})]
+        docs = prompt_research_docs(initial_state(research_results=research))
+        assert [d["id"] for d in docs] == ["d1", "d2", "d4"]
+        assert docs[1]["content"] == "part one " + "x" * (MAX_RESEARCH_CHUNK_CHARS - 9) + "\npart two"
+        labels = build_sources_list([], context_documents(initial_state(research_results=research)))
+        assert len(labels) == len(set(labels)) == 3
+
+    def test_documents_without_section_are_not_merged(self):
+        research = [doc(i, doc_type="legal_guidance", topic="same") for i in range(4)]
+        docs = prompt_research_docs(initial_state(research_results=research))
+        assert [d["id"] for d in docs] == ["d0", "d1", "d2"]
 
 
 @pytest.mark.asyncio

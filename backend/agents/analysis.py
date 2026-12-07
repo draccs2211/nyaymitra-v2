@@ -130,14 +130,33 @@ def source_tags(metadata: dict) -> str:
     return tags
 
 
-MAX_RESEARCH_DOCS = 3          # retrieved documents put into the analysis prompt
+MAX_RESEARCH_DOCS = 3          # retrieved provisions put into the analysis prompt
+MAX_RESEARCH_CHUNK_CHARS = 400  # per retrieved chunk
 MAX_CASE_DOC_CHARS = 600       # per passage of the client's files
 MAX_CITED_PROVISIONS = 4       # user-cited provisions, first 2 chunks of each
 
 
+def _provision_key(doc: dict):
+    m = doc.get("metadata") or {}
+    return (m.get("act"), m.get("section")) if m.get("act") and m.get("section") else doc.get("id")
+
+
 def prompt_research_docs(state: NyayMitraState) -> list:
-    """The retrieved documents the analysis prompt is given."""
-    return list(state.get("research_results", []))[:MAX_RESEARCH_DOCS]
+    """
+    The retrieved provisions the analysis prompt is given: the first MAX_RESEARCH_DOCS distinct ones in
+    rank order, the retrieved chunks of one section joined into one entry (each chunk cut to
+    MAX_RESEARCH_CHUNK_CHARS). Chunks used to count one each, so two parts of BNSS s.144 pushed the
+    Senior Citizens Act out of the prompt (answer eval 2026-12-07).
+    """
+    merged: dict = {}
+    for doc in state.get("research_results", []):
+        key = _provision_key(doc)
+        text = (doc.get("content") or "")[:MAX_RESEARCH_CHUNK_CHARS]
+        if key in merged:
+            merged[key]["content"] += "\n" + text
+        elif len(merged) < MAX_RESEARCH_DOCS:
+            merged[key] = {**doc, "content": text}
+    return list(merged.values())
 
 
 def prompt_cited_docs(state: NyayMitraState) -> list:
@@ -182,7 +201,7 @@ def _build_prompt(state: NyayMitraState) -> str:
     if retrieved:
         context_parts.append("\nRelevant Legal Information:")
         for result in retrieved:
-            context_parts.append(f"- {source_tags(result.get('metadata'))}{result.get('content', '')[:400]}")
+            context_parts.append(f"- {source_tags(result.get('metadata'))}{result.get('content', '')}")
     cited = prompt_cited_docs(state)
     unresolved = state.get("unresolved_provisions", [])
     if cited or unresolved:
