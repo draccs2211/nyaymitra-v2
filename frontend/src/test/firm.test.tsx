@@ -57,6 +57,26 @@ describe("Firm page", () => {
     expect(screen.queryByText(/Search ranking/)).toBeNull();
   });
 
+  it("warns when Indian Kanoon refused the last case-law search", async () => {
+    mockAuth(admin);
+    mockApi();
+    vi.spyOn(api, "firm").mockResolvedValue({ ...summary, reranker: { state: "ok" },
+      case_law_search: { state: "refused", last_error_at: "2026-12-09T10:00:00+00:00" } });
+    render(<MemoryRouter><Firm /></MemoryRouter>);
+    const note = await screen.findByRole("status");
+    expect(note.textContent).toContain("refused the last request");
+    expect(note.textContent).toContain("prepaid balance");
+  });
+
+  it("says nothing about case-law search when it works", async () => {
+    mockAuth(admin);
+    mockApi();
+    vi.spyOn(api, "firm").mockResolvedValue({ ...summary, reranker: { state: "ok" }, case_law_search: { state: "ok" } });
+    render(<MemoryRouter><Firm /></MemoryRouter>);
+    expect(await screen.findByText("Sharma & Co")).toBeTruthy();
+    expect(screen.queryByText(/Case-law search/)).toBeNull();
+  });
+
   it("shows usage and members; cannot change own role", async () => {
     mockAuth(admin);
     mockApi();

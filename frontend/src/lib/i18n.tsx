@@ -178,6 +178,9 @@ const en = {
     `Search ranking is paused${limit ? " (the reranker's usage limit was reached)" : " (the reranker returned an error)"}. ` +
     `Answers still work but find the right section less often. Next try in about ${minutes} min.`,
   rerankOff: "Search ranking is off (no reranker key): answers find the right section less often.",
+  caseLawRefused: "Case-law search (Indian Kanoon) refused the last request: check the API token and the prepaid balance. Answers still work, without related judgments.",
+  caseLawError: "The last case-law search (Indian Kanoon) failed. Answers still work, without related judgments; it is tried again with the next question.",
+  caseLawOff: "Case-law search is off (no Indian Kanoon key): answers come without related judgments.",
   inviteColleague: "Invite a colleague",
   role: "Role",
   roles: { associate: "Associate", senior: "Senior", admin: "Admin" } as Record<string, string>,
@@ -547,6 +550,9 @@ const hi: Labels = {
     `खोज की रैंकिंग रुकी हुई है${limit ? " (रीरैंकर की उपयोग सीमा पूरी हो गई)" : " (रीरैंकर ने त्रुटि दी)"}। ` +
     `उत्तर मिलते रहेंगे, पर सही धारा कम बार ऊपर आएगी। लगभग ${minutes} मिनट में फिर कोशिश होगी।`,
   rerankOff: "खोज की रैंकिंग बंद है (रीरैंकर की key नहीं): सही धारा कम बार ऊपर आएगी।",
+  caseLawRefused: "केस-लॉ खोज (Indian Kanoon) ने पिछला अनुरोध अस्वीकार किया: API टोकन और प्रीपेड बैलेंस जाँचें। उत्तर मिलते रहेंगे, पर संबंधित निर्णयों के बिना।",
+  caseLawError: "पिछली केस-लॉ खोज (Indian Kanoon) विफल रही। उत्तर मिलते रहेंगे, पर संबंधित निर्णयों के बिना; अगले प्रश्न पर फिर कोशिश होगी।",
+  caseLawOff: "केस-लॉ खोज बंद है (Indian Kanoon की key नहीं): उत्तरों के साथ संबंधित निर्णय नहीं आएँगे।",
   inviteColleague: "सहकर्मी को आमंत्रित करें",
   role: "भूमिका",
   roles: { associate: "एसोसिएट", senior: "वरिष्ठ", admin: "एडमिन" },

@@ -372,3 +372,37 @@ def test_kanoon_server_claims_no_validity_check():
     for line in source.splitlines():
         if "overruled" in line:
             assert "cannot" in line or "removed" in line or line.strip().startswith("#"), line
+
+
+class TestCaseLawStatus:
+    """Last Indian Kanoon outcome for /ready and the firm admin page (a refused token or an empty
+    prepaid balance otherwise only shows under each answer)."""
+
+    def _run(self, research, monkeypatch, reply):
+        async def fake(server, tool, args=None, **kw):
+            if server == "indiankanoon":
+                return reply
+            return {"status": "not_found"}
+        monkeypatch.setattr(research, "call_tool", fake)
+        research.research_agent(make_state(user_query="x", search_terms_en="security deposit"))
+
+    def test_off_without_key(self, research):
+        assert research.case_law_status() == {"state": "off"}
+
+    def test_refused_then_ok(self, research, monkeypatch):
+        from backend.mcp_servers import indiankanoon_mcp as ik
+        monkeypatch.setattr(ik, "INDIAN_KANOON_API_KEY", "test-token")
+        monkeypatch.setattr(research, "_case_law_last", {})
+        self._run(research, monkeypatch, {"status": "error", "code": "auth_failed", "results": []})
+        s = research.case_law_status()
+        assert s["state"] == "refused" and "last_error_at" in s
+        self._run(research, monkeypatch, {"status": "success", "results": []})
+        s = research.case_law_status()
+        assert s["state"] == "ok" and "last_ok_at" in s and "last_error_at" not in s
+
+    def test_skipped_search_changes_nothing(self, research, monkeypatch):
+        from backend.mcp_servers import indiankanoon_mcp as ik
+        monkeypatch.setattr(ik, "INDIAN_KANOON_API_KEY", "test-token")
+        monkeypatch.setattr(research, "_case_law_last", {"last_error": "error", "last_error_at": "t"})
+        research.research_agent(make_state(user_query="x"))          # no search terms -> not searched
+        assert research.case_law_status()["state"] == "error"

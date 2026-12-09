@@ -369,6 +369,12 @@ export interface FirmSummary {
     last_error_status?: number | null;
     last_error_at?: string | null;
   };
+  /** Indian Kanoon case-law search, from its last search: "refused" = HTTP 403 (token or prepaid balance) */
+  case_law_search?: {
+    state: "ok" | "refused" | "error" | "off" | "unknown";
+    last_error_at?: string;
+    last_ok_at?: string;
+  };
 }
 
 export interface Member {

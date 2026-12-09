@@ -211,6 +211,11 @@ export function Firm() {
                   </p>
                 )}
                 {summary.reranker?.state === "off" && <p className="muted small">{t.rerankOff}</p>}
+                {summary.case_law_search?.state === "refused" && (
+                  <p className="alert alert-warn" role="status">{t.caseLawRefused}</p>
+                )}
+                {summary.case_law_search?.state === "error" && <p className="muted small">{t.caseLawError}</p>}
+                {summary.case_law_search?.state === "off" && <p className="muted small">{t.caseLawOff}</p>}
               </>
             )}
           </section>

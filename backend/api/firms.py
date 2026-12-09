@@ -140,6 +140,7 @@ def firm_summary(admin: User = Depends(require_firm_admin), db: Session = Depend
         "queries_today": int(usage[1] or 0),
         "daily_token_budget": DAILY_TOKEN_BUDGET,   # 0 = no limit
         "reranker": _reranker_summary(),
+        "case_law_search": _case_law_summary(),
     }
 
 
@@ -151,6 +152,15 @@ def _reranker_summary() -> dict:
     except Exception:
         return {"state": "unknown"}
     return {k: s.get(k) for k in ("state", "paused_for_seconds", "last_error_status", "last_error_at")}
+
+
+def _case_law_summary() -> dict:
+    """Indian Kanoon case-law search for the admin page: 'ok', 'refused', 'error', 'off' or 'unknown'."""
+    try:
+        from backend.agents.research import case_law_status
+        return case_law_status()
+    except Exception:
+        return {"state": "unknown"}
 
 
 @router.post("/users/{user_id}")

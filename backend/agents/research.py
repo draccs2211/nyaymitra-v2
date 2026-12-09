@@ -88,7 +88,39 @@ def case_law_query(state: NyayMitraState) -> str:
     return ""
 
 
+# Outcome of the last Indian Kanoon search in this process, for /ready and the firm admin page:
+# a refused token or an empty prepaid balance otherwise only shows as a line under each answer.
+_case_law_last: Dict[str, str] = {}
+
+
+def _note_case_law(status: str) -> None:
+    from datetime import datetime, timezone
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    if status == "ok":
+        _case_law_last.clear()
+        _case_law_last["last_ok_at"] = now
+    elif status in ("auth_failed", "error", "unavailable"):
+        _case_law_last.update(last_error=status, last_error_at=now)
+
+
+def case_law_status() -> Dict[str, str]:
+    """'off' (no key), 'refused' (last search: HTTP 403, token or balance), 'error' (last search failed
+    otherwise) or 'ok' (last search worked, or none yet), with the times of the last success/failure."""
+    from backend.mcp_servers.indiankanoon_mcp import INDIAN_KANOON_API_KEY
+    if not INDIAN_KANOON_API_KEY:
+        return {"state": "off"}
+    err = _case_law_last.get("last_error")
+    state = "refused" if err == "auth_failed" else "error" if err else "ok"
+    return {"state": state, **{k: v for k, v in _case_law_last.items() if k != "last_error"}}
+
+
 async def _search_case_law(query: str) -> Tuple[List[dict], str]:
+    cases, status = await _search_case_law_once(query)
+    _note_case_law(status)
+    return cases, status
+
+
+async def _search_case_law_once(query: str) -> Tuple[List[dict], str]:
     if not query:
         return [], "skipped"
     try:
