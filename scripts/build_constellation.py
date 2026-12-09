@@ -41,6 +41,7 @@ SHORT = {
     "The Special Marriage Act, 1954": "Special Marriage Act 1954",
     "The Maintenance and Welfare of Parents and Senior Citizens Act, 2007": "Senior Citizens Act 2007",
     "The Negotiable Instruments Act, 1881": "NI Act 1881",
+    "The Information Technology Act, 2000": "IT Act 2000",
 }
 
 

@@ -25,7 +25,7 @@ def key(n):
     m = re.match(r"(\d+)([A-Z]*)", n)
     return int(m.group(1)), m.group(2)
 
-def clean_lines(text):
+def clean_lines(text, quote_bars=False):
     out = []
     for ln in text.splitlines():
         s = ln.strip()
@@ -34,18 +34,21 @@ def clean_lines(text):
             continue
         if s.lower() in NOISE or re.fullmatch(r"\d{1,3}", s):  # watermark bits, page numbers
             continue
-        # some prints use U+2015 (horizontal bar) for the heading dash (Special Marriage Act 1954)
+        # some prints use U+2015 (horizontal bar) for the heading dash (Special Marriage Act 1954);
+        # others use it as an opening quote with U+2016 as the closing one (IT Act 2000 on India Code)
+        if quote_bars:
+            ln = ln.replace("\u2015", "\u201c").replace("\u2016", "\u201d")
         out.append(re.sub(r"\s+(od|aC|di)$", "", ln.rstrip()).replace("―", "—"))
     return out
 
-def read_lines(pdf, colon_headings=False):
+def read_lines(pdf, colon_headings=False, quote_bars=False):
     """pdftotext -layout text of `pdf`, cleaned, with wrapped section headings joined.
     colon_headings: the print writes 'N. Title : text' (a state gazette reprint) -> 'N. Title.—text'."""
     exe = os.environ.get("PDFTOTEXT", "pdftotext")
     # explicit UTF-8: with the Windows default code page a decode error silently yields stdout=None
     raw = subprocess.run([exe, "-layout", "-enc", "UTF-8", pdf, "-"], capture_output=True, text=True,
                          encoding="utf-8", errors="replace", check=True).stdout
-    lines = clean_lines(raw)
+    lines = clean_lines(raw, quote_bars)
     if colon_headings:
         lines = [re.sub(r"^(\s{0,12}\d{1,3}[A-Z]{0,2}\.\s+[A-Z][^:]{2,150}?)\s+:\s+", r"\1.—", ln)
                  for ln in lines]
@@ -79,8 +82,9 @@ def main():
     ap.add_argument("--jurisdiction", default="IN")
     ap.add_argument("--source-name", default="India Code (official text)")
     ap.add_argument("--colon-headings", action="store_true", help="headings written 'N. Title : text'")
+    ap.add_argument("--quote-bars", action="store_true", help="\u2015 and \u2016 are quote marks, not dashes")
     a = ap.parse_args()
-    lines = read_lines(a.pdf, a.colon_headings)
+    lines = read_lines(a.pdf, a.colon_headings, a.quote_bars)
 
     # expected sections = arrangement list (appears before the first body section)
     body_start = next((i for i, ln in enumerate(lines) if (m := SEC.match(ln)) and m.group(1) == "1"), 0)
