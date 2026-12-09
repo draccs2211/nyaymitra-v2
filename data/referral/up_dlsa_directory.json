@@ -427,10 +427,11 @@
   {
    "district": "Lucknow",
    "state": "Uttar Pradesh",
-   "secretary": "Kuwar Mitresh Singh Kushwaha",
-   "phone": "9451760600",
+   "secretary": null,
+   "phone": null,
+   "note": "Secretary and phone blank on the source page as of 2026-12-09 (page updated 2026-12-02); the 2026-11-26 entry was removed",
    "source_url": "https://uttarpradesh.nalsa.gov.in/dlsa-directory/",
-   "collected": "2026-11-26",
+   "collected": "2026-12-09",
    "verified_by_human": true
   },
   {

@@ -462,6 +462,14 @@ class TestReferralOutput:
         out = referral_agent(make_state(language="hi", district="Lucknow", jurisdiction="IN-UP"))
         assert "जिला विधिक सेवा प्राधिकरण" in out["final_response"]
 
+    def test_blank_secretary_shows_directory_only(self):
+        # Lucknow: secretary and phone blank on the official page (2026-12-09), so none is shown
+        from backend.agents.referral import referral_agent
+        out = referral_agent(make_state(district="Lucknow", jurisdiction="IN-UP"))
+        text = out["final_response"]
+        assert "Lucknow" in text and "Secretary:" not in text and "Phone:" not in text
+        assert "uttarpradesh.nalsa.gov.in/dlsa-directory" in text and "15100" in text
+
     def test_mcp_failure_falls_back(self, monkeypatch):
         from backend.agents import referral
 
