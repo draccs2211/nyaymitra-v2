@@ -84,9 +84,11 @@ Provided that the successor has ordinarily been living in the premises with the 
 (2) Where the premises is sub-let upon entering into a supplementary agreement to the existing tenancy agreement as referred to in sub-section (1), the landlord and tenant shall jointly inform the Rent Authority about the sub-tenancy within a period of two months from the date of execution of such agreement in the form specified in the First Schedule.
 
 ## Section 8 — Rent payable
+> Allahabad High Court (Division Bench), Writ-A No. 13349 of 2024, judgment of 21.08.2026 (2026:AHC:177234-DB), para 110: ss. 8, 9, 10, 38 and 42 of this Act declared ultra vires from that date (concluded proceedings not challenged are saved). Appeal/stay status not checked; do not apply this section as current law.
 The rent payable in respect of a premises shall be the rent agreed to between the landlord and the tenant in accordance with the terms of the tenancy agreement or as revised under section 9 or determined under section 10.
 
 ## Section 9 — Revision of rent
+> Allahabad High Court (Division Bench), Writ-A No. 13349 of 2024, judgment of 21.08.2026 (2026:AHC:177234-DB), para 110: ss. 8, 9, 10, 38 and 42 of this Act declared ultra vires from that date (concluded proceedings not challenged are saved). Appeal/stay status not checked; do not apply this section as current law.
 (1) The revision of rent between the landlord and the tenant shall be in accordance with the terms of the tenancy agreement.
 (2) Where, after the commencement of tenancy, the landlord has entered into an agreement in writing with the tenant prior to the commencement of the work and has incurred expenditure for carrying out improvement, addition or structural alteration in the premises occupied by the tenant, which does not include repairs necessary to be carried out under section 15, the landlord may increase the rent of the premises by an amount as agreed to between the landlord and the tenant, and such increase in rent shall become effective from one month after the completion of such work.
 (3) Subject to any agreement in writing, where the premises have been let out before the commencement of this Act, the rent thereof shall be liable to be revised for a further period of two years from the commencement of this Act, according to the formula indicated below:-
@@ -103,6 +105,7 @@ Provided that if there was no tenancy agreement before the commencement of this 
 (6) No arrears of aforesaid enhanced rent shall be payable or recoverable for the period prior to commencement of this Act.
 
 ## Section 10 — Rent Authority to determine the revised rent in case of dispute
+> Allahabad High Court (Division Bench), Writ-A No. 13349 of 2024, judgment of 21.08.2026 (2026:AHC:177234-DB), para 110: ss. 8, 9, 10, 38 and 42 of this Act declared ultra vires from that date (concluded proceedings not challenged are saved). Appeal/stay status not checked; do not apply this section as current law.
 (1) In case of any dispute between the landlord and the tenant regarding revision of Rent, the Rent Authority may, on an application made by the landlord or tenant, determine the revised rent and other charges payable by the tenant and also fix the date from which such revised rent becomes payable.
 (2) In determining the rent to be revised, the Rent Authority may be guided by the prevailing market rent in the surrounding areas let out on rent.
 (3) Once a determination under this section has been made, no application for fresh determination shall lie for a period of one year after the said determination.
@@ -331,6 +334,7 @@ Provided that no applicant shall obtain help of the police unless he pays such c
 The State Government may determine the nature and categories of officers and other employees as it considers necessary and appoint such officers and other employees for the efficient discharge of their functions under this Act.
 
 ## Section 38 — Jurisdiction of Civil Courts barred in respect of certain matters
+> Allahabad High Court (Division Bench), Writ-A No. 13349 of 2024, judgment of 21.08.2026 (2026:AHC:177234-DB), para 110: ss. 8, 9, 10, 38 and 42 of this Act declared ultra vires from that date (concluded proceedings not challenged are saved). Appeal/stay status not checked; do not apply this section as current law.
 (1) Save as otherwise provided in this Act, no Civil Court shall entertain any suit or proceeding in so far as it relates to the provisions of this Act.
 (2) The jurisdiction of the Rent Authority shall be limited to tenancy agreement submitted to it as specified in the First Schedule and shall not extend to the question of title or ownership of premises.
 
@@ -346,6 +350,7 @@ Every officer and staff of Rent Authority and Rent Tribunal appointed under this
 The provisions of sections 4, 5 and 12 of the Limitation Act, 1963 (Act no. 36 of 1963) shall mutatis mutandis apply to all proceedings under this Act.
 
 ## Section 42 — Overriding effect
+> Allahabad High Court (Division Bench), Writ-A No. 13349 of 2024, judgment of 21.08.2026 (2026:AHC:177234-DB), para 110: ss. 8, 9, 10, 38 and 42 of this Act declared ultra vires from that date (concluded proceedings not challenged are saved). Appeal/stay status not checked; do not apply this section as current law.
 The provisions of this Act shall have effect notwithstanding anything inconsistent therewith contained in any other law of the State of Uttar Pradesh for the time being in force.
 
 ## Section 43 — Protection of action taken in good faith

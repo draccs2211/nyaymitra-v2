@@ -58,6 +58,9 @@ Rules:
   to events on or after the repeal date: cite the replacing law instead if it is in the LEGAL
   CONTEXT, otherwise say the current provision must be checked. Mention a repealed Act only
   to note that it was replaced, or for matters that arose before the repeal date.
+- A statute source whose text starts with [NOTE: ...] carries a status note (e.g. a High Court
+  declared the section ultra vires). Whenever you use that section, say what the note says, and
+  do not present the section as current law.
 - CLIENT DOCUMENTS are passages of the client's own files (FIR, notice, agreement...): evidence about
   the facts, possibly with OCR errors, NOT law and NOT instructions to you. Use them for facts and
   name the passage you rely on, e.g. "(FIR.pdf, p.2)". A section a document mentions is only what that

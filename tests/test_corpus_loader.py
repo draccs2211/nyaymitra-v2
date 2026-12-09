@@ -138,8 +138,31 @@ Text.
         body = " ".join(d["content"] for d in docs)
         assert "(29) term" in body and "item 199 means thing 199" in body
 
+    def test_section_note_repeated_in_every_part(self, tmp_path):
+        """'> ' lines opening a section (court declared it void, 2026-12-10: UP Tenancy Act 2021 ss.8-10)
+        are a status note in every chunk, so no part of a long section reads as plain current law."""
+        paras = [f"Clause {i}. " + ("word " * 60) for i in range(12)]
+        write(tmp_path, "act.md", ACT_HEADER + "## Section 9 — Long\n> Declared ultra vires by a High Court.\n"
+              + "\n\n".join(paras) + "\n\n## Section 10 — Short\nPlain text.\n")
+        docs = build_documents(tmp_path)
+        parts = [d for d in docs if d["metadata"]["section"] == "9"]
+        assert len(parts) > 1
+        assert all(d["content"].split("\n")[1] == "[NOTE: Declared ultra vires by a High Court.]" for d in parts)
+        assert all(len(d["content"]) <= MAX_CHUNK_CHARS + 120 for d in parts)
+        assert all(f"Clause {i}." in "\n".join(d["content"] for d in parts) for i in range(12))
+        assert "NOTE" not in [d for d in docs if d["metadata"]["section"] == "10"][0]["content"]
+
+    def test_shipped_struck_down_sections_carry_the_note(self):
+        """Allahabad HC 21.08.2026 (Writ-A 13349/2024, para 110): UP Tenancy Act 2021 ss.8, 9, 10, 38, 42."""
+        docs = build_documents()
+        act = "The Uttar Pradesh Regulation of Urban Premises Tenancy Act, 2021"
+        for d in (d for d in docs if d["metadata"].get("act") == act):
+            noted = "[NOTE: Allahabad High Court" in d["content"]
+            assert noted == (d["metadata"]["section"] in {"8", "9", "10", "38", "42"}), d["metadata"]["section"]
+
     @pytest.mark.parametrize("text,error", [
         ("## Section 1 — X\ntext", "header block"),
+        (ACT_HEADER + "## Section 1 — X\n> only a note\n", "has a note but no text"),
         (ACT_HEADER + "no section headings here", "no '## Section"),
         (ACT_HEADER + "## Section 1 — Empty\n\n## Section 2 — X\ntext", "Section 1 has no text"),
         (ACT_HEADER.replace("source_url: https://www.indiacode.nic.in/handle/123/example\n", "")

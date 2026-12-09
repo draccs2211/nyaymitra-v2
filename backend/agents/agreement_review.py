@@ -68,7 +68,8 @@ Rules:
   the provision. A pointer, not a conclusion: never say a term is valid, invalid, enforceable,
   favourable, compliant or a violation. At most 6.
 - Provisions marked [applies only in IN-XX] apply only in that state; pick one only if the agreement
-  is about that state. Provisions marked REPEALED are not current law: do not pick them.
+  is about that state. Provisions marked REPEALED are not current law: do not pick them. Provisions
+  whose text starts with [NOTE: ...] (e.g. declared ultra vires by a court) are not current law either.
 - "outside_corpus": the names of up to 5 other Indian laws (not in the list) that a lawyer would
   usually check for this kind of agreement, e.g. "Indian Contract Act", "Registration Act",
   "Indian Stamp Act". Names only: no section numbers, no years, no explanation.

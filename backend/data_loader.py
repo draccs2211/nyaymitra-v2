@@ -136,6 +136,17 @@ def _split_long(text: str, limit: int = MAX_CHUNK_CHARS) -> List[str]:
     return chunks
 
 
+def _section_note(body: str) -> Tuple[str, str]:
+    """A section's leading '> ' lines are a status note (e.g. a court declared the section void). It is
+    returned as '[NOTE: ...]' to be repeated in every part, so no chunk of the section shows it as plain law."""
+    lines = body.split("\n")
+    note_lines = []
+    while lines and lines[0].startswith(">"):
+        note_lines.append(lines.pop(0).lstrip(">").strip())
+    note = " ".join(l for l in note_lines if l)
+    return (f"[NOTE: {note}]" if note else ""), "\n".join(lines).strip()
+
+
 def read_act_markdown(path: Path) -> List[dict]:
     """Official Act text: '---' header block of `key: value`, then '## Section N — Title' blocks."""
     text = io.open(path, encoding="utf-8-sig").read().replace("\r\n", "\n")
@@ -181,11 +192,16 @@ def read_act_markdown(path: Path) -> List[dict]:
         if om:      # also the arabic form people search with: 'Order XXXIX Rule 1 (O. 39 r. 1)'
             provision += f" (O. {roman_to_int(om.group(1))}{om.group(2) or ''} r. {om.group(4)})"
         heading = f"{act} — {provision}" + (f": {title}" if title else "")
-        parts = _split_long(body)
+        note, body = _section_note(body)
+        if not body:
+            raise CorpusError(f"{path.name}: {provision} has a note but no text")
+        if len(note) > MAX_CHUNK_CHARS // 2:
+            raise CorpusError(f"{path.name}: {provision} note longer than {MAX_CHUNK_CHARS // 2} characters")
+        parts = _split_long(body, MAX_CHUNK_CHARS - len(note) - 1 if note else MAX_CHUNK_CHARS)
         for i, part in enumerate(parts, 1):
             label = heading + (f" (part {i}/{len(parts)})" if len(parts) > 1 else "")
             docs.append({
-                "content": f"{label}\n{part}",
+                "content": f"{label}\n" + (f"{note}\n" if note else "") + part,
                 "metadata": {
                     "doc_type": "statute_section",
                     "domain": header.get("domain", "general"),
