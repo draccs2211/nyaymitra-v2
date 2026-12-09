@@ -71,17 +71,26 @@ def calculate_confidence(
 MAX_SOURCES = 8
 
 
-def build_sources_list(kanoon_cases: List[Dict], documents: List[Dict]) -> List[str]:
+MAX_CASE_LAW = 3
+
+
+def case_law_links(kanoon_cases: List[Dict]) -> List[Dict[str, str]]:
+    """Indian Kanoon judgments shown with the answer (discovery only). Kept out of the sources list
+    and the answer text: Indian Kanoon's API terms require their unaltered "powered by IKanoon" logo
+    on top of their results, which the UI shows above this list."""
+    links = []
+    for case in kanoon_cases:
+        if case.get("url") and len(links) < MAX_CASE_LAW:
+            links.append({k: str(case.get(k) or "") for k in ("title", "court", "date", "url")})
+    return links
+
+
+def build_sources_list(documents: List[Dict]) -> List[str]:
     """
-    Sources the answer was grounded on: Kanoon discovery links first, then each
-    corpus document given to the analysis (deduplicated, in prompt order).
+    Sources the answer was grounded on: each corpus document given to the analysis
+    (deduplicated, in prompt order). Case law is listed separately (`case_law_links`).
     """
     sources: List[str] = []
-    for case in kanoon_cases[:3]:
-        url = case.get("url", "")
-        title = case.get("title", "Unknown Case")
-        if url:
-            sources.append(f"{title} — {url} (Discovery only — verify before citing)")
     for doc in documents:
         label = source_label(doc.get("metadata") or {})
         if label not in sources:
@@ -117,11 +126,12 @@ def verification_agent(state: NyayMitraState) -> dict:
 
     # Build sources
     # Name the documents the analysis was actually given (not just "the corpus")
-    sources = build_sources_list(kanoon_cases, context_documents(state))
+    sources = build_sources_list(context_documents(state))
     kanoon_status = (state.get("source_status") or {}).get("indian_kanoon")
     if kanoon_status and kanoon_status != "ok":
         reason = {
             "not_configured": "not configured",
+            "auth_failed": "refused the request (check the API token and account balance)",
             "unavailable": "temporarily unavailable",
             "error": "returned an error",
             "skipped": "not run (no search terms for this question)",

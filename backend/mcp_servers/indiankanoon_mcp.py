@@ -1,9 +1,20 @@
 from fastmcp import FastMCP
 from backend.config import INDIAN_KANOON_API_KEY, INDIAN_KANOON_BASE_URL, KANOON_CACHE_TTL
 from backend.utils.cache import cache_get_json, cache_set_json, make_key
+import html
+import re
 import httpx
 
 mcp = FastMCP("IndianKanoon MCP Server")
+
+_BREAK = re.compile(r"(?i)<\s*(?:br|/?p|/?div)\b[^>]*>")
+_TAG = re.compile(r"<[^>]+>")
+
+
+def _plain(text) -> str:
+    """Search titles/headlines come as HTML fragments (<b> around matched words, entities):
+    keep the text only, so nothing from the API is ever rendered as markup."""
+    return " ".join(html.unescape(_TAG.sub("", _BREAK.sub(" ", str(text or "")))).split())
 
 
 @mcp.tool()
@@ -67,11 +78,11 @@ async def search_case_laws(
                 results = []
                 for doc in docs:
                     results.append({
-                        "title": doc.get("title", "Unknown"),
+                        "title": _plain(doc.get("title")) or "Unknown",
                         "citation": doc.get("citation", ""),
                         "court": doc.get("docsource", ""),
                         "date": doc.get("publishdate", ""),
-                        "snippet": doc.get("headline", ""),
+                        "snippet": _plain(doc.get("headline")),
                         "url": f"https://indiankanoon.org/doc/{doc.get('tid', '')}",
                         "tid": doc.get("tid", ""),
                         "author": doc.get("author", "")
@@ -80,7 +91,7 @@ async def search_case_laws(
                 output = {
                     "status": "success",
                     "query": query,
-                    "total_found": data.get("total", 0),
+                    "total_found": data.get("found", ""),      # e.g. "1 - 10 of 2345" (API docs)
                     "results": results,
                     "disclaimer": "⚠️ Indian Kanoon is for discovery only. Verify from official court websites before citing in court."
                 }
@@ -88,9 +99,10 @@ async def search_case_laws(
                 cache_set_json(cache_key, output, KANOON_CACHE_TTL)
                 return output
 
+            # 403 = token/signature verification failed (API docs)
             return {
                 "status": "error",
-                "code": "upstream_error",
+                "code": "auth_failed" if response.status_code == 403 else "upstream_error",
                 "message": f"API returned {response.status_code}",
                 "results": []
             }
@@ -134,7 +146,7 @@ async def get_case_details(tid: str) -> dict:
                 output = {
                     "status": "success",
                     "tid": tid,
-                    "title": data.get("title", ""),
+                    "title": _plain(data.get("title")),
                     "court": data.get("docsource", ""),
                     "date": data.get("publishdate", ""),
                     "citation": data.get("citation", ""),

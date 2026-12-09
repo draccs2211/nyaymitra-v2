@@ -204,7 +204,14 @@ class TestCaseLawQueryMinimisation:
             user_query="Ramesh Kumar of 12 Civil Lines was fired by ABC Industries without notice",
             search_query_en="worker dismissed without notice",
             search_terms_en="retrenchment, notice of retrenchment, retrenchment compensation"))
-        assert sent == ["retrenchment, notice of retrenchment, retrenchment compensation"]
+        # Kanoon ANDs plain words: phrases go quoted and joined with ORR (API docs)
+        assert sent == ['"retrenchment" ORR "notice of retrenchment" ORR "retrenchment compensation"']
+
+    def test_query_syntax_from_llm_is_neutralised(self, research, monkeypatch):
+        sent = self._capture(research, monkeypatch)
+        research.research_agent(make_state(user_query="x",
+                                           search_terms_en='wages "due" ORR NOTT, doctypes: supremecourt'))
+        assert sent == ['"wages due" ORR "doctypes supremecourt"']
 
     def test_falls_back_to_english_rewrite(self, research, monkeypatch):
         sent = self._capture(research, monkeypatch)
@@ -230,6 +237,18 @@ class TestVerificationNotesMissingCaseLaw:
         out = verification_agent(make_state(final_response="x" * 300,
                                             source_status={"indian_kanoon": "not_configured"}))
         assert any("no case law was searched" in s for s in out["verified_sources"])
+
+    def test_auth_failed_noted(self, research, monkeypatch):
+        async def fake(server, tool, args=None, **kw):
+            if server == "indiankanoon":
+                return {"status": "error", "code": "auth_failed", "results": []}
+            return {"status": "not_found"}
+        monkeypatch.setattr(research, "call_tool", fake)
+        out = research.research_agent(make_state(user_query="x", search_terms_en="security deposit"))
+        assert out["source_status"]["indian_kanoon"] == "auth_failed"
+        from backend.agents.verification import verification_agent
+        v = verification_agent(make_state(final_response="x" * 300, source_status=out["source_status"]))
+        assert any("refused the request" in s for s in v["verified_sources"])
 
     def test_ok_not_noted(self):
         from backend.agents.verification import verification_agent
@@ -285,6 +304,40 @@ class TestIndianKanoonRequests:
         assert "doctypes:allahabad" in q and "docsource:" not in q
         assert "fromdate:01-01-2015" in q and "todate:31-12-2020" in q
         assert out["status"] == "success" and out["results"][0]["url"] == "https://indiankanoon.org/doc/123"
+
+    @pytest.mark.asyncio
+    async def test_html_stripped_and_found_read(self, kanoon, monkeypatch):
+        ik, sent = kanoon
+
+        class Html:
+            status_code = 200
+
+            def json(self):
+                return {"found": "1 - 10 of 2345", "docs": [{
+                    "tid": 7, "title": "A <b>v</b> B &amp; Ors",
+                    "headline": "refund of <b>security</b> <b>deposit</b>s<br/>within time"}]}
+
+        async def post(self, url, params=None, headers=None):
+            return Html()
+        monkeypatch.setattr(ik.httpx.AsyncClient, "post", post)
+        out = await ik.search_case_laws("security deposit")
+        assert out["total_found"] == "1 - 10 of 2345"
+        r = out["results"][0]
+        assert r["title"] == "A v B & Ors"
+        assert r["snippet"] == "refund of security deposits within time"
+
+    @pytest.mark.asyncio
+    async def test_403_reported_as_auth_failed(self, kanoon, monkeypatch):
+        ik, _ = kanoon
+
+        class Denied:
+            status_code = 403
+
+        async def post(self, url, params=None, headers=None):
+            return Denied()
+        monkeypatch.setattr(ik.httpx.AsyncClient, "post", post)
+        out = await ik.search_case_laws("security deposit")
+        assert out["status"] == "error" and out["code"] == "auth_failed"
 
     @pytest.mark.asyncio
     async def test_doc_details_uses_post(self, kanoon):

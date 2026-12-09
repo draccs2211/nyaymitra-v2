@@ -8,7 +8,7 @@ import pytest
 
 from backend.agents.analysis import (MAX_RESEARCH_CHUNK_CHARS, MAX_RESEARCH_DOCS, context_documents,
                                      prompt_research_docs)
-from backend.agents.verification import MAX_SOURCES, build_sources_list, source_label
+from backend.agents.verification import MAX_SOURCES, build_sources_list, case_law_links, source_label
 from backend.state import initial_state
 from tests.test_agent_outputs import analysis_json, fake_openai
 
@@ -47,19 +47,37 @@ class TestSourceLabel:
 class TestBuildSourcesList:
     def test_named_deduplicated_in_order(self):
         docs = [doc(1, **STATUTE), doc(2, **STATUTE), doc(3, doc_type="legal_guidance", topic="retrenchment")]
-        assert build_sources_list([], docs) == [
+        assert build_sources_list(docs) == [
             "Industrial Relations Code, 2020 — Section 70", "Guidance: Retrenchment"]
 
-    def test_kanoon_first_and_capped(self):
-        kanoon = [{"title": "A v B", "url": "https://indiankanoon.org/doc/1/"}]
+    def test_capped(self):
         docs = [doc(i, doc_type="statute_section", act="BNS, 2023", section=str(i), source_url="https://x")
                 for i in range(20)]
-        out = build_sources_list(kanoon, docs)
-        assert out[0].startswith("A v B — https://indiankanoon.org/doc/1/")
-        assert len(out) == MAX_SOURCES
+        assert len(build_sources_list(docs)) == MAX_SOURCES
+
+
+class TestCaseLaw:
+    """Indian Kanoon results go in their own list (shown under the 'powered by IKanoon' logo),
+    never in the sources list or the answer text."""
+
+    def test_links_capped_and_need_url(self):
+        cases = [{"title": "No link"}] + [{"title": f"C{i}", "court": "SC", "date": "2020-01-01",
+                                            "url": f"https://indiankanoon.org/doc/{i}/", "snippet": "x"}
+                                           for i in range(5)]
+        out = case_law_links(cases)
+        assert [c["title"] for c in out] == ["C0", "C1", "C2"]
+        assert set(out[0]) == {"title", "court", "date", "url"}
+
+    def test_not_in_sources_or_answer_text(self):
+        from backend.agents.verification import verification_agent
+        state = initial_state(final_response="x" * 300, research_results=[doc(1, **STATUTE)],
+                              kanoon_cases=[{"title": "A v B", "url": "https://indiankanoon.org/doc/1/"}])
+        out = verification_agent(state)
+        assert not any("indiankanoon" in s for s in out["verified_sources"])
+        assert "indiankanoon" not in out["final_response"]
 
     def test_fallback_when_nothing_retrieved(self):
-        assert build_sources_list([], []) == ["General legal knowledge — verify from official sources"]
+        assert build_sources_list([]) == ["General legal knowledge — verify from official sources"]
 
 
 class TestContextDocuments:
@@ -84,7 +102,7 @@ class TestContextDocuments:
             :MAX_RESEARCH_DOCS]
         assert "d4" in [d["id"] for d in docs]                       # the Senior Citizens Act is in
         assert docs[1]["content"] == "part one " + "x" * (MAX_RESEARCH_CHUNK_CHARS - 9) + "\npart two"
-        labels = build_sources_list([], context_documents(initial_state(research_results=research)))
+        labels = build_sources_list(context_documents(initial_state(research_results=research)))
         assert len(labels) == len(set(labels)) == MAX_RESEARCH_DOCS
 
     def test_documents_without_section_are_not_merged(self):
@@ -107,3 +125,12 @@ async def test_pipeline_answer_lists_named_sources(monkeypatch):
     assert "Industrial Relations Code, 2020 — Section 70" in r["verified_sources"]
     assert "Industrial Relations Code, 2020 — Section 70" in r["final_response"]
     assert "NyayMitra Legal Database" not in r["final_response"]
+
+
+def test_api_response_carries_case_law():
+    from backend.main import _to_response
+    res = _to_response({"final_response": "x", "next_steps": [], "kanoon_cases": [
+        {"title": "A v B", "court": "Supreme Court", "date": "2020-01-01",
+         "url": "https://indiankanoon.org/doc/1/", "snippet": "headline"}]}, "s", 0)
+    assert res.case_law == [{"title": "A v B", "court": "Supreme Court", "date": "2020-01-01",
+                             "url": "https://indiankanoon.org/doc/1/"}]

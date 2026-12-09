@@ -6,7 +6,7 @@ from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, field_validator
 from contextlib import asynccontextmanager
-from typing import Literal, Optional, List
+from typing import Dict, Literal, Optional, List
 from datetime import datetime
 import asyncio
 import logging
@@ -43,6 +43,7 @@ from backend.utils.cache import (
     store_session, get_session, clear_session
 )
 from backend.agents.schemas import CaseFacts
+from backend.agents.verification import case_law_links
 from backend.utils.language_detector import detect_language
 from backend.pipeline import (checkpointer_status, get_run, resume_pipeline, run_pipeline, run_progress,
                               setup_checkpointer)
@@ -224,6 +225,9 @@ class QueryResponse(BaseModel):
     facts_changes: List[str] = []            # what this message added or corrected
     facts_status: str = ""                   # updated / unchanged / unavailable
     case_documents: List[str] = []           # passages of the case's files the answer was given ("FIR.pdf, p.2")
+    # Indian Kanoon judgments (discovery only): {title, court, date, url}; the UI shows them under
+    # the "powered by IKanoon" logo, as Indian Kanoon's API terms require
+    case_law: List[Dict[str, str]] = []
     response_time_ms: int
 
 MAX_DOCUMENT_CHARS = 50_000
@@ -292,6 +296,7 @@ def _to_response(result: dict, session_id: str, response_time_ms: int) -> QueryR
         facts_status=result.get("facts_status", ""),
         case_documents=list(dict.fromkeys(d.get("ref", "") for d in result.get("case_documents") or []
                                           if d.get("ref"))),
+        case_law=case_law_links(result.get("kanoon_cases") or []),
         response_time_ms=response_time_ms,
     )
 

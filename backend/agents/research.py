@@ -58,16 +58,28 @@ def ipc_sections_to_lookup(query: str, rag_results: List[dict]) -> List[str]:
     return found[:MAX_SECTION_LOOKUPS]
 
 
+# Indian Kanoon query syntax (API docs): "..." = phrase, ANDD / ORR / NOTT operators, "name:" filters
+_KANOON_SYNTAX = re.compile(r'["\\:]|\b(?:ANDD|ORR|NOTT)\b')
+
+
+def _kanoon_words(text: str) -> str:
+    """Plain words only: no quotes, operators or filters taken from LLM output."""
+    return " ".join(_KANOON_SYNTAX.sub(" ", text or "").split())
+
+
 def case_law_query(state: NyayMitraState) -> str:
     """What Indian Kanoon is asked: never the client's own words (data minimisation).
 
     The orchestrator's statutory terms carry no facts or names by design; its English
     rewrite of the issue is the fallback. With neither, case law is not searched.
+    Indian Kanoon joins plain words with an implicit ANDD, so the comma-separated terms
+    would all have to appear in one judgment; they are sent as quoted phrases joined
+    with ORR instead (a judgment matches if it uses any of them).
     """
-    for q in (state.get("search_terms_en", ""), state.get("search_query_en", "")):
-        if q and q.strip():
-            return q.strip()
-    return ""
+    phrases = [p for p in (_kanoon_words(t) for t in (state.get("search_terms_en") or "").split(",")) if p]
+    if phrases:
+        return " ORR ".join(f'"{p}"' for p in phrases)
+    return _kanoon_words(state.get("search_query_en") or "")
 
 
 async def _search_case_law(query: str) -> Tuple[List[dict], str]:
@@ -80,7 +92,8 @@ async def _search_case_law(query: str) -> Tuple[List[dict], str]:
         logger.warning(f"Indian Kanoon unavailable: {e}")
         return [], "unavailable"
     if data.get("status") != "success":
-        return [], "not_configured" if data.get("code") == "not_configured" else "error"
+        code = data.get("code")
+        return [], code if code in ("not_configured", "auth_failed") else "error"
     cases = [
         {k: r.get(k, "") for k in ("title", "citation", "court", "date", "snippet", "url", "tid")}
         for r in data.get("results", [])

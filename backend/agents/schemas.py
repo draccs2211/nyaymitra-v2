@@ -614,7 +614,7 @@ class KanoonCase(_Base):
         return "" if v is None else str(v)
 
 
-SourceStatus = Literal["ok", "not_configured", "unavailable", "error", "skipped"]
+SourceStatus = Literal["ok", "not_configured", "auth_failed", "unavailable", "error", "skipped"]
 
 
 class CaseDocExcerpt(BaseModel):
