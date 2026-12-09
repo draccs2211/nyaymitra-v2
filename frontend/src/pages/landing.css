@@ -276,6 +276,10 @@ html[lang="hi"] .lp-statement-line { line-height: 1.35; }
 .lp-footer-inner { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 32px; font-size: 14px; }
 .lp-footer-inner p { flex: 1 1 360px; }
 .lp-footer-inner .lp-copy { flex: none; }
+/* Indian Kanoon attribution (API terms): logo on a light patch so it stays clearly visible on the dark band */
+.lp-ik { display: flex; align-items: center; gap: 12px; flex: 1 1 100%; }
+.lp-ik p { margin: 0; }
+.lp-ik-badge { flex: none; background: #F5F3EE; border-radius: 6px; padding: 6px 10px; }
 
 /* ── responsive ───────────────────────────────────────── */
 @media (max-width: 1080px) { .lp-links { display: none; } }

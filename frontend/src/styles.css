@@ -362,6 +362,10 @@ html[lang="hi"] .answer-h { letter-spacing: 0; font-size: 14px; }
   padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); font-size: 14px;
 }
 
+.case-law { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+/* Indian Kanoon logo: never scaled (API terms) */
+.ik-logo img { display: block; max-width: none; width: auto; height: auto; }
+
 .draft { display: flex; flex-direction: column; gap: 12px; }
 .tabs { display: flex; border: 1px solid var(--line-input); border-radius: 8px; overflow: hidden; }
 .tabs button { min-height: 36px; padding: 0 14px; border: 0; background: #fff; color: var(--brand); cursor: pointer; font-size: 13px; }

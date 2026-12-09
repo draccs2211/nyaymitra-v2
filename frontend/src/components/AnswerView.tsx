@@ -1,4 +1,4 @@
-import type { QueryResponse } from "../lib/api";
+import type { CaseLaw, QueryResponse } from "../lib/api";
 import { CARD_HEADINGS, inlineBold, parseAnswer } from "../lib/answer";
 import { humanize } from "../lib/draft";
 import { useI18n } from "../lib/i18n";
@@ -65,6 +65,39 @@ export function AnswerView({ result, question }: { result: QueryResponse; questi
   );
 }
 
+// Indian Kanoon's API terms: their "powered by IKanoon" logo on top of their results, whole,
+// unaltered and not resized (official files from api.indiankanoon.org/terms/, shown at their own size).
+export function IKanoonLogo() {
+  const { t } = useI18n();
+  return (
+    <picture className="ik-logo">
+      <source media="(max-width: 640px)" srcSet="/images/ikanoon/ikanoon_mobile_powered_transparent.png"
+        width={28} height={42} />
+      <img src="/images/ikanoon/ikanoon6_powered_transparent.png" width={150} height={61} alt={t.poweredBy} />
+    </picture>
+  );
+}
+
+export function CaseLawList({ cases }: { cases: CaseLaw[] }) {
+  const { t } = useI18n();
+  if (!cases.length) return null;
+  return (
+    <section className="case-law" aria-label={t.caseLaw}>
+      <IKanoonLogo />
+      <p className="label-strong">{t.caseLaw}</p>
+      <ul className="source-list">
+        {cases.map((c) => (
+          <li key={c.url}>
+            <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title || c.url}</a>
+            {(c.court || c.date) && <span className="muted small"> · {[c.court, c.date].filter(Boolean).join(", ")}</span>}
+          </li>
+        ))}
+      </ul>
+      <p className="muted small">{t.caseLawNote}</p>
+    </section>
+  );
+}
+
 export function SourcesPanel({ result }: { result: QueryResponse }) {
   const { t } = useI18n();
   const degraded = Object.entries(result.source_status).filter(([, v]) => v !== "ok");
@@ -76,6 +109,7 @@ export function SourcesPanel({ result }: { result: QueryResponse }) {
       ) : (
         <p className="muted">{t.noSources}</p>
       )}
+      <CaseLawList cases={result.case_law ?? []} />
       {(result.case_documents ?? []).length > 0 && (
         <div className="case-docs-used">
           <p className="label-strong">{t.caseDocsUsed}</p>

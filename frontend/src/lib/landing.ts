@@ -26,7 +26,7 @@ export interface LandingCopy {
   roles: { title: string; items: { title: string; body: string }[] };
   faq: { title: string; items: { q: string; a: string }[] };
   cta: { title: string; body: string; imageAlt: string };
-  footer: { note: string };
+  footer: { note: string; caseLaw: string };
 }
 
 export const LANDING: Record<"en" | "hi", LandingCopy> = {
@@ -111,7 +111,8 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       body: "Access is by invitation. If your firm already uses NyayMitra, sign in or join with the code your admin sent you. New firms are set up by the NyayMitra team, who send the first admin invite.",
       imageAlt: "A gavel on a wooden desk while a judge writes in the background.",
     },
-    footer: { note: "For advocates and law firms. NyayMitra assists legal research; it does not replace a lawyer's judgment." },
+    footer: { note: "For advocates and law firms. NyayMitra assists legal research; it does not replace a lawyer's judgment.",
+      caseLaw: "Related judgments are found with Indian Kanoon's case-law search, for discovery only." },
   },
 
   hi: {
@@ -195,7 +196,8 @@ export const LANDING: Record<"en" | "hi", LandingCopy> = {
       body: "प्रवेश आमंत्रण से होता है। अगर आपकी फ़र्म पहले से NyayMitra का उपयोग करती है, तो साइन इन करें या एडमिन से मिले कोड से जुड़ें। नई फ़र्मों को NyayMitra टीम जोड़ती है, जो पहला एडमिन आमंत्रण भेजती है।",
       imageAlt: "लकड़ी की मेज़ पर रखा हथौड़ा, पीछे लिखते हुए न्यायाधीश।",
     },
-    footer: { note: "अधिवक्ताओं और विधि फ़र्मों के लिए। NyayMitra कानूनी शोध में सहायता करता है; यह वकील के विवेक का स्थान नहीं लेता।" },
+    footer: { note: "अधिवक्ताओं और विधि फ़र्मों के लिए। NyayMitra कानूनी शोध में सहायता करता है; यह वकील के विवेक का स्थान नहीं लेता।",
+      caseLaw: "संबंधित निर्णय Indian Kanoon की केस-लॉ खोज से, केवल खोज के लिए, मिलते हैं।" },
   },
 };
 

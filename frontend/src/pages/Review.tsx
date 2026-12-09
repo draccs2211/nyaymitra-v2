@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
-import { AnswerView } from "../components/AnswerView";
+import { AnswerView, CaseLawList } from "../components/AnswerView";
 import { DraftPanel } from "../components/DraftPanel";
 import { FactsPanel, toFacts } from "../components/FactsPanel";
 import { api, ApiError, type ApprovalRow, type ApprovalStatus, type QueryResponse } from "../lib/api";
@@ -145,6 +145,7 @@ export function Review() {
               ) : (
                 <AnswerView result={{ ...detail, response: text }} />
               )}
+              <CaseLawList cases={detail.case_law ?? []} />
               {detail.has_document && (
                 <DraftPanel key={selected.run_id} english={detail.document_english}
                   hindi={detail.document_hindi} editable={mayDecide}

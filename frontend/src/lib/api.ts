@@ -68,7 +68,16 @@ export interface QueryResponse {
   facts_status: "" | "updated" | "unchanged" | "unavailable";
   /** Passages of the case's uploaded files the answer was given ("FIR.pdf, p.2"). */
   case_documents?: string[];
+  /** Indian Kanoon judgments (discovery only), shown under the "powered by IKanoon" logo. */
+  case_law?: CaseLaw[];
   response_time_ms: number;
+}
+
+export interface CaseLaw {
+  title: string;
+  court: string;
+  date: string;
+  url: string;
 }
 
 export interface QueryRequest {

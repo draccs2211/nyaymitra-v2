@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { Link } from "react-router-dom";
 import type { ConstellationData, SectionRef } from "../components/Constellation";
+import { IKanoonLogo } from "../components/AnswerView";
 import { LangToggle } from "../components/LangToggle";
 import { ScalesIcon } from "../components/Layout";
 import { useI18n } from "../lib/i18n";
@@ -261,6 +262,10 @@ export function Landing() {
         <div className="lp-wrap lp-footer-inner">
           <span className="lp-logo lp-logo-sm"><ScalesIcon size={22} /><span>NyayMitra</span></span>
           <p>{c.footer.note}</p>
+          <div className="lp-ik">
+            <span className="lp-ik-badge"><IKanoonLogo /></span>
+            <p>{c.footer.caseLaw}</p>
+          </div>
           <p className="lp-copy">
             <Link to="/privacy">{t.privacyPolicy}</Link> · <Link to="/terms">{t.termsOfUse}</Link> · © {new Date().getFullYear()} NyayMitra
           </p>
