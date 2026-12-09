@@ -29,6 +29,16 @@
    "verified_by_human": true
   },
   {
+   "district": "Amethi",
+   "state": "Uttar Pradesh",
+   "served_by": "Sultanpur",
+   "basis": "No Amethi row in the UP SLSA DLSA directory (updated 2026-12-02). Allahabad High Court Notification No. 1730/Admin. (Services)/2024 dated 12.08.2024: a Gram Nyayalaya at tehsil Gauriganj is 'under jurisdiction of District Court Sultanpur (since at present the District Court Amethi is non functional)'.",
+   "basis_url": "https://allahabadhighcourt.in/event/Not_No_1730_dt_12_08_2024.pdf",
+   "source_url": "https://uttarpradesh.nalsa.gov.in/dlsa-directory/",
+   "collected": "2026-12-10",
+   "verified_by_human": false
+  },
+  {
    "district": "Amroha",
    "state": "Uttar Pradesh",
    "secretary": "Abhishek Kumar Vya",

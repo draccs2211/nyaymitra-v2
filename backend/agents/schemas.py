@@ -771,6 +771,8 @@ class DlsaOffice(_Base):
     source_url: str = ""
     verified_by_human: bool = False
     helpline: str = "15100"
+    for_district: str = ""          # district asked about, when it has no DLSA of its own
+    basis_url: str = ""             # official document showing which DLSA serves it
 
 
 class ReferralOutput(_Base):

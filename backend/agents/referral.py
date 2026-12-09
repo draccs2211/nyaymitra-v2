@@ -30,6 +30,9 @@ LABELS = {
         "national": "NALSA legal aid helpline", "other": "Other helplines",
         "lok_adalat": "DLSAs also organise Lok Adalats for settling disputes without full litigation.",
         "verify": "Contacts change; confirm before sharing with a client.",
+        "served_by": ("No separate DLSA for {district} in the state directory; at present its courts work under "
+                      "District Court {serving}, so legal aid is through DLSA {serving} (confirm with them)."),
+        "basis": "Basis",
     },
     "hi": {
         "title": "मुफ्त कानूनी सहायता", "dlsa": "जिला विधिक सेवा प्राधिकरण", "secretary": "सचिव",
@@ -37,6 +40,9 @@ LABELS = {
         "national": "NALSA कानूनी सहायता हेल्पलाइन", "other": "अन्य हेल्पलाइन",
         "lok_adalat": "DLSA लोक अदालतें भी आयोजित करते हैं, जहाँ बिना लंबे मुकदमे के विवाद सुलझ सकते हैं।",
         "verify": "संपर्क बदलते रहते हैं; मुवक्किल को देने से पहले पुष्टि करें।",
+        "served_by": ("राज्य की सूची में {district} का अलग DLSA नहीं है; इस समय उसकी अदालतें जिला न्यायालय "
+                      "{serving} के अधीन चल रही हैं, इसलिए कानूनी सहायता DLSA {serving} से मिलेगी (उनसे पुष्टि करें)।"),
+        "basis": "आधार",
     },
 }
 
@@ -65,6 +71,10 @@ def build_referral_text(result: dict, extra: List[dict], language: str) -> str:
     lines = [f"🏛️ {t['title']}"]
     dlsa = result.get("dlsa")
     if dlsa:
+        if dlsa.get("for_district"):
+            lines.append(t["served_by"].format(district=dlsa["for_district"], serving=dlsa["district"]))
+            if dlsa.get("basis_url"):
+                lines.append(f"{t['basis']}: {dlsa['basis_url']}")
         lines.append(f"📍 {t['dlsa']}, {dlsa['district']} ({dlsa.get('state', '')})")
         if dlsa.get("secretary"):
             lines.append(f"{t['secretary']}: {dlsa['secretary']}")
@@ -91,6 +101,7 @@ def _office(result: dict) -> Optional[DlsaOffice]:
         name=d["name"], district=d.get("district", ""), state=d.get("state", ""),
         secretary=d.get("secretary", ""), phone=d.get("phone", ""), as_of=d.get("as_of", ""),
         source_url=d.get("source_url", ""), verified_by_human=bool(d.get("verified_by_human")),
+        for_district=d.get("for_district", ""), basis_url=d.get("basis_url", ""),
     )
 
 

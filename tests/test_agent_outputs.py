@@ -462,6 +462,25 @@ class TestReferralOutput:
         out = referral_agent(make_state(language="hi", district="Lucknow", jurisdiction="IN-UP"))
         assert "जिला विधिक सेवा प्राधिकरण" in out["final_response"]
 
+    @pytest.mark.parametrize("language,phrase", [("en", "No separate DLSA for Amethi"),
+                                                 ("hi", "Amethi का अलग DLSA नहीं है")])
+    def test_amethi_served_by_sultanpur(self, language, phrase):
+        # District Court Amethi non-functional; its courts work under District Court Sultanpur
+        # (Allahabad HC Notification No. 1730 of 12.08.2024), so the Sultanpur DLSA is shown, labelled as such
+        from backend.agents.referral import referral_agent
+        out = referral_agent(make_state(language=language, district="Amethi", jurisdiction="IN-UP"))
+        text = out["final_response"]
+        assert phrase in text and "7906218244" in text and "Not_No_1730_dt_12_08_2024.pdf" in text
+        office = out["dlsa_offices"][0]
+        assert office["district"] == "Sultanpur" and office["for_district"] == "Amethi"
+        assert office["verified_by_human"] is False   # the inference is not yet checked by a person
+
+    def test_served_by_row_never_named_as_own_dlsa(self):
+        from backend.mcp_servers.dlsa_mcp import lookup_dlsa
+        row = lookup_dlsa("Amethi")
+        assert row["district"] == "Sultanpur" and row["for_district"] == "Amethi"
+        assert lookup_dlsa("Sultanpur").get("for_district") is None
+
     def test_blank_secretary_shows_directory_only(self):
         # Lucknow: secretary and phone blank on the official page (2026-12-09), so none is shown
         from backend.agents.referral import referral_agent

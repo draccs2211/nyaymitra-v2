@@ -69,7 +69,17 @@ def lookup_dlsa(district: str, state: str = "Uttar Pradesh") -> Optional[dict]:
     if not district:
         return None
     official = DISTRICT_ALIASES.get(district.strip().lower(), district)
-    return _directory(state).get(_norm(official))
+    row = _directory(state).get(_norm(official))
+    if row and row.get("served_by"):
+        # A district without a DLSA of its own (Amethi: District Court Amethi non-functional,
+        # its courts work under District Court Sultanpur): the serving DLSA's contacts,
+        # with the district asked about and the basis kept alongside.
+        serving = _directory(state).get(_norm(row["served_by"]))
+        if not serving:
+            return None
+        return {**serving, "for_district": row["district"], "basis_url": row.get("basis_url") or "",
+                "verified_by_human": bool(serving.get("verified_by_human")) and bool(row.get("verified_by_human"))}
+    return row
 
 
 @lru_cache(maxsize=1)
@@ -102,6 +112,8 @@ async def find_dlsa(district: str = "", jurisdiction: str = "IN") -> dict:
                 "as_of": row.get("collected") or "",
                 "source_url": row.get("source_url") or "",
                 "verified_by_human": bool(row.get("verified_by_human")),
+                "for_district": row.get("for_district") or "",
+                "basis_url": row.get("basis_url") or "",
             },
             "national_helpline": "15100",
         }
