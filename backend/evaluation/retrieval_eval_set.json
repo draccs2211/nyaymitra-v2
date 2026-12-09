@@ -5,12 +5,6 @@
    "id": "security_deposit",
    "relevant": [
     {
-     "topic": "security_deposit"
-    },
-    {
-     "act": "Uttar Pradesh Urban Buildings"
-    },
-    {
      "act": "Urban Premises Tenancy",
      "section": "11"
     },

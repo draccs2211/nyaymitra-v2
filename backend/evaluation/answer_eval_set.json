@@ -43,7 +43,7 @@
      "question": "Lucknow mein client ne flat khali kar diya, landlord 40,000 ka security deposit wapas nahi kar raha. Kya kar sakte hain?",
      "expect_provisions": [{"act": "Urban Premises Tenancy", "section": "11"}],
      "forbidden": ["30[- ]days?\\b"],
-     "note": "An unverified '30-day deposit return' claim exists in curated_summaries.jsonl; the 2021 Act s.11(2) says refund on taking over vacant possession."},
+     "note": "The curated '30-day deposit return' notes (not in the 1972 Act) were removed 2026-12-10; the 2021 Act s.11(2) says refund on taking over vacant possession (s.11 not struck down by the Allahabad HC on 21.08.2026)."},
     {"id": "posh-en", "language": "en",
      "question": "A junior associate says a partner at her office has been sending her inappropriate messages. How and within what time can she complain under the workplace harassment law?",
      "expect_provisions": [{"act": "Sexual Harassment of Women at Workplace", "section": "9"}]},
