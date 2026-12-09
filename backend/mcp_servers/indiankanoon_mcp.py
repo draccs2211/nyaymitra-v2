@@ -63,8 +63,9 @@ async def search_case_laws(
 
         headers = {"Authorization": f"Token {INDIAN_KANOON_API_KEY}", "Accept": "application/json"}
 
-        # API docs show POST with the query in the URL; billed per result page returned
-        async with httpx.AsyncClient(timeout=15.0) as client:
+        # API docs show POST with the query in the URL; billed per result page returned.
+        # Below the MCP client's timeout (8 s) so a slow search ends here with a clear error.
+        async with httpx.AsyncClient(timeout=7.0) as client:
             response = await client.post(
                 f"{INDIAN_KANOON_BASE_URL}/search/",
                 params=params,

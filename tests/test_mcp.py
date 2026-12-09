@@ -204,14 +204,31 @@ class TestCaseLawQueryMinimisation:
             user_query="Ramesh Kumar of 12 Civil Lines was fired by ABC Industries without notice",
             search_query_en="worker dismissed without notice",
             search_terms_en="retrenchment, notice of retrenchment, retrenchment compensation"))
-        # Kanoon ANDs plain words: phrases go quoted and joined with ORR (API docs)
-        assert sent == ['"retrenchment" ORR "notice of retrenchment" ORR "retrenchment compensation"']
+        # plain words (live check 2026-12-09: ORR phrases were slower and no better)
+        assert sent == ["retrenchment notice of retrenchment retrenchment compensation"]
 
     def test_query_syntax_from_llm_is_neutralised(self, research, monkeypatch):
         sent = self._capture(research, monkeypatch)
         research.research_agent(make_state(user_query="x",
                                            search_terms_en='wages "due" ORR NOTT, doctypes: supremecourt'))
-        assert sent == ['"wages due" ORR "doctypes supremecourt"']
+        assert sent == ["wages due doctypes supremecourt"]
+
+    def test_judgments_only_no_retry_and_duplicates_dropped(self, research, monkeypatch):
+        seen = {}
+
+        async def fake(server, tool, args=None, **kw):
+            if server == "indiankanoon":
+                seen.update(args=args, kw=kw)
+                return {"status": "success", "results": [
+                    {"title": "A v B on 1 May, 2020", "url": "u1", "tid": 1},
+                    {"title": "A  v  B on 1 May, 2020", "url": "u2", "tid": 2},
+                    {"title": "C v D", "url": "u3", "tid": 3}]}
+            return {"status": "not_found"}
+        monkeypatch.setattr(research, "call_tool", fake)
+        out = research.research_agent(make_state(user_query="x", search_terms_en="security deposit"))
+        assert seen["args"]["court"] == "judgments,tribunals"    # no Act sections / Constitution articles
+        assert seen["kw"]["retries"] == 0                         # every search is billed
+        assert [c["tid"] for c in out["kanoon_cases"]] == ["1", "3"]
 
     def test_falls_back_to_english_rewrite(self, research, monkeypatch):
         sent = self._capture(research, monkeypatch)

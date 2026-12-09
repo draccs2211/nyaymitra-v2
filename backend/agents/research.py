@@ -67,37 +67,48 @@ def _kanoon_words(text: str) -> str:
     return " ".join(_KANOON_SYNTAX.sub(" ", text or "").split())
 
 
+# Judgments (SC, HCs, district courts) and tribunals only: without it Indian Kanoon also returns
+# sections of Acts and Constitution articles, which are not case law (live check 2026-12-09)
+KANOON_DOCTYPES = "judgments,tribunals"
+
+
 def case_law_query(state: NyayMitraState) -> str:
     """What Indian Kanoon is asked: never the client's own words (data minimisation).
 
     The orchestrator's statutory terms carry no facts or names by design; its English
     rewrite of the issue is the fallback. With neither, case law is not searched.
-    Indian Kanoon joins plain words with an implicit ANDD, so the comma-separated terms
-    would all have to appear in one judgment; they are sent as quoted phrases joined
-    with ORR instead (a judgment matches if it uses any of them).
+    The terms go as plain words. Live check 2026-12-09 (8 golden questions): quoted phrases
+    joined with ORR took 2-18 s (past the MCP timeout) and ranked no better than plain words
+    (1-3 s; better for consumer, injunction and cheque questions), so ORR is not used.
     """
-    phrases = [p for p in (_kanoon_words(t) for t in (state.get("search_terms_en") or "").split(",")) if p]
-    if phrases:
-        return " ORR ".join(f'"{p}"' for p in phrases)
-    return _kanoon_words(state.get("search_query_en") or "")
+    for text in (state.get("search_terms_en"), state.get("search_query_en")):
+        q = _kanoon_words((text or "").replace(",", " "))
+        if q:
+            return q
+    return ""
 
 
 async def _search_case_law(query: str) -> Tuple[List[dict], str]:
     if not query:
         return [], "skipped"
     try:
+        # no retry: every Indian Kanoon search is billed, and a timed-out search may still be charged
         data = await call_tool("indiankanoon", "search_case_laws",
-                               {"query": query, "max_results": MAX_KANOON_RESULTS})
+                               {"query": query, "court": KANOON_DOCTYPES, "max_results": MAX_KANOON_RESULTS},
+                               retries=0)
     except MCPCallError as e:
         logger.warning(f"Indian Kanoon unavailable: {e}")
         return [], "unavailable"
     if data.get("status") != "success":
         code = data.get("code")
         return [], code if code in ("not_configured", "auth_failed") else "error"
-    cases = [
-        {k: r.get(k, "") for k in ("title", "citation", "court", "date", "snippet", "url", "tid")}
-        for r in data.get("results", [])
-    ]
+    cases, titles = [], set()
+    for r in data.get("results", []):
+        title = " ".join(str(r.get("title") or "").lower().split())
+        if title and title in titles:          # the same judgment listed more than once
+            continue
+        titles.add(title)
+        cases.append({k: r.get(k, "") for k in ("title", "citation", "court", "date", "snippet", "url", "tid")})
     return cases, "ok"
 
 
