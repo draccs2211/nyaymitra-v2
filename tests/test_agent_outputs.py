@@ -254,6 +254,25 @@ class TestAnalysisOutput:
         out = analysis.analysis_agent(make_state(user_query="q", research_results=RESEARCH_406))
         assert out["analysis_unverified_citations"] == ["420"]
 
+    def test_case_law_not_in_prompt_and_named_judgment_flagged(self, monkeypatch):
+        """Kanoon snippets are search headlines, not holdings: kept out of the prompt; a judgment the
+        answer names anyway (from the model's memory) is flagged for verification."""
+        from backend.agents import analysis
+        prompts = []
+
+        def reply(kw):
+            prompts.append(kw["messages"][-1]["content"])
+            return analysis_json(uncertainties=["Whether Arnesh Kumar v. State of Bihar applies"])
+        monkeypatch.setattr(analysis, "OpenAI", fake_openai(reply))
+        out = analysis.analysis_agent(make_state(
+            user_query="q", research_results=RESEARCH_406,
+            kanoon_cases=[{"title": "Ram vs Shyam", "court": "SC", "snippet": "held that deposit must be returned",
+                           "url": "https://indiankanoon.org/doc/1/"}]))
+        assert "Ram vs Shyam" not in prompts[0] and "held that deposit" not in prompts[0]
+        flags = out["analysis_unverified_citations"]
+        assert len(flags) == 1 and flags[0].startswith("judgment named:") and "Arnesh Kumar v. State of Bihar" in flags[0]
+        assert "Never name or cite judgments" in analysis.SYSTEM_PROMPT
+
     def test_empty_sections_omitted_and_lenient_types(self, monkeypatch):
         from backend.agents import analysis
         monkeypatch.setattr(analysis, "OpenAI", fake_openai(json.dumps({

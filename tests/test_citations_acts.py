@@ -181,3 +181,24 @@ class TestOrderRules:
         assert len(heads) > 600
         for h in heads:
             assert len(cited_order_rules(h)) == 1, h
+
+
+@pytest.mark.parametrize("text,expected", [
+    ("As held in Arnesh Kumar v. State of Bihar, arrest is not automatic.",
+     ["judgment named: Arnesh Kumar v. State of Bihar"]),
+    ("Lalita Kumari versus Govt. of U.P. made registration mandatory.",
+     ["judgment named: Lalita Kumari versus Govt. of U.P."]),
+    ("Summons under Order V Rule 1 CPC.", []),          # Roman V is not "v."
+    ("An injunction under Order XXXIX Rule 1.", []),
+    ("A landlord v. tenant dispute.", []),               # lower-case words are not parties
+    ("Section 138 of the Negotiable Instruments Act, 1881.", []),
+])
+def test_case_names_flagged(text, expected):
+    from backend.utils.citations import find_case_names
+    assert find_case_names([text]) == expected
+
+
+def test_hindi_case_name_flagged():
+    from backend.utils.citations import find_case_names
+    out = find_case_names(["अर्नेश कुमार बनाम बिहार राज्य के निर्णय के अनुसार"])
+    assert len(out) == 1 and "बनाम" in out[0]

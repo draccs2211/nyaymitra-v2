@@ -19,7 +19,7 @@ from backend.utils.sources import source_label
 from backend.llm import chat_json
 from backend.state import NyayMitraState
 from backend.utils.citations import (
-    find_unverified_acts, find_unverified_citations, find_unverified_durations, research_context,
+    find_case_names, find_unverified_acts, find_unverified_citations, find_unverified_durations, research_context,
 )
 
 logger = logging.getLogger("nyaymitra.analysis")
@@ -42,9 +42,10 @@ Return ONLY JSON with these keys (lists of short strings unless noted):
 Rules:
 - NEVER give a verdict on case strength (strong/weak/likely to win/lose) or predict outcomes.
   Express doubt through missing_facts, uncertainties and questions_for_lawyer.
-- Cite statutory provisions ONLY if they appear in the LEGAL CONTEXT. Never cite case law
-  that is not listed there. If another provision might apply, put it in uncertainties as
-  something to verify, without asserting it.
+- Cite statutory provisions ONLY if they appear in the LEGAL CONTEXT. If another provision might
+  apply, put it in uncertainties as something to verify, without asserting it.
+- Never name or cite judgments (case law): the LEGAL CONTEXT contains none. Related judgments found
+  by case-law search are shown to the lawyer separately, to read before relying on them.
 - applicable_law lists Acts and sections named in the LEGAL CONTEXT. Sources marked
   [Background note ...] are guidance, not provisions: never list the note itself as law; name
   the Act it refers to only if the context names that Act.
@@ -202,14 +203,10 @@ def _build_prompt(state: NyayMitraState) -> str:
     domain = state.get("legal_domain", "general")
     language = state.get("language", "en")
     research_results = state.get("research_results", [])
-    kanoon_cases = state.get("kanoon_cases", [])
-
+    # Indian Kanoon results are not given to the model: their snippet is a two-line search
+    # headline, not what the judgment held, so the answer could only guess at it. The lawyer
+    # gets the judgments as links (case_law, under the IKanoon logo).
     context_parts = []
-    if kanoon_cases:
-        context_parts.append("Relevant Cases Found (discovery only):")
-        for case in kanoon_cases[:3]:
-            context_parts.append(f"- {case.get('title', '')} ({case.get('court', '')})")
-            context_parts.append(f"  {case.get('snippet', '')}")
     retrieved = prompt_research_docs(state)
     if retrieved:
         context_parts.append("\nRelevant Legal Information:")
@@ -338,6 +335,7 @@ def analysis_agent(state: NyayMitraState) -> dict:
         told = "\n".join([state.get("user_query", ""), format_facts(state.get("case_facts") or {})]
                          + [d.get("text", "") for d in state.get("case_documents") or []])
         unverified += find_unverified_durations([text], context + "\n" + told)
+        unverified += find_case_names([text])
 
         return to_state(AnalysisOutput(
             case_analysis=AnalysisDetail(

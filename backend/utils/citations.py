@@ -329,6 +329,28 @@ def find_unverified_durations(texts: Iterable[str], allowed_text: str) -> List[s
     return out
 
 
+# ── judgments named in an answer ───────────────────────────────────────────────
+# Answers and drafts never cite case law: no judgment text is in their context (Indian Kanoon results
+# are discovery links shown to the lawyer separately), so a case name can only come from the model's
+# memory. Lower-case "v"/"vs" only, so "Order V Rule 1" is not a case name.
+_PARTY = r"[A-Z][\w.&'()-]*(?:\s+(?:[A-Z][\w.&'()-]*|of|and|&))*"
+_CASE_NAME = re.compile(rf"\b({_PARTY})\s+(?:v\.?|vs\.?|[Vv]ersus)\s+({_PARTY})")
+_CASE_NAME_HI = re.compile(r"(\S+(?:\s+\S+){0,3})\s+बनाम\s+(\S+(?:\s+\S+){0,3})")
+
+
+def find_case_names(texts: Iterable[str]) -> List[str]:
+    """Judgments named in generated text ("State of X v. Y", "क बनाम ख"), as 'judgment named: ...'."""
+    out: List[str] = []
+    for t in texts:
+        for rx in (_CASE_NAME, _CASE_NAME_HI):
+            for m in rx.finditer(t or ""):
+                name = " ".join(m.group(0).split())[:120]
+                flag = f"judgment named: {name}"
+                if flag not in out:
+                    out.append(flag)
+    return out
+
+
 # ── the context answers may cite from ──────────────────────────────────────────
 
 def research_context(state: dict) -> str:

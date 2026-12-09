@@ -13,7 +13,8 @@ from backend.agents.facts import format_facts
 from backend.agents.schemas import DraftFields, DraftingOutput, DraftLLMOutput, to_state
 from backend.mcp_client import MCPCallError, call_tool, run_sync
 from backend.templates import get_template as load_template
-from backend.utils.citations import cited_numbers, find_unverified_acts, find_unverified_citations, research_context  # noqa: F401
+from backend.utils.citations import (cited_numbers, find_case_names, find_unverified_acts,  # noqa: F401
+                                     find_unverified_citations, research_context)
 from langsmith import traceable
 import logging
 
@@ -235,7 +236,8 @@ def drafting_agent(state: NyayMitraState) -> dict:
         doc_english, doc_hindi = template_fallback(fields, tmpl)
 
     unverified = (find_unverified_citations([doc_english, doc_hindi], allowed)
-                  + find_unverified_acts([doc_english, doc_hindi], allowed))
+                  + find_unverified_acts([doc_english, doc_hindi], allowed)
+                  + find_case_names([doc_english, doc_hindi]))
     missing = missing_fields(fields)
     draft_doc = doc_hindi if language == "hi" else doc_english
 
