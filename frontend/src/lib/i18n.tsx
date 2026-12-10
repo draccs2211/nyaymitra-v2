@@ -109,6 +109,8 @@ const en = {
     "Landlord in Lucknow has not returned a ₹50,000 security deposit. What can the tenant do?",
     "A consumer's new washing machine is defective and the seller refuses to replace it. What are the options?",
     "Explain BNS Section 318 for a cheating complaint.",
+    "Her brother says a married daughter has no share in their father's ancestral property. Is that right?",
+    "A government department has stopped a retired clerk's pension without giving reasons. Can he file a writ petition in the High Court?",
   ],
   howTitle: "How it works",
   howSteps: [
@@ -484,6 +486,8 @@ const hi: Labels = {
     "लखनऊ में मकान मालिक ₹50,000 की सिक्योरिटी डिपॉज़िट वापस नहीं कर रहा। किरायेदार क्या कर सकता है?",
     "उपभोक्ता की नई वॉशिंग मशीन ख़राब है और विक्रेता बदलने से मना कर रहा है। क्या विकल्प हैं?",
     "धोखाधड़ी की शिकायत के लिए BNS की धारा 318 समझाइए।",
+    "भाई का कहना है कि शादीशुदा बेटी का पिता की पैतृक संपत्ति में कोई हिस्सा नहीं है। क्या यह सही है?",
+    "सरकारी विभाग ने एक सेवानिवृत्त लिपिक की पेंशन बिना कारण बताए रोक दी है। क्या वह हाई कोर्ट में रिट याचिका दायर कर सकता है?",
   ],
   howTitle: "यह कैसे काम करता है",
   howSteps: [
