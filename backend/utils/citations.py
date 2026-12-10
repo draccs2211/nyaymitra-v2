@@ -146,6 +146,15 @@ def _initials(name: str) -> Set[str]:
     return {"".join(w[0] for w in words), "".join(w[0] for w in keys)} - {""}
 
 
+def _run_initials(name: str) -> Set[str]:
+    """Initials of each run of 2-4 consecutive title words: "Scheduled Castes and the Scheduled
+    Tribes ..." -> {"sc", "st", ...}, so "SC/ST Act" matches that title."""
+    words = [w for w in _words(name) if not w.isdigit() and w not in {"act", "code", "the"}
+             and w not in _CONNECTORS]
+    return {"".join(w[0] for w in words[i:j]) for i in range(len(words))
+            for j in range(i + 2, min(i + 4, len(words)) + 1)}
+
+
 def _clause_before(text: str, end: int, limit: int = 160) -> str:
     """Text just before `end`, cut at the last , . : ; or line break outside brackets."""
     seg = text[max(0, end - limit):end]
@@ -177,7 +186,12 @@ def find_act_mentions(text: str) -> List[ActMention]:
                 break
         # official titles have no "the" (or "this", "said"...) in the middle: the name starts after the
         # last one ("Consider the Limitation Act" -> "Limitation Act", "Section 35 of This Act" -> nothing)
+        # (one exception: "... Castes and the Scheduled Tribes ..." in the SC/ST Act 1989 title)
         for i in range(len(name_tokens) - 1, -1, -1):
+            if (name_tokens[i].lower() == "the" and i >= 2 and name_tokens[i - 1].lower() == "and"
+                    and i + 1 < len(name_tokens)
+                    and name_tokens[i + 1].lower() in {t.lower() for t in name_tokens[:i - 1]}):
+                continue
             if name_tokens[i].lower() == "the" or name_tokens[i].lower() in _REFERENCES - {"a", "an"}:
                 name_tokens = name_tokens[i + 1:]
                 break
@@ -216,6 +230,8 @@ def _matches(mention: ActMention, allowed: List[ActMention], context_words: Set[
             return True
     kw = _keywords(mention.name)
     abbrevs = {w for w in _words(mention.name) if w not in _STOP}
+    # all-caps parts of the name ("SC/ST Act") may abbreviate a run of the title's words
+    caps = {w.lower() for w in re.findall(r"[A-Za-z]+", mention.name) if w.isupper() and 2 <= len(w) <= 4}
     for a in allowed:
         if a.hindi or (mention.year and a.year and a.year != mention.year):
             continue
@@ -223,7 +239,7 @@ def _matches(mention: ActMention, allowed: List[ActMention], context_words: Set[
         if not akw:
             continue
         overlap = len(kw & akw) / max(1, min(len(kw), len(akw)))
-        if overlap >= 0.6 or (abbrevs and abbrevs <= (_initials(a.name) | akw)):
+        if overlap >= 0.6 or (abbrevs and abbrevs <= (_initials(a.name) | akw | (_run_initials(a.name) & caps))):
             return True
     return False
 

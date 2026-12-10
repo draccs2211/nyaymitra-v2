@@ -202,3 +202,23 @@ def test_hindi_case_name_flagged():
     from backend.utils.citations import find_case_names
     out = find_case_names(["अर्नेश कुमार बनाम बिहार राज्य के निर्णय के अनुसार"])
     assert len(out) == 1 and "बनाम" in out[0]
+
+
+SCST = "The Scheduled Castes and the Scheduled Tribes (Prevention of Atrocities) Act, 1989, section 3."
+
+
+@pytest.mark.parametrize("answer", [
+    "Under the SC/ST Act, section 3(1)(r) applies.",
+    "Under the SC/ST (Prevention of Atrocities) Act, 1989, an FIR is registered.",
+    "The Scheduled Castes and the Scheduled Tribes (Prevention of Atrocities) Act, 1989 applies.",
+])
+def test_sc_st_act_short_names_match_full_title(answer):
+    # the title has "and the" inside; "SC/ST" abbreviates runs of its words
+    assert find_unverified_acts([answer], SCST) == []
+
+
+def test_sc_st_title_does_not_open_other_acts():
+    assert find_unverified_acts(["Under the IT Act, s.66."], SCST) == ["IT Act"]
+    assert find_unverified_acts(["Under the Arms Act, 1959."], SCST) == ["Arms Act, 1959"]
+    # a capitalised sentence start before "and the" is not part of a title
+    assert [m.name for m in find_act_mentions("Read Rules and the Limitation Act")] == ["Limitation Act"]
