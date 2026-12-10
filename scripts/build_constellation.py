@@ -46,6 +46,9 @@ SHORT = {
     "The Guardians and Wards Act, 1890": "Guardians and Wards Act 1890",
     "The Scheduled Castes and the Scheduled Tribes (Prevention of Atrocities) Act, 1989": "SC/ST Atrocities Act 1989",
     "The Hindu Adoptions and Maintenance Act, 1956": "HAMA 1956",
+    "The Hindu Succession Act, 1956": "Hindu Succession Act 1956",
+    "The Indian Contract Act, 1872": "Contract Act 1872",
+    "The Specific Relief Act, 1963": "Specific Relief Act 1963",
 }
 
 

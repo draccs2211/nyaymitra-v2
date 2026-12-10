@@ -17,7 +17,8 @@ date: 1890-03-21
 
 (3) It shall come into force on the first day of July, 1890.
 
-2. [Repeal.] Rep. by the Repealing Act, 1938 (1 of 1938), s. 2 and the Schedule.
+## Section 2 — Repeal
+Rep. by the Repealing Act, 1938 (1 of 1938), s. 2 and the Schedule.
 
 ## Section 3 — Saving of jurisdiction of Courts of Wards and Chartered High Courts
 This Act shall be read subject to every enactment heretofore or hereafter passed relating to any Court of Wards by 5[any competent legislature, authority or person in 6[any State to which this Act extends]], and nothing in
@@ -92,7 +93,8 @@ Act, be deemed to be the Court which appointed or declared the guardian.]
 2. Clause (7) omitted by Act 3 of 1951, s. 3 and the Schedule.
 3. Ins. by Act 4 of 1926, s. 3.
 
-5. [Power of parents to appoint in case of European British subjects.] Omitted by the Part B States (Laws) Act, 1951 (3 of 1951), s. 3 and Schedule.
+## Section 5 — Power of parents to appoint in case of European British subjects
+Omitted by the Part B States (Laws) Act, 1951 (3 of 1951), s. 3 and Schedule.
 
 ## Section 6 — Saving of power to appoint in other cases
 In the case of a minor 1***, nothing in this Act shall be construed to take away or derogate from any power to appoint a guardian of his person or property, or both, which is valid by the law to which the minor is subject.
@@ -531,9 +533,11 @@ and (d) of section 34 should be made ;
 ## Section 51 — Applicability of Act to guardians already appointed by Court
 A guardian appointed by, or holding a certificate of administration from, a Civil Court under any enactment repealed by this Act shall, save as may be prescribed, be subject to the provisions of this Act, and of the rules made under it, as if he had been appointed or declared by the Court under Chapter II.
 
-52. [Amendment of Indian Majority Act.] Rep. by the Repealing Act, 1938 (1 of 1938), s. 2 and the
+## Section 52 — Amendment of Indian Majority Act
+Rep. by the Repealing Act, 1938 (1 of 1938), s. 2 and the
 Schedule.
 
-53. [Amendment of Chapter XXXI of the Code of Civil Procedure.] Rep. by the Code of Civil
+## Section 53 — Amendment of Chapter XXXI of the Code of Civil Procedure
+Rep. by the Code of Civil
 Procedure, 1908 (5 of 1908), s. 156 and the Fifth Schedule.
 

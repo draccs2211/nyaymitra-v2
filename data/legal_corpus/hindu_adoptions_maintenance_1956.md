@@ -328,7 +328,8 @@ A dependant’s claim for maintenance under this Act shall not be a charge on th
 ## Section 28 — Effect of transfer of property on right to maintenance
 Where a dependant has a right to receive maintenance out of an estate and such estate or any part thereof is transferred, the right to receive maintenance may be enforced against the transferee if the transferee has notice of the right, or if the transfer is gratuitous; but not against the transferee for consideration and without notice of the right.
 
-29. [Repeals.] Rep. by the Repealing and Amending Act, 1960 (58 of 1960), s. 2 and Sch. I
+## Section 29 — Repeals
+Rep. by the Repealing and Amending Act, 1960 (58 of 1960), s. 2 and Sch. I
 (w.e.f. 26-12-1960).
 
 ## Section 30 — Savings

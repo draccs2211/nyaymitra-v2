@@ -13,6 +13,8 @@ MARK = re.compile(r"\d{0,2}\[|\]")          # amendment markers, removed from ti
 HEADING = re.compile(r"[A-Z][A-Z0-9 ,.'’\-—–()]{2,78}")   # all-caps Part / Chapter headings
 SCHED = re.compile(r"^\s*(THE\s+)?(FIRST\s+|SECOND\s+|THIRD\s+)?SCHEDULE\b")
 ARR_LIST = re.compile(r"^\s{0,12}(?:\d{0,2}\[)?(\d{1,3}[A-Z]{0,2})\.\s*([A-Z“\"].{1,250})$")
+# repealed stub with its old title in brackets: number, old title, rest of the line
+STUB = re.compile(r"^\s{0,12}(\d{1,3}[A-Z]{0,2})\.\s*\[(.{3,250}?)(?:\]\s*(.*))?$")
 SEC_NO_STOP = re.compile(r"^\s{0,12}(?:\d{0,2}\[)?(\d{1,3}[A-Z]{0,2})\.\s*([A-Z\u201c\"].{2,250}?)\]?[\u2014\u2013]\s*(.*)$")
 
 def _title_key(title):
@@ -55,7 +57,7 @@ def read_lines(pdf, colon_headings=False, quote_bars=False, no_diagonal=False):
     # "3 [4A. Power ..." (space before the amendment bracket, GWA 1890) and "4.Over riding ..."
     # (no space after the number, HAMA 1956) -> the usual heading shape
     lines = [re.sub(r"^(\s{0,12}\d{1,2}) \[(?=\d{1,3}[A-Z]{0,2}\.\s)", r"\1[", ln) for ln in lines]
-    lines = [re.sub(r"^(\s{0,12}(?:\d{0,2}\[)?\d{1,3}[A-Z]{0,2}\.)(?=[A-Z][a-z])", r"\1 ", ln) for ln in lines]
+    lines = [re.sub(r"^(\s{0,12}(?:\d{0,2}\[)?\d{1,3}[A-Z]{0,2}\.)(?=[A-Z][a-z]|[\u201c\u2018])", r"\1 ", ln) for ln in lines]
     if colon_headings:
         lines = [re.sub(r"^(\s{0,12}\d{1,3}[A-Z]{0,2}\.\s+[A-Z][^:]{2,150}?)\s+:\s+", r"\1.—", ln)
                  for ln in lines]
@@ -107,17 +109,26 @@ def main():
     for ln in lines[body_start:]:
         if re.match(r"^\s*STATEMENT OF OBJECTS AND REASONS", ln):
             break                           # India Code prints append it after the Act (SC/ST 1989, HAMA 1956)
+        if g := re.match(r"^(\s{0,12})(\d{4,5})([A-Z]{0,2}\.\s.*)$", ln):
+            # footnote number glued to the section number: '1151. Care to be taken' = 1 + 151 (Contract Act 1872)
+            n = next((n for n in (g.group(2)[1:], g.group(2)[2:])
+                      if n[0] != "0" and key(n) > last and key(n)[0] - last[0] <= 2), None)
+            if n:
+                ln = g.group(1) + n + g.group(3)
         m = SEC.match(ln)
         if not m and (m2 := SEC_NO_STOP.match(ln)) and m2.group(1) in listed:
             # 'N. Title—text' without the full stop: only when the title is the listed one
             t1, t2 = _title_key(m2.group(2)), listed[m2.group(1)]
             if t1 and t2 and (t1.startswith(t2) or t2.startswith(t1)):
                 m = m2
-        if m and key(m.group(1)) > last and key(m.group(1))[0] - last[0] <= 5:
-            last = key(m.group(1))
+        if not m and (m3 := STUB.match(ln)) and (m3.group(1) in listed or key(m3.group(1))[0] == last[0] + 1):
+            m = m3                          # '76.[‘Goods’ defined.] Rep. by s. 65, ibid.' (Contract Act 1872)
+        num = m.group(1) if m else ""
+        if m and key(num) > last and key(num)[0] - last[0] <= 5:
+            last = key(num)
             # a title matched without the full stop keeps it: "“Cheque.”" -> "“Cheque”"
             title = re.sub(r"\.(?=[”\"]?$)", "", MARK.sub("", m.group(2)).strip())
-            cur = {"num": m.group(1), "title": title, "body": [m.group(3)]}
+            cur = {"num": num, "title": title, "body": [m.group(3) or ""]}
             secs.append(cur)
         elif cur is not None:
             if (SCHED.match(ln) or re.search(r"\d{0,2}\[THE SCHEDULE\b", ln)) and expected \
