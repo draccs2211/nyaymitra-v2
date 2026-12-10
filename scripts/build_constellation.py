@@ -43,6 +43,9 @@ SHORT = {
     "The Negotiable Instruments Act, 1881": "NI Act 1881",
     "The Information Technology Act, 2000": "IT Act 2000",
     "The Motor Vehicles Act, 1988": "MV Act 1988",
+    "The Guardians and Wards Act, 1890": "Guardians and Wards Act 1890",
+    "The Scheduled Castes and the Scheduled Tribes (Prevention of Atrocities) Act, 1989": "SC/ST Atrocities Act 1989",
+    "The Hindu Adoptions and Maintenance Act, 1956": "HAMA 1956",
 }
 
 
