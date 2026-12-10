@@ -9,9 +9,12 @@ bottom. Here the footnotes leave the running text and follow the article whose t
 carries their marker ('1[', '2*'), as 'Footnotes (p. N): ...'. The contents list gives the expected
 article numbers; a heading is taken only when its number is one of the next ones expected.
 Output: '## Preamble', '## Article N — Title' and '## First Schedule — ...' .. '## Twelfth Schedule'.
-Appendices (100th Amendment Act text, the 2019 J&K orders) are left out.
+Appendices (100th Amendment Act text, the 2019 J&K orders) are left out, except Appendix III, quoted
+under art. 370. The First Schedule's table is rebuilt by scripts/constitution_first_schedule.py.
 """
 import argparse, os, re, subprocess, sys
+
+from scripts import constitution_first_schedule
 
 ORDINALS = ["First", "Second", "Third", "Fourth", "Fifth", "Sixth", "Seventh", "Eighth", "Ninth",
             "Tenth", "Eleventh", "Twelfth"]
@@ -33,9 +36,6 @@ SCHEDULE_TITLES = {
     "Eleventh": "Powers, authority and responsibilities of Panchayats",
     "Twelfth": "Powers, authority and responsibilities of Municipalities, etc.",
 }
-# the First Schedule's two-column table (State / its territories) does not come out of the text layer in
-# a readable order: left out until it is rebuilt by hand
-LEFT_OUT = {"First Schedule"}
 # status notes ('> ' lines, repeated in every chunk by the loader), each backed by the print itself:
 # the footnote of arts. 124A-124C says the Ninety-ninth Amendment "has been struck down by the Supreme
 # Court" (judgment dated 16-10-2015); art. 370 gets Appendix III (C.O. 273) of the print
@@ -154,10 +154,13 @@ def main():
     preamble, secs, cur = [], [], None
     pos = 0                       # index into expected of the next article
     footnotes_out = {}            # id(section) -> list of footnote strings
+    page_notes = {}               # PDF page number -> its footnotes
+    sched_page = {}               # Schedule name -> index of the page it starts on
     in_schedules, sched_i = False, 0
     for p in range(bp, len(pages)):
         lines = pages[p][bi + 1:] if p == bp else pages[p]
         text, notes = split_footnotes(lines)
+        page_notes[p + 1] = [t for _, t in notes]
         on_page = []              # (section, text on this page)
         if cur is not None:
             on_page.append((cur, []))
@@ -190,6 +193,7 @@ def main():
             first = sched_i < 12 and SCHED_FIRST_LINE.get(ORDINALS[sched_i], re.compile("^$")).match(s)
             if sched_i < 12 and ((sm and sm.group(1).title() == ORDINALS[sched_i]) or (first and s)):
                 in_schedules = True
+                sched_page[ORDINALS[sched_i]] = p
                 name = ORDINALS[sched_i]
                 sched_i += 1
                 cur = {"label": f"{name} Schedule", "title": SCHEDULE_TITLES[name], "body": [s] if first else []}
@@ -226,6 +230,12 @@ def main():
         if stop:
             break
 
+    # First Schedule: a two-column table, rebuilt entry by entry from the print's text
+    first = next(x for x in secs if x["label"] == "First Schedule")
+    first["body"] = constitution_first_schedule.build(a.pdf, sched_page["First"] + 1, sched_page["Second"],
+                                                      page_notes).split("\n")
+    footnotes_out.pop(id(first), None)
+
     # Appendix III: the declaration under art. 370(3), quoted at the end of art. 370
     rest_text = "\n".join("\n".join(pg) for pg in pages[p:])
     decl = re.search(r"C\.O\. 273\s*(.*?)\n\s*1\.\s*Published with the Ministry of Law and Justice,"
@@ -254,8 +264,6 @@ def main():
             f.write("\nFootnotes: " + " ".join(pre_notes) + "\n")
         f.write("\n")
         for s in secs:
-            if s["label"] in LEFT_OUT:
-                continue
             body = tidy(s["body"]) or "(no text)"
             note = s.get("note", "")
             f.write(f"## {s['label']} — {s['title']}\n" + (f"{note}\n" if note else "") + f"{body}\n")
