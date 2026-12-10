@@ -50,7 +50,10 @@ class TestResolveAct:
                                               ("O. XXXIX r. 2", "ORDERXXXIXRULE2"),
                                               ("Order 21, Rule 46I", "ORDERXXIRULE46I"),
                                               ("Order 32-A Rule 1", "ORDERXXXII-ARULE1"),
-                                              ("Order XLIV Rule 1", "ORDERXLIVRULE1")])
+                                              ("Order XLIV Rule 1", "ORDERXLIVRULE1"),
+                                              # Constitution articles
+                                              ("Article 21", "ARTICLE21"), ("Art. 21a", "ARTICLE21A"),
+                                              ("अनुच्छेद 226", "ARTICLE226"), ("article 243ZH", "ARTICLE243ZH")])
     def test_normalize_section(self, raw, expected):
         assert pv.normalize_section(raw) == expected
 
@@ -72,6 +75,18 @@ class TestLookup:
                "metadata": {"act": lim, "section": "Article 113", "doc_type": "statute_section"}}
         found, unresolved = pv.lookup_cited([{"act": lim, "section": "Article 113"}], DOCS + [art])
         assert [d["id"] for d in found] == ["s:lim:113"] and unresolved == []
+
+    def test_constitution_article_found(self):
+        """'Article 21', 'Art. 21' and a bare '21' (no 'Section 21' in the Constitution) find Article 21."""
+        coi = "The Constitution of India"
+        art = {"id": "s:coi:21", "content": f"{coi} — Article 21: Protection of life and personal liberty",
+               "metadata": {"act": coi, "section": "Article 21", "doc_type": "statute_section"}}
+        for cited in ("Article 21", "Art. 21", "21"):
+            found, unresolved = pv.lookup_cited([{"act": "The Constitution of India, 1950", "section": cited}],
+                                                DOCS + [art])
+            assert [d["id"] for d in found] == ["s:coi:21"] and unresolved == [], cited
+        found, unresolved = pv.lookup_cited([{"act": coi, "section": "Article 999"}], DOCS + [art])
+        assert found == [] and unresolved == [f"{coi} Article 999"]
 
     def test_cpc_order_rule_found(self):
         cpc = "The Code of Civil Procedure, 1908"

@@ -16,6 +16,10 @@ ACT_FILES = {"BNS": "bns_2023.md", "BNSS": "bnss_2023.md",
              "PWDVA 2005": "domestic_violence_2005.md", "HMGA 1956": "hindu_minority_guardianship_1956.md",
              "POCSO 2012": "pocso_2012.md"}
 CITE = re.compile(r"Sections? ([\d][\d ,\-and]*?) (BNSS|BNS|PWDVA 2005|HMGA 1956|POCSO 2012)\b")
+# "Articles 21 and 226, Constitution of India" -> corpus "## Article 21 — ..."
+ART_CITE = re.compile(r"Articles? ([\d][\d ,\-and]*?),? Constitution of India\b")
+# a whole Act named by its title ("Guardians and Wards Act, 1890") -> a corpus file with that 'act:' header
+ACT_TITLES = {"Guardians and Wards Act, 1890": "guardians_and_wards_1890.md"}
 # CPC First Schedule: "Order XXXIX Rules 1-2 CPC" -> corpus "## Order XXXIX Rule 1 — ..."
 ORDER_CITE = re.compile(r"Order ([IVXL]+(?:-A)?) Rules? ([\d][\d ,\-and]*?) CPC\b")
 
@@ -72,6 +76,28 @@ def test_cpc_orders_exist(etype, text):
             assert (order, n) in rules, f"{etype}: CPC Order {order} Rule {n} is not in the corpus ({text!r})"
 
 
+def _articles() -> dict:
+    out = {}
+    for line in (CORPUS / "constitution_of_india.md").read_text(encoding="utf-8").splitlines():
+        m = re.match(r"^## Article (\d+[A-Z]{0,3}) — (.*)$", line)
+        if m:
+            out[m.group(1)] = m.group(2)
+    return out
+
+
+@pytest.mark.parametrize("etype,text", list(_all_texts()))
+def test_constitution_articles_exist(etype, text):
+    articles = _articles()
+    for spec in ART_CITE.findall(text):
+        for n in _numbers(spec):
+            assert n in articles, f"{etype}: Article {n} is not in the corpus ({text!r})"
+
+
+def test_whole_act_titles_in_corpus():
+    for title, file in ACT_TITLES.items():
+        assert f"act: The {title}" in (CORPUS / file).read_text(encoding="utf-8")
+
+
 @pytest.mark.parametrize("etype,text", list(_all_texts()))
 def test_old_codes_only_as_earlier_references(etype, text):
     for m in re.finditer(r"\b(CrPC|IPC)\b", text):
@@ -83,7 +109,7 @@ def test_old_codes_only_as_earlier_references(etype, text):
 def test_sections_outside_corpus_are_marked():
     for etype, r in IMMEDIATE_LEGAL_REMEDIES.items():
         for s in r["sections"]:
-            if not (CITE.search(s) or ORDER_CITE.search(s)):
+            if not (CITE.search(s) or ORDER_CITE.search(s) or ART_CITE.search(s) or s in ACT_TITLES):
                 assert s.endswith(NOT_IN_CORPUS), f"{etype}: {s!r} names no corpus Act and is not marked"
 
 
@@ -96,6 +122,9 @@ def test_known_titles():
     pocso = _sections("pocso_2012.md")
     assert pocso["6"] == "Punishment for aggravated penetrative sexual assault"
     assert pocso["19"] == "Reporting of offences"
+    arts = _articles()
+    assert arts["21"] == "Protection of life and personal liberty"
+    assert arts["226"] == "Power of High Courts to issue certain writs"
     cpc = _cpc_rules()
     assert cpc[("XXXIX", "1")] == "Cases in which temporary injunction may be granted"
     assert cpc[("XVII", "1")] == "Court may grant time and adjourn hearing"

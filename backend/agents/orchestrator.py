@@ -83,6 +83,8 @@ Cited provisions (cited_provisions):
   "IPC 420", "धारा 498A"). Give the Act's full official name with year, expanding abbreviations
   (BNS -> "The Bharatiya Nyaya Sanhita, 2023", BNSS -> "The Bharatiya Nagarik Suraksha Sanhita, 2023",
   IPC -> "The Indian Penal Code, 1860", CrPC -> "The Code of Criminal Procedure, 1973").
+- Articles of the Constitution count too: "Article 21" / "अनुच्छेद 226" -> act "The Constitution of India",
+  section "Article 21" / "Article 226".
 - If the user gives a section without the Act and the Act is not clear from the query, leave act "".
 - Empty list if no section is cited. Never add provisions the user did not cite.
 

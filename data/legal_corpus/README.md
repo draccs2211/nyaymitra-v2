@@ -41,8 +41,9 @@ date: 2023-12-25
 - Headings may be `Section`, `Sec.` or `धारा`. Sections longer than ~1500 characters are split into
   overlapping parts automatically.
 - Other headings, each stored as its own provision:
-  - `## Article N — ...` (Schedule articles, Limitation Act): section `Article N`.
-  - `## Second Schedule — ...`, or `## Schedule — ...` for an Act with one schedule: section `Second Schedule` / `Schedule`.
+  - `## Article N — ...` (Schedule articles, Limitation Act; articles of the Constitution, number with up to
+    three letters, `243ZH`): section `Article N`. `## Preamble` (Constitution): section `Preamble`.
+  - `## Second Schedule — ...` (First to Twelfth), or `## Schedule — ...` for an Act with one schedule: section `Second Schedule` / `Schedule`.
   - `## Order XXXIX Rule 1 — ...` (CPC First Schedule): section `Order XXXIX Rule 1`. The heading also
     gets the arabic form (`O. 39 r. 1`) for search, and a cited "Order 39 Rule 1" resolves to it. Orders
     for commercial disputes are labelled `## Order XI (commercial disputes) Rule 1 — ...`.

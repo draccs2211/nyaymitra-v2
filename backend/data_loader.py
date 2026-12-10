@@ -32,11 +32,13 @@ CORPUS_DIR = Path(__file__).resolve().parents[1] / "data" / "legal_corpus"
 MAX_CHUNK_CHARS = 700
 
 _SECTION_RE = re.compile(r"^##\s+(?:Section|Sec\.?|धारा)\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
-# Schedule articles (Limitation Act, 1963): stored with section "Article N"
-_ARTICLE_RE = re.compile(r"^##\s+Article\s+(\d+[A-Z]?)\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
+# Schedule articles (Limitation Act, 1963) and articles of the Constitution ("243ZH"): section "Article N"
+_ARTICLE_RE = re.compile(r"^##\s+Article\s+(\d+[A-Z]{0,3})\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
+# The Constitution's Preamble: section "Preamble"
+_PREAMBLE_RE = re.compile(r"^##\s+Preamble\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
 # Schedules with substantive text (UP Tenancy Act 2021, Second Schedule): section "Second Schedule";
 # an Act with one unnumbered schedule (POCSO 2012, "THE SCHEDULE"): section "Schedule"
-_SCHEDULE_RE = re.compile(r"^##\s+(?:(First|Second|Third|Fourth|Fifth|Sixth)\s+)?Schedule\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
+_SCHEDULE_RE = re.compile(r"^##\s+(?:(First|Second|Third|Fourth|Fifth|Sixth|Seventh|Eighth|Ninth|Tenth|Eleventh|Twelfth)\s+)?Schedule\b\s*[—:-]?\s*(.*)$", re.IGNORECASE)
 # CPC First Schedule: '## Order XXXIX Rule 1 — Title' -> section 'Order XXXIX Rule 1'. Orders added for
 # commercial disputes (Commercial Courts Act 2015) carry the label 'XI (commercial disputes)'.
 _ORDER_RE = re.compile(r"^##\s+Order\s+([IVXL]+(?:-A)?(?:\s*\(commercial disputes\))?)\s+Rule\s+(\d+[A-Z]{0,2})\b\s*[—:-]?\s*(.*)$")
@@ -168,7 +170,10 @@ def read_act_markdown(path: Path) -> List[dict]:
         am = None if hm else _ARTICLE_RE.match(line.strip())
         sm = None if hm or am else _SCHEDULE_RE.match(line.strip())
         om = None if hm or am or sm else _ORDER_RE.match(line.strip())
-        if om:
+        pm = None if hm or am or sm or om else _PREAMBLE_RE.match(line.strip())
+        if pm:
+            sections.append(("Preamble", pm.group(1).strip(), []))
+        elif om:
             sections.append((f"Order {om.group(1)} Rule {om.group(2)}", om.group(3).strip(), []))
         elif hm:
             sections.append((hm.group(1).upper(), hm.group(2).strip(), []))

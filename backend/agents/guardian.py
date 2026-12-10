@@ -84,11 +84,11 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "File complaint for kidnapping (Section 137 BNS) if child taken by non-custodial parent",
             "Contact police for missing child if minor"
         ],
-        "sections": ["Article 226, Constitution of India (Habeas corpus)" + NOT_IN_CORPUS,
+        "sections": ["Article 226, Constitution of India (Habeas corpus)",
                      "Section 137 BNS (Kidnapping; earlier s.363 IPC)",
                      "Section 6 HMGA 1956 (Natural guardians of a Hindu minor)",
                      "Section 13 HMGA 1956 (Welfare of minor paramount)",
-                     "Guardians and Wards Act, 1890" + NOT_IN_CORPUS],
+                     "Guardians and Wards Act, 1890"],
         "court": "High Court (Habeas Corpus) / Family Court",
         "time_sensitivity": "Habeas Corpus — emergency listing same day possible"
     },
@@ -99,7 +99,7 @@ IMMEDIATE_LEGAL_REMEDIES = {
             "File complaint against police if unlawful detention",
             "Section 35 BNSS — grounds for arrest without warrant must be justified"
         ],
-        "sections": ["Articles 21 and 226, Constitution of India (Liberty; Habeas corpus)" + NOT_IN_CORPUS,
+        "sections": ["Articles 21 and 226, Constitution of India (Liberty; Habeas corpus)",
                      "Sections 478, 480 and 483 BNSS (Bail; earlier ss.436, 437 and 439 CrPC)",
                      "Section 35 BNSS (Arrest without warrant; earlier s.41 CrPC)"],
         "court": "High Court / Sessions Court",
@@ -126,7 +126,7 @@ IMMEDIATE_LEGAL_REMEDIES = {
         ],
         "sections": ["Order XXXIX Rules 1-2 CPC (Temporary injunction)",
                      "Order XXXIX Rule 3 CPC (Injunction without notice: reasons recorded)",
-                     "Article 226, Constitution of India (Writ petition)" + NOT_IN_CORPUS],
+                     "Article 226, Constitution of India (Writ petition)"],
         "court": "Civil Court / High Court",
         "time_sensitivity": "Same day injunction possible in urgent cases"
     },

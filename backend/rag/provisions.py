@@ -69,6 +69,10 @@ def normalize_section(section: str) -> str:
         if order.isdigit():
             order = _to_roman(int(order))
         return f"ORDER{order}{'-A' if m.group(2) else ''}RULE{m.group(3).upper()}"
+    # articles of the Constitution: "Article 21", "Art. 21A", "अनुच्छेद 226" -> "ARTICLE21"
+    am = re.match(r"(?i)^\s*(?:article|art\.?|अनुच्छेद)\s*(\d{1,3}[a-z]{0,3})\s*$", raw)
+    if am:
+        return f"ARTICLE{am.group(1).upper()}"
     # word boundaries: "Second Schedule" must not lose its "Sec"
     s = re.sub(r"(?i)^\s*(section\b|sec\b\.?|s\.|धारा)\s*", "", raw).strip()
     return s.upper().replace(" ", "")
@@ -152,10 +156,15 @@ def lookup_cited(provisions: List[dict], docs: List[dict]) -> Tuple[List[dict], 
             continue
         seen.add(key)
         chunks = section_chunks(act, section, docs) if act else []
+        if not chunks and act and re.fullmatch(r"\d{1,3}[A-Z]{0,3}", section):
+            # an Act numbered in articles only (the Constitution): "21" = "Article 21"
+            chunks = section_chunks(act, f"ARTICLE{section}", docs)
         if chunks:
             found += [{**c, "source": "exact"} for c in chunks]
         else:
             om = re.fullmatch(r"ORDER([IVXL]+(?:-A)?)RULE(\w+)", section)
-            label = f"Order {om.group(1)} Rule {om.group(2)}" if om else f"s.{section}"
+            am = re.fullmatch(r"ARTICLE(\w+)", section)
+            label = (f"Order {om.group(1)} Rule {om.group(2)}" if om
+                     else f"Article {am.group(1)}" if am else f"s.{section}")
             unresolved.append(f"{p.get('act') or 'unknown Act'} {label}")
     return found, unresolved

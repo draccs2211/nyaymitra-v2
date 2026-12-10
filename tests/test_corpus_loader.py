@@ -64,6 +64,22 @@ Period of limitation: Three years.
         assert [d["metadata"]["section"] for d in docs] == ["3", "Article 113"]
         assert docs[1]["content"].startswith("The Example Act, 2024 — Article 113: Any suit")
 
+    def test_constitution_headings(self, tmp_path):
+        """Constitution: '## Preamble', articles with up to three letters ('243ZH'), Schedules up to the Twelfth."""
+        write(tmp_path, "coi.md", ACT_HEADER + """
+## Preamble
+WE, THE PEOPLE OF INDIA ...
+
+## Article 243ZH — Definitions
+In this Part ...
+
+## Twelfth Schedule — Powers, authority and responsibilities of Municipalities, etc.
+1. Urban planning including town planning.
+""")
+        docs = build_documents(tmp_path)
+        assert [d["metadata"]["section"] for d in docs] == ["Preamble", "Article 243ZH", "Twelfth Schedule"]
+        assert docs[0]["content"].startswith("The Example Act, 2024 — Preamble\n")
+
     def test_schedule_heading(self, tmp_path):
         """UP Tenancy Act 2021: '## Second Schedule — ...' stored with section 'Second Schedule'."""
         write(tmp_path, "sch.md", ACT_HEADER + """

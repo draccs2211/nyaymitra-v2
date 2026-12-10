@@ -49,6 +49,7 @@ SHORT = {
     "The Hindu Succession Act, 1956": "Hindu Succession Act 1956",
     "The Indian Contract Act, 1872": "Contract Act 1872",
     "The Specific Relief Act, 1963": "Specific Relief Act 1963",
+    "The Constitution of India": "Constitution of India",
 }
 
 
