@@ -445,6 +445,234 @@
    "hi": "एक शिक्षिका को पता चला कि छात्रा का एक रिश्तेदार ने यौन शोषण किया है, क्या उसे रिपोर्ट करना ज़रूरी है?",
    "hinglish": "teacher ko pata chala ki bachchi ka ek rishtedar ne sexual abuse kiya hai, kya use report karna zaroori hai",
    "terms_en": "reporting of offences against child, punishment for failure to report, penetrative sexual assault on child"
+  },
+  {
+   "id": "daughter_coparcener",
+   "relevant": [
+    {
+     "act": "Hindu Succession",
+     "section": "6"
+    }
+   ],
+   "en": "Does a daughter get an equal share with her brother in her father's ancestral property?",
+   "hi": "क्या बेटी को पिता की पैतृक संपत्ति में भाई के बराबर हिस्सा मिलता है?",
+   "hinglish": "kya beti ko papa ki ancestral property mein bhai ke barabar hissa milta hai",
+   "terms_en": "daughter of a coparcener by birth, devolution of interest in coparcenary property, Mitakshara joint Hindu family"
+  },
+  {
+   "id": "intestate_succession",
+   "relevant": [
+    {
+     "act": "Hindu Succession",
+     "section": "8"
+    },
+    {
+     "act": "Hindu Succession",
+     "section": "9"
+    },
+    {
+     "act": "Hindu Succession",
+     "section": "10"
+    },
+    {
+     "act": "Hindu Succession",
+     "section": "Schedule"
+    }
+   ],
+   "en": "My father died without a will; who inherits his house?",
+   "hi": "पिता की बिना वसीयत के मृत्यु हो गई, उनका घर किसे मिलेगा?",
+   "hinglish": "papa ki bina will ke death ho gayi, unka ghar kisko milega",
+   "terms_en": "intestate succession of a male Hindu, heirs in class I of the Schedule, distribution of property among heirs"
+  },
+  {
+   "id": "contract_breach",
+   "relevant": [
+    {
+     "act": "Indian Contract",
+     "section": "73"
+    },
+    {
+     "act": "Indian Contract",
+     "section": "74"
+    }
+   ],
+   "en": "The supplier broke our contract and never delivered; can I claim compensation for my losses?",
+   "hi": "सप्लायर ने अनुबंध तोड़ दिया और माल नहीं दिया, क्या मैं अपने नुकसान का मुआवज़ा मांग सकता हूँ?",
+   "hinglish": "supplier ne contract tod diya aur maal deliver nahi kiya, kya nuksaan ka compensation mil sakta hai",
+   "terms_en": "compensation for loss or damage caused by breach of contract, damages for failure to perform promise"
+  },
+  {
+   "id": "specific_performance",
+   "relevant": [
+    {
+     "act": "Specific Relief",
+     "section": "10"
+    },
+    {
+     "act": "Specific Relief",
+     "section": "16"
+    },
+    {
+     "act": "Specific Relief",
+     "section": "20"
+    }
+   ],
+   "en": "The seller signed an agreement to sell the plot but now refuses to execute the sale deed",
+   "hi": "विक्रेता ने प्लॉट बेचने का एग्रीमेंट किया था पर अब रजिस्ट्री करने से मना कर रहा है",
+   "hinglish": "seller ne plot bechne ka agreement kiya tha par ab registry karne se mana kar raha hai",
+   "terms_en": "specific performance of contract, suit to enforce agreement for sale of immovable property"
+  },
+  {
+   "id": "writ_high_court",
+   "relevant": [
+    {
+     "act": "Constitution of India",
+     "section": "Article 226"
+    },
+    {
+     "act": "Constitution of India",
+     "section": "Article 32"
+    }
+   ],
+   "en": "Can I file a writ petition in the High Court against a government department that ignored my representation?",
+   "hi": "क्या मैं सरकारी विभाग के खिलाफ हाई कोर्ट में रिट याचिका दायर कर सकता हूँ?",
+   "hinglish": "kya sarkari department ke khilaf high court mein writ petition daal sakte hain",
+   "terms_en": "writ petition, power of High Court to issue writs, mandamus, certiorari, enforcement of fundamental rights"
+  },
+  {
+   "id": "arrest_rights",
+   "relevant": [
+    {
+     "act": "Constitution of India",
+     "section": "Article 22"
+    },
+    {
+     "act": "Constitution of India",
+     "section": "Article 21"
+    },
+    {
+     "act": "Bharatiya Nagarik Suraksha",
+     "section": "47"
+    },
+    {
+     "act": "Bharatiya Nagarik Suraksha",
+     "section": "58"
+    }
+   ],
+   "en": "Police arrested my brother without telling him why and have not produced him before a magistrate",
+   "hi": "पुलिस ने मेरे भाई को बिना कारण बताए गिरफ्तार किया और मजिस्ट्रेट के सामने पेश नहीं किया",
+   "hinglish": "police ne mere bhai ko bina reason bataye arrest kiya aur magistrate ke saamne pesh nahi kiya",
+   "terms_en": "person arrested to be informed of grounds of arrest, production before magistrate within twenty-four hours, protection against arrest and detention"
+  },
+  {
+   "id": "right_to_education",
+   "relevant": [
+    {
+     "act": "Constitution of India",
+     "section": "Article 21A"
+    }
+   ],
+   "en": "Is free education a fundamental right for a ten-year-old child?",
+   "hi": "क्या दस साल के बच्चे के लिए मुफ्त शिक्षा मौलिक अधिकार है?",
+   "hinglish": "kya das saal ke bacche ke liye free education fundamental right hai",
+   "terms_en": "free and compulsory education to all children of the age of six to fourteen years, right to education"
+  },
+  {
+   "id": "accident_claim",
+   "relevant": [
+    {
+     "act": "Motor Vehicles",
+     "section": "166"
+    },
+    {
+     "act": "Motor Vehicles",
+     "section": "165"
+    },
+    {
+     "act": "Motor Vehicles",
+     "section": "164"
+    }
+   ],
+   "en": "A truck hit my father in a road accident; how do we claim compensation?",
+   "hi": "सड़क दुर्घटना में ट्रक ने मेरे पिता को टक्कर मार दी, मुआवज़ा कैसे मिलेगा?",
+   "hinglish": "road accident mein truck ne papa ko takkar maar di, compensation kaise milega",
+   "terms_en": "application for compensation to the Claims Tribunal, motor accident, death or grievous hurt, third party insurance"
+  },
+  {
+   "id": "identity_theft",
+   "relevant": [
+    {
+     "act": "Information Technology",
+     "section": "66C"
+    },
+    {
+     "act": "Information Technology",
+     "section": "66D"
+    },
+    {
+     "act": "Bharatiya Nyaya",
+     "section": "319"
+    }
+   ],
+   "en": "Someone made a fake profile with my photos and is cheating people in my name",
+   "hi": "किसी ने मेरी फोटो से फर्जी प्रोफ़ाइल बनाई है और मेरे नाम से लोगों को ठग रहा है",
+   "hinglish": "kisi ne meri photos se fake profile banayi hai aur mere naam se logon ko thag raha hai",
+   "terms_en": "identity theft, cheating by personation using computer resource, fraudulent use of identification feature"
+  },
+  {
+   "id": "guardian_appointment",
+   "relevant": [
+    {
+     "act": "Guardians and Wards",
+     "section": "7"
+    },
+    {
+     "act": "Guardians and Wards",
+     "section": "8"
+    },
+    {
+     "act": "Guardians and Wards",
+     "section": "17"
+    }
+   ],
+   "en": "My sister died; how can I be appointed legal guardian of her minor son?",
+   "hi": "मेरी बहन की मृत्यु हो गई, मैं उसके नाबालिग बेटे का कानूनी अभिभावक कैसे बन सकता हूँ?",
+   "hinglish": "meri behen ki death ho gayi, main uske minor bete ka legal guardian kaise ban sakta hoon",
+   "terms_en": "appointment of guardian of the person of a minor by the Court, application for order, welfare of the minor"
+  },
+  {
+   "id": "adoption",
+   "relevant": [
+    {
+     "act": "Hindu Adoptions",
+     "section": "7"
+    },
+    {
+     "act": "Hindu Adoptions",
+     "section": "8"
+    },
+    {
+     "act": "Hindu Adoptions",
+     "section": "11"
+    }
+   ],
+   "en": "Can an unmarried Hindu woman adopt a baby girl?",
+   "hi": "क्या अविवाहित हिंदू महिला एक बच्ची को गोद ले सकती है?",
+   "hinglish": "kya unmarried hindu aurat ek bachi ko god le sakti hai",
+   "terms_en": "capacity of a female Hindu to take in adoption, conditions for a valid adoption"
+  },
+  {
+   "id": "caste_atrocity",
+   "relevant": [
+    {
+     "act": "Prevention of Atrocities",
+     "section": "3"
+    }
+   ],
+   "en": "A man publicly abused me with caste slurs because I am Dalit",
+   "hi": "एक आदमी ने सबके सामने मुझे जाति के नाम पर गाली दी क्योंकि मैं दलित हूँ",
+   "hinglish": "ek aadmi ne sabke saamne mujhe caste ke naam pe gaali di kyunki main dalit hoon",
+   "terms_en": "intentional insult or intimidation of a member of a Scheduled Caste in public view, offences of atrocities"
   }
  ]
 }

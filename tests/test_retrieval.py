@@ -119,13 +119,18 @@ class TestRetrievalQuality:
     # Floors re-based 2026-11-28 on 13 Acts (5.2k chunks). Measured 2026-12-06 on 24 Acts (8.2k docs,
     # 23 items incl. CPC/POCSO/NI/SMA/Senior Citizens), hybrid+en+terms: hit@5 1.0 in en/hi/hinglish;
     # MRR@10 en 0.949 / hi 0.880 / hinglish 0.942.
+    # Re-based 2026-12-11 on 33 Acts (11.9k docs) with 12 items for the Acts added since (HSA, Contract,
+    # Specific Relief, Constitution, MV, IT, GWA, HAMA, SC/ST; 35 items): hit@5 0.971 in en/hi/hinglish,
+    # MRR@10 en 0.900 / hi 0.836 / hinglish 0.895. Known miss in all three languages: specific_performance
+    # (SRA s.10 is one generic sentence with no 'sale' or 'immovable property'; CPC O.XX r.12A and SRA
+    # s.28 rank first). Not hidden by rewording its terms_en.
     def test_production_path_floor(self, report):
         """Production searches with the query + English rewrite + statutory terms (orchestrator)."""
         r = report["hybrid+en+terms (oracle)"]
         assert r["en"]["mrr@10"] >= 0.85
-        assert r["hi"]["mrr@10"] >= 0.85
+        assert r["hi"]["mrr@10"] >= 0.80
         assert r["hinglish"]["mrr@10"] >= 0.85
-        assert r["en"]["hit@5"] == 1.0 and r["hinglish"]["hit@5"] == 1.0
+        assert r["en"]["hit@5"] >= 0.97 and r["hinglish"]["hit@5"] >= 0.97
         # Hindi "wrongful termination" ranks #4 locally; CI (CPU torch) can shift one rank
         assert r["hi"]["hit@5"] >= 0.94
 
@@ -145,9 +150,12 @@ class TestRetrievalQuality:
         # 0.54 -> 0.52 the same day: the 1972 eviction summary gained the Allahabad HC para 108 note (English),
         # so for the raw Hindi eviction query it ranks 2nd after BSA s.122 instead of 1st (measured 0.523;
         # any wording of the note did the same, a shorter one ranked it lower).
+        # 2026-12-11, 35 items: en 0.621 / hi 0.476. The 23 earlier items alone are unchanged (en 0.761 /
+        # hi 0.523); the 12 new ones are lay wording ('father died without a will', 'writ against a
+        # department') that the raw query alone rarely maps to the statute (en 0.352 / hi 0.385).
         r = report["hybrid (RRF)"]
-        assert r["en"]["mrr@10"] >= 0.72
-        assert r["hi"]["mrr@10"] >= 0.52
+        assert r["en"]["mrr@10"] >= 0.60
+        assert r["hi"]["mrr@10"] >= 0.46
 
     def test_english_rewrite_helps_hinglish(self, report):
         assert report["hybrid+en (oracle)"]["hinglish"]["mrr@10"] >= report["hybrid (RRF)"]["hinglish"]["mrr@10"] + 0.1
