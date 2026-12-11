@@ -158,7 +158,7 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
         <div className="facts-proposal stack" role="region" aria-label={t.proposedEvents}>
           <strong>{t.proposedEvents}</strong>
           {added.length === 0 ? <p className="muted">{t.noNewEvents}</p> : (
-            <ol className="timeline">
+            <ol className="event-timeline">
               {added.map((ev) => <li key={key(ev)}><EventLine ev={ev} /></li>)}
             </ol>
           )}
@@ -183,7 +183,7 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
       {saved === null ? <p className="muted">{t.loading}</p> : saved.events.length === 0 ? (
         <p className="muted">{t.noTimeline}</p>
       ) : (
-        <ol className="timeline">
+        <ol className="event-timeline">
           {saved.events.map((ev, i) => (
             <li key={key(ev)}>
               {editing === i ? form(submitEdit, () => setEditing(null), false) : (
