@@ -421,6 +421,8 @@ export class ApiError extends Error {
 
 // The token lives in sessionStorage: it ends with the tab, which suits shared office machines.
 const TOKEN_KEY = "nyaymitra.token";
+/** The research screen's current matter (lib/workspaceStore.ts); removed with the token. */
+export const WORKSPACE_KEY = "nyaymitra.workspace";
 
 export function getToken(): string | null {
   try {
@@ -433,7 +435,10 @@ export function getToken(): string | null {
 export function setToken(token: string | null): void {
   try {
     if (token) sessionStorage.setItem(TOKEN_KEY, token);
-    else sessionStorage.removeItem(TOKEN_KEY);
+    else {
+      sessionStorage.removeItem(TOKEN_KEY);
+      sessionStorage.removeItem(WORKSPACE_KEY);
+    }
   } catch {
     /* storage blocked: the session just won't survive a reload */
   }

@@ -36,7 +36,7 @@ export const PRIVACY: LegalDoc = {
           "Case files: documents and photos an advocate uploads to a case (for example an FIR, a notice or an agreement), the text read from them, the advocate's corrections to that text, and a search index of it. Photos are stored without their metadata (such as the location where they were taken).",
           "Usage records for each question: date and time, language, legal area, response time, AI usage (tokens), whether it was flagged urgent, and a keyed hash (HMAC) of the question that lets repeated questions be counted without storing them. The question text itself is stored only if the firm switches on the setting that keeps it (off by default).",
           "Security (audit) records: sign-ins, invites, role changes, deactivations, review decisions and opening of cases and documents, with the account and IP address involved.",
-          "In your browser: the sign-in token is kept in session storage and is removed when the tab is closed; your language choice (English or Hindi) is kept in local storage. We do not use advertising or analytics cookies.",
+          "In your browser: the sign-in token and the matter open on the research screen (last question, answer and facts) are kept in session storage and are removed when you sign out or close the tab; your language choice (English or Hindi) is kept in local storage. We do not use advertising or analytics cookies.",
         ] },
       ],
     },

@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
-import { api, type CaseRow, type QueryResponse } from "../lib/api";
+import { api, setToken, type CaseFile, type CaseRow, type QueryResponse } from "../lib/api";
+import { KEEP_MS, loadWorkspace, saveWorkspace } from "../lib/workspaceStore";
 import { Workspace } from "../pages/Workspace";
 
 const caseRow: CaseRow = { id: "c1", title: "Ramesh v ABC", legal_domain: "labour", status: "active",
@@ -16,6 +17,7 @@ const answer = {
 } as QueryResponse;
 
 beforeEach(() => {
+  sessionStorage.clear();
   vi.spyOn(api, "cases").mockResolvedValue([caseRow]);
   vi.spyOn(api, "caseFacts").mockResolvedValue({ summary: "", items: [] });
   vi.spyOn(api, "runProgress").mockRejectedValue(new Error("not started"));
@@ -33,12 +35,12 @@ describe("Workspace", () => {
       .toBe("Explain BNS Section 318 for a cheating complaint.");
   });
 
-  it("asks with Ctrl+Enter, shows the question above the answer, then offers a follow-up", async () => {
+  it("asks with Enter, shows the question above the answer, then offers a follow-up", async () => {
     const query = vi.spyOn(api, "query").mockResolvedValue(answer);
     renderWorkspace();
     const box = screen.getByLabelText(/Ask a legal question/);
     fireEvent.change(box, { target: { value: "Fired without notice" } });
-    fireEvent.keyDown(box, { key: "Enter", ctrlKey: true });
+    fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => expect(query).toHaveBeenCalledTimes(1));
     expect(query.mock.calls[0][0]).toMatchObject({ query: "Fired without notice", jurisdiction: "IN" });
     expect(await screen.findByText("Your question")).toBeTruthy();
@@ -53,5 +55,133 @@ describe("Workspace", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
     await waitFor(() => expect(api.caseFacts).toHaveBeenCalledWith("c1"));
     expect(screen.getByRole("link", { name: /Ramesh v ABC/ })).toBeTruthy();   // case pill in the header
+  });
+
+  it("Shift+Enter and an input method's Enter do not send", () => {
+    const query = vi.spyOn(api, "query").mockResolvedValue(answer);
+    renderWorkspace();
+    const box = screen.getByLabelText(/Ask a legal question/);
+    fireEvent.change(box, { target: { value: "line one" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    fireEvent.keyDown(box, { key: "Enter", isComposing: true });
+    expect(query).not.toHaveBeenCalled();
+  });
+
+  it("a case made after the answer gets the chat's facts at once", async () => {
+    const facts = { summary: "Daughter's share", items: [{ category: "parties", text: "Client Sita", source: "user" }] };
+    vi.spyOn(api, "query").mockResolvedValue({ ...answer, case_facts: facts } as QueryResponse);
+    vi.spyOn(api, "createCase").mockResolvedValue({ id: "c2", title: "daughter case" });
+    const save = vi.spyOn(api, "saveCaseFacts").mockImplementation(async (_, f) => f);
+    renderWorkspace();
+    const box = screen.getByLabelText(/Ask a legal question/);
+    fireEvent.change(box, { target: { value: "Has she a share?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await screen.findByText("Client Sita");
+    fireEvent.click(screen.getByRole("button", { name: "+ New case" }));
+    fireEvent.change(screen.getByLabelText("Case title"), { target: { value: "daughter case" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(save).toHaveBeenCalledWith("c2", facts));
+    expect(screen.getByText("Client Sita")).toBeTruthy();
+    expect(screen.getByText("Retrenchment needs notice.")).toBeTruthy();       // the conversation stays
+  });
+
+  it("switching to another case starts its own conversation and never copies facts", async () => {
+    vi.mocked(api.cases).mockResolvedValue([caseRow, { ...caseRow, id: "c2", title: "Other v State" }]);
+    vi.mocked(api.caseFacts).mockImplementation(async (id) => (id === "c1"
+      ? { summary: "", items: [{ category: "parties", text: "Client Ramesh", source: "user" }] }
+      : { summary: "", items: [] }));
+    const save = vi.spyOn(api, "saveCaseFacts").mockImplementation(async (_, f) => f);
+    renderWorkspace();
+    await screen.findByRole("option", { name: "Other v State" });
+    const select = screen.getByLabelText("Case");
+    fireEvent.change(select, { target: { value: "c1" } });
+    await screen.findByText("Client Ramesh");
+    fireEvent.change(select, { target: { value: "c2" } });
+    await waitFor(() => expect(screen.queryByText("Client Ramesh")).toBeNull());
+    await waitFor(() => expect(api.caseFacts).toHaveBeenCalledWith("c2"));
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it("attaching a file without a case creates one, and the question waits until the file is read", async () => {
+    const row = { id: "f1", case_id: "c2", name: "FIR.pdf", status: "ready", error: null } as CaseFile;
+    const create = vi.spyOn(api, "createCase").mockResolvedValue({ id: "c2", title: "New matter" });
+    let finish: (f: CaseFile) => void = () => undefined;
+    const upload = vi.spyOn(api, "uploadCaseFile").mockReturnValue(new Promise((r) => { finish = r; }));
+    const query = vi.spyOn(api, "query").mockResolvedValue(answer);
+    renderWorkspace();
+    const box = screen.getByLabelText(/Ask a legal question/);
+    fireEvent.change(box, { target: { value: "What does the FIR say?" } });
+    const file = new File(["x"], "FIR.pdf", { type: "application/pdf" });
+    fireEvent.change(screen.getByTestId("attach-input"), { target: { files: [file] } });
+    await waitFor(() => expect(upload).toHaveBeenCalledWith("c2", file));
+    expect(create.mock.calls[0][0]).not.toContain("FIR");            // file names are client information
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(query).not.toHaveBeenCalled();
+    finish(row);
+    expect(await screen.findByText("Ready")).toBeTruthy();
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(query.mock.calls[0][0]).toMatchObject({ case_id: "c2" }));
+  });
+
+  it("dropped files are attached to the selected case; a refused one says why", async () => {
+    vi.spyOn(api, "uploadCaseFile").mockRejectedValue(new Error("Only PDF, JPG or PNG files"));
+    const create = vi.spyOn(api, "createCase");
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    fireEvent.drop(screen.getByLabelText(/Ask a legal question/), { dataTransfer: { files: [new File(["x"], "a.txt")] } });
+    expect(await screen.findByText(/Only PDF, JPG or PNG files/)).toBeTruthy();
+    expect(create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Remove a.txt" }));
+    await waitFor(() => expect(screen.queryByText("a.txt")).toBeNull());
+  });
+
+  it("offers a recap when a saved case is opened", async () => {
+    const query = vi.spyOn(api, "query").mockResolvedValue(answer);
+    renderWorkspace();
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
+    fireEvent.click(await screen.findByRole("button", { name: "What do we know so far?" }));
+    await waitFor(() => expect(query.mock.calls[0][0]).toMatchObject({ query: "What do we know so far?", case_id: "c1" }));
+  });
+
+  it("keeps the matter over a page change or refresh, until New matter", async () => {
+    const query = vi.spyOn(api, "query").mockResolvedValue(answer);
+    vi.spyOn(api, "endSession").mockResolvedValue(null);
+    const first = renderWorkspace();
+    fireEvent.change(screen.getByLabelText(/Ask a legal question/), { target: { value: "Fired without notice" } });
+    fireEvent.click(screen.getByRole("button", { name: /^Ask/ }));
+    await screen.findByText("Retrenchment needs notice.");
+    first.unmount();
+    renderWorkspace();
+    expect(screen.getByText("Retrenchment needs notice.")).toBeTruthy();
+    const box = screen.getByLabelText("Ask a follow-up");
+    fireEvent.change(box, { target: { value: "And gratuity?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    await waitFor(() => expect(query.mock.calls[1][0]).toMatchObject({ session_id: "s1" }));
+    await waitFor(() => expect((screen.getByRole("button", { name: "New matter" }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole("button", { name: "New matter" }));
+    await waitFor(() => expect(loadWorkspace(null).result).toBeNull());
+  });
+});
+
+describe("workspace store", () => {
+  const w = { sessionId: "s1", caseId: "c1", jurisdiction: "IN-UP", query: "", asked: "q", result: answer,
+    facts: { summary: "", items: [] } };
+
+  it("signing out removes the matter", () => {
+    saveWorkspace(w);
+    setToken(null);
+    expect(loadWorkspace(null)).toEqual({ caseId: "" });
+  });
+
+  it("after the server's session has ended only the case is restored", () => {
+    saveWorkspace(w, 0);
+    expect(loadWorkspace(null, KEEP_MS - 1).asked).toBe("q");
+    expect(loadWorkspace(null, KEEP_MS + 1)).toEqual({ caseId: "c1", jurisdiction: "IN-UP" });
+  });
+
+  it("a link to another case does not show this matter", () => {
+    saveWorkspace(w);
+    expect(loadWorkspace("c9")).toEqual({ caseId: "c9" });
+    expect(loadWorkspace("c1").asked).toBe("q");
   });
 });

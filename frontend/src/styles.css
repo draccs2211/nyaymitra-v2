@@ -283,6 +283,19 @@ fieldset.stack { border: 0; padding: 0; margin: 0; }
 .pill-select:focus-within { border-color: var(--brand); }
 input.compact { min-height: 36px; font-size: 13px; }
 .small-link { min-height: 36px; font-size: 13px; }
+.composer-drop { border-color: var(--brand); border-style: dashed; }
+.composer-drop-hint { margin: 0; padding: 0 20px 10px; color: var(--brand); font-weight: 600; }
+.btn-attach { display: inline-flex; align-items: center; gap: 6px; }
+.attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 4px 14px 12px; list-style: none; }
+.attachment {
+  display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 6px 6px 12px;
+  border: 1px solid var(--line-input); border-radius: 10px; background: #fff; font-size: 13px;
+}
+.attachment-ready { border-color: var(--brand); }
+.attachment-failed { border-color: #B3402F; color: #8E2F21; }
+.attachment-name { max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.attachment-x { min-width: 28px; min-height: 28px; border: 0; border-radius: 6px; background: transparent; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; }
+.attachment-x:hover { background: var(--surface-soft); }
 .composer-submit { margin-left: auto; display: inline-flex; align-items: center; gap: 12px; }
 .btn-ask { display: inline-flex; align-items: center; gap: 8px; }
 .working { display: flex; flex-direction: column; gap: 8px; padding: 14px 18px; }
