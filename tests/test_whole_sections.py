@@ -46,7 +46,7 @@ class TestJoinParts:
 
 class TestSectionText:
     def test_long_section_keeps_the_retrieved_part_and_the_start(self):
-        chunks = [part(i, 9, f"<{i}> " + "x" * 600) for i in range(1, 10)]
+        chunks = [part(i, 9, f"<{i}> " + "x" * 1400) for i in range(1, 10)]
         out = section_text(chunks, keep=["t:9:8"])
         assert "<1>" in out and "<8>" in out and "<7>" not in out
         assert out.index("<1>") < out.index("[...]") < out.index("<8>")

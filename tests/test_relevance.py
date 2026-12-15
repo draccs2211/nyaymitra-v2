@@ -1,0 +1,240 @@
+"""
+Free tests for the relevance check after search, the answer-first form and the sums in an answer (2026-12-16).
+"""
+from datetime import date
+
+import pytest
+
+from backend.agents import analysis, relevance, research
+from backend.agents.schemas import AnalysisLLMOutput
+from backend.agents.verification import build_sources_list, calculate_confidence, verification_agent
+from backend.llm import Usage
+from backend.state import initial_state
+from backend.utils.arithmetic import find_wrong_sums
+from backend.utils.dates import dates_in
+
+
+def sec(act, section, text="text", score=0.5, part=""):
+    return {"id": f"{act}-{section}{part}", "content": text, "rerank_score": score,
+            "metadata": {"act": act, "section": section, "doc_type": "statute_section"}}
+
+
+def note(topic, score=0.5):
+    return {"id": topic, "content": "note", "rerank_score": score, "metadata": {"topic": topic, "doc_type": "guidance"}}
+
+
+HSA, BNS, RTI = "The Hindu Succession Act, 1956", "The Bharatiya Nyaya Sanhita, 2023", "The Right to Information Act, 2005"
+
+
+@pytest.fixture
+def llm(monkeypatch):
+    """Replies for the relevance / analysis calls, in order; records the prompts."""
+    def install(module, *replies):
+        prompts, queue = [], list(replies)
+
+        def fake(client, system, user, **kw):
+            prompts.append(user)
+            reply = queue.pop(0)
+            if isinstance(reply, Exception):
+                raise reply
+            return reply, Usage(100, 20)
+        monkeypatch.setattr(module, "chat_json", fake)
+        return prompts
+    return install
+
+
+class TestChoice:
+    def test_deciding_provisions_first_then_helping_then_notes(self, llm):
+        prompts = llm(relevance, {"decides": [3], "helps": [1], "notes": ["A"]})
+        docs = [sec(HSA, "6"), sec(BNS, "303"), note("legal aid"), sec(HSA, "10")]
+        got = relevance.choose("share?", "", docs)
+        assert [d["id"] for d in got.kept] == [f"{HSA}-10", f"{HSA}-6", "legal aid"]
+        assert got.tokens == 120
+        # notes are listed apart, with letters, so they cannot take a section's place
+        assert "BACKGROUND NOTES:\nA. " in prompts[0]
+
+    def test_all_chunks_of_a_chosen_section_are_kept(self, llm):
+        llm(relevance, {"decides": [1], "helps": []})
+        got = relevance.choose("q", "", [sec(HSA, "6", part="a"), sec(BNS, "1"), sec(HSA, "6", part="b")])
+        assert [d["id"] for d in got.kept] == [f"{HSA}-6a", f"{HSA}-6b"]
+
+    def test_numbers_outside_the_list_bring_nothing_in(self, llm):
+        llm(relevance, {"decides": [9, "x", 0, -1, None], "helps": ["2", 2]})
+        got = relevance.choose("q", "", [sec(HSA, "6"), sec(BNS, "1")])
+        assert [d["id"] for d in got.kept] == [f"{BNS}-1"]
+
+    def test_nothing_chosen_is_a_result(self, llm):
+        llm(relevance, {"decides": [], "helps": [], "notes": []})
+        assert relevance.choose("GST?", "", [sec(HSA, "6")]).kept == []
+
+    def test_reply_without_a_choice_raises(self, llm):
+        llm(relevance, {"subject": "x"})
+        with pytest.raises(ValueError):
+            relevance.choose("q", "", [sec(HSA, "6")])
+
+    def test_failed_call_falls_back_to_the_search_order(self, llm):
+        llm(relevance, RuntimeError("down"))
+        pool = [sec(HSA, str(i)) for i in range(12)]
+        choice, checked = research.keep_relevant("q", "", "", pool)
+        assert not checked and choice.kept == pool[:research.RERANK_TOP_K]
+
+
+class TestLawMatch:
+    def test_none_when_nothing_was_kept(self):
+        assert relevance.law_match([], [], [sec(HSA, "6")]) == "none"
+
+    def test_a_provision_the_user_cited_counts_as_found(self):
+        assert relevance.law_match([], [sec(HSA, "6")], []) == "found"
+
+    def test_low_score_is_weak_unless_the_act_was_expected(self):
+        tm = [sec(BNS, "347", score=0.1)]
+        assert relevance.law_match(tm, [], tm, ["The Trade Marks Act, 1999"]) == "weak"
+        rti = [sec(RTI, "6", score=0.08)]
+        assert relevance.law_match(rti, [], rti, ["Right to Information Act, 2005"]) == "found"
+        assert relevance.law_match(rti, [], rti) == "weak"
+
+    def test_notes_alone_are_weak(self):
+        assert relevance.law_match([note("x", 0.9)], [], [note("x", 0.9)]) == "weak"
+
+
+def run_analysis(llm, reply, *more, **state):
+    prompts = llm(analysis, reply, *more)
+    return analysis.analysis_agent(initial_state(user_query="q", **state)), prompts
+
+
+class TestNoLawFound:
+    FROM_MEMORY = {"question_type": "law", "answer": "File an appeal under Section 107 of the Goods and Services Tax Act, 2017 within 3 months.",
+                   "applicable_law": ["Goods and Services Tax Act, 2017, Section 107"], "timeline": "3 months",
+                   "missing_facts": ["Date of the order"], "action_plan": ["Appeal under Section 107 in 3 months", "Get the order"]}
+
+    def test_law_from_memory_is_taken_out(self, llm):
+        out, prompts = run_analysis(llm, self.FROM_MEMORY, law_match="none",
+                                    classification={"suggested_acts": ["The Goods and Services Tax Act, 2017"]})
+        text = out["final_response"]
+        assert text.startswith("**Answer**\nI found no provision on this question in my library")
+        assert "Probably to be checked first: The Goods and Services Tax Act, 2017." in text
+        assert "107" not in text and "3 months" not in text and "Applicable law" not in text
+        assert "Get the order" in text and "Date of the order" in text
+        assert out["analysis_unverified_citations"] == []
+        assert "found NO provision" in prompts[0]
+
+    def test_hindi_note(self, llm):
+        out, _ = run_analysis(llm, {"question_type": "law", "answer": "अधिनियम देखना होगा।"}, law_match="none", language="hi")
+        assert out["final_response"].startswith("**उत्तर**\nइस प्रश्न पर मेरे संग्रह में कोई प्रावधान नहीं मिला")
+
+    def test_no_review_and_an_honest_source_line(self):
+        out = verification_agent(initial_state(user_query="q", final_response="I found no provision", law_match="none"))
+        assert out["human_approval_needed"] is False
+        assert out["verified_sources"][0] == "No matching provision in the library"
+        assert build_sources_list([]) == ["General legal knowledge — verify from official sources"]
+
+    def test_weak_match_keeps_the_answer_and_says_so(self, llm):
+        out, _ = run_analysis(llm, {"answer": "File a suit.", "missing_facts": ["x"]}, law_match="weak")
+        assert out["final_response"].startswith("**Answer**\nThe provisions I found are only a weak match.")
+        assert "File a suit." in out["final_response"]
+
+
+class TestConfidence:
+    def test_one_deciding_section_does_not_go_to_review(self):
+        text = "**Answer**\nYes, the mother takes one share.\n\n**Applicable law (verify before citing)**\n- Section 10: " + "x" * 60
+        assert calculate_confidence([sec(HSA, "10")], [], text, "found") >= 0.70
+
+    def test_weak_match_goes_to_review(self):
+        text = "verify " + "x" * 400
+        assert calculate_confidence([sec(HSA, "1")] * 5, [], text, "weak") < 0.70
+
+
+class TestAnswerForm:
+    def test_answer_first_and_only_the_filled_headings(self, llm):
+        out, prompts = run_analysis(llm, {"question_type": "law", "answer": "Up to three years.", "applicable_law": ["BNS 303"]},
+                                    law_match="found", research_results=[sec(BNS, "303")])
+        assert out["final_response"] == "**Answer**\nUp to three years.\n\n**Applicable law (verify before citing)**\n- BNS 303"
+        assert prompts[0].startswith("Today: ") and len(prompts) == 1     # no missing-facts retry for a general question
+
+    def test_a_matter_without_missing_facts_is_asked_again(self, llm):
+        out, prompts = run_analysis(llm, {"question_type": "matter", "answer": "Yes."}, {"missing_facts": ["Date of death"]}, law_match="found")
+        assert len(prompts) == 2 and "Date of death" in out["final_response"]
+
+    def test_roman_hindi_question_is_answered_in_english(self, llm):
+        _, prompts = run_analysis(llm, {"question_type": "law", "answer": "Yes."}, language="hinglish")
+        assert "Language: en (write in English" in prompts[0]
+
+    def test_reply_without_answer_or_summary_is_rejected(self):
+        with pytest.raises(ValueError):
+            AnalysisLLMOutput.model_validate({"applicable_law": ["x"]})
+
+
+class TestSums:
+    @pytest.mark.parametrize("text", [
+        "₹26,000 ÷ 26 × 15 × 7 = ₹1,05,000", "1 + 1 + 1 + 1 = 4 shares", "1/5 + 1/20 = 1/4", "26000/30 = 866.67",
+        "866.67 x 15 x 7 = 91,000", "1/3 = 0.33", "5,00,000 × 10 = 50 lakh", "10-01-2024 + 2 years = 10-01-2026",
+        "₹5,000/- + ₹2,000/- = ₹7,000/-", "२६००० / २६ = १०००", "20% of 500 = 100", "Section 53 = gratuity",
+        "Total shares = 1 (Kamla) + 1 (Manoj) = 2", "share = 1/4 of the house"])
+    def test_right_or_not_a_sum(self, text):
+        assert find_wrong_sums([text]) == []
+
+    @pytest.mark.parametrize("text,correct", [
+        ("Gratuity = (15 days' wages) * (7 years) = (26000 / 30) * 15 * 7 = 1,30,000.", "91,000"),
+        ("1 + 1 + 1 = 4 shares", "3"), ("1/5 + 1/4 = 1/4", "0.45"), ("5,00,000 × 10 = 5 lakh", "50,00,000")])
+    def test_wrong(self, text, correct):
+        assert [w.correct for w in find_wrong_sums([text])] == [correct]
+
+    WRONG = {"answer": "It is ₹1,30,000.", "working": ["26000 / 26 * 15 * 7 = 1,30,000"], "missing_facts": ["x"]}
+    RIGHT = {"answer": "It is ₹1,05,000.", "working": ["26000 / 26 * 15 * 7 = 1,05,000"], "missing_facts": ["x"]}
+
+    def test_a_wrong_sum_is_asked_again_with_the_right_figure(self, llm):
+        out, prompts = run_analysis(llm, self.WRONG, self.RIGHT, law_match="found")
+        assert "26000 / 26 * 15 * 7 = 1,05,000" in prompts[1]
+        assert "1,05,000" in out["final_response"] and "1,30,000" not in out["final_response"]
+        assert out["analysis_unverified_citations"] == []
+
+    @pytest.mark.parametrize("second", [WRONG, RuntimeError("down")])
+    def test_still_wrong_is_flagged_for_review(self, llm, second):
+        out, _ = run_analysis(llm, self.WRONG, second, law_match="found")
+        assert out["analysis_unverified_citations"] == ["calculation: 26000 / 26 * 15 * 7 = 130000 (it comes to 1,05,000)"]
+
+
+def test_the_divisor_for_gratuity_reaches_the_prompt():
+    """Code on Social Security s.53: Explanation 3 is at the end of a 6,700-character section."""
+    from backend.rag.hybrid_search import hybrid_rag
+    from backend.rag.provisions import section_chunks, section_text
+    docs = hybrid_rag.corpus_docs()
+    act = next(a for a in {(d["metadata"] or {}).get("act") for d in docs} if a and "Social Security" in a)
+    assert "by twenty-six and multiplying" in section_text(section_chunks(act, "53", docs))
+
+
+class TestPastDates:
+    TODAY = date(2026, 12, 16)
+
+    def note(self, answer, known="Cheque returned on 3 November 2026", language="en", **kw):
+        r = AnalysisLLMOutput(answer=answer, **kw)
+        return analysis.with_past_dates(r, known, language, self.TODAY).answer[len(answer):]
+
+    def test_a_worked_out_date_that_is_over_is_said_to_be_over(self):
+        assert self.note("Send the notice by 3 December 2026.") == " Note: 3 December 2026 is already past (today is 16-12-2026)."
+        assert "बीत चुकी है" in self.note("नोटिस 3 दिसंबर 2026 तक भेजें।", language="hi")
+
+    def test_found_in_the_steps_too(self):
+        assert "3 December 2026 is already past" in self.note("Within 30 days.", working=["Last date: 3 December 2026"])
+
+    def test_future_dates_and_dates_we_were_told_need_no_note(self):
+        assert self.note("File by 3 January 2027.") == ""
+        assert self.note("It was returned on 03/11/2026.") == ""
+
+
+def test_dates_in_a_text():
+    text = "On 3rd December 2026, 03-01-2027, December 5, 2026 and ५ मार्च २०२६; not 15/2, 2026 or Section 3."
+    assert [iso for _, iso in dates_in(text)] == ["2026-12-03", "2027-01-03", "2026-12-05", "2026-03-05"]
+
+
+def test_steps_are_not_numbered_twice():
+    r = AnalysisLLMOutput(answer="x", action_plan=["1. File a notice", "2) Wait", "30 days' notice"])
+    assert r.action_plan == ["File a notice", "Wait", "30 days' notice"]
+
+
+def test_weak_match_drops_a_section_from_memory_but_may_name_the_act(llm):
+    out, _ = run_analysis(llm, {"answer": "Apply under the Indian Succession Act, 1925.", "missing_facts": ["x"],
+                                "applicable_law": ["Indian Succession Act, 1925, Section 222"]},
+                          law_match="weak", classification={"suggested_acts": ["The Indian Succession Act, 1925"]})
+    assert "222" not in out["final_response"] and "Apply under the Indian Succession Act, 1925." in out["final_response"]
+    assert out["analysis_unverified_citations"]           # still for a reviewer: no source has that Act

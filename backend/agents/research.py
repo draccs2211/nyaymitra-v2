@@ -20,6 +20,8 @@ import logging
 logger = logging.getLogger("nyaymitra.research")
 
 from backend.agents.schemas import KanoonCase, ResearchOutput, RetrievedDoc, to_state
+from backend.agents import relevance
+from backend.config import RERANK_TOP_K
 from backend.mcp_client import MCPCallError, call_tool, run_sync
 from backend.rag.hybrid_search import hybrid_rag
 from backend.rag.provisions import lookup_cited, referenced_sections, whole_sections
@@ -214,6 +216,19 @@ def search_case_documents(state: NyayMitraState, queries: List[str]) -> List[dic
         return []
 
 
+def keep_relevant(query: str, query_en: str, matter: str, pool: List[dict]) -> Tuple[relevance.Choice, bool]:
+    """(the choice of documents that bear on the question, whether it was made). Without the check (call
+    failed) the first RERANK_TOP_K as before, so a search never ends empty because of an outage."""
+    if not pool:
+        return relevance.Choice([], 0), True
+    question = query + (f"\n(In English: {query_en})" if query_en and query_en != query else "")
+    try:
+        return relevance.choose(question, matter, pool), True
+    except Exception as e:
+        logger.warning("Relevance check unavailable, search order used: %s", type(e).__name__)
+        return relevance.Choice(pool[:RERANK_TOP_K], 0), False
+
+
 @traceable(name="Research Agent")
 def research_agent(state: NyayMitraState) -> dict:
     query = state.get("user_query", "")
@@ -233,8 +248,9 @@ def research_agent(state: NyayMitraState) -> dict:
     # summary): the user's own words alone missed the provision more often (answer eval 2026-12-07)
     rerank_query = "\n".join(q for q in (query, state.get("search_query_en", ""), state.get("search_terms_en", ""))
                              if q and q.strip())
-    rag_results = hybrid_rag.search(query, domain, extra_queries=extra or None,
-                                    jurisdiction=state.get("jurisdiction") or "IN", rerank_query=rerank_query)
+    pool = hybrid_rag.search(query, domain, extra_queries=extra or None, rerank_top_k=relevance.CANDIDATE_CHUNKS,
+                             jurisdiction=state.get("jurisdiction") or "IN", rerank_query=rerank_query)
+    (rag_results, tokens), checked = keep_relevant(query, state.get("search_query_en", ""), facts_summary, pool)
     case_documents = search_case_documents(state, [query] + extra)
     # Provisions the user cites by number: exact corpus text, or reported as not in corpus
     cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
@@ -261,6 +277,9 @@ def research_agent(state: NyayMitraState) -> dict:
           f"ipc_lookups={sections} status={source_status}")
 
     return to_state(ResearchOutput(
+        tokens_used=tokens,
+        law_match=relevance.law_match(
+            rag_results, cited, pool, (state.get("classification") or {}).get("suggested_acts") or []) if checked else "found",
         research_results=[RetrievedDoc(**r) for r in rag_results],
         kanoon_cases=[KanoonCase(**c) for c in kanoon_cases],
         ipc_sections=[RetrievedDoc(**r) for r in corpus_sections + mcp_sections],

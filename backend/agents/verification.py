@@ -37,10 +37,15 @@ def calculate_confidence(
     research_results: List[Dict],
     kanoon_cases: List[Dict],
     final_response: str,
+    law_match: str = "",
 ) -> float:
     score = 0.5
 
-    if len(research_results) >= 5:
+    # The relevance check says whether law was found. Counting documents punished a precise answer: the one
+    # section that decides the question went to review, five unrelated chunks did not (2026-12-16).
+    if law_match:
+        score += 0.15 if law_match == "found" else 0.0
+    elif len(research_results) >= 5:
         score += 0.15
     elif len(research_results) >= 2:
         score += 0.08
@@ -85,7 +90,7 @@ def case_law_links(kanoon_cases: List[Dict]) -> List[Dict[str, str]]:
     return links
 
 
-def build_sources_list(documents: List[Dict]) -> List[str]:
+def build_sources_list(documents: List[Dict], law_found: bool = True) -> List[str]:
     """
     Sources the answer was grounded on: each corpus document given to the analysis
     (deduplicated, in prompt order). Case law is listed separately (`case_law_links`).
@@ -96,7 +101,9 @@ def build_sources_list(documents: List[Dict]) -> List[str]:
         if label not in sources:
             sources.append(label)
     sources = sources[:MAX_SOURCES]
-    if not sources:
+    if not sources and not law_found:
+        sources.append("No matching provision in the library")
+    elif not sources:
         sources.append("General legal knowledge — verify from official sources")
     return sources
 
@@ -111,7 +118,7 @@ def verification_agent(state: NyayMitraState) -> dict:
 
     # Calculate confidence
     confidence = calculate_confidence(
-        research_results, kanoon_cases, final_response
+        research_results, kanoon_cases, final_response, state.get("law_match", "")
     )
 
     # Check hallucination risk
@@ -132,7 +139,7 @@ def verification_agent(state: NyayMitraState) -> dict:
     # Build sources
     # Name the documents the analysis was actually given (not just "the corpus")
     documents = context_documents(state)
-    sources = build_sources_list(documents) if documents or not revision_only else []
+    sources = build_sources_list(documents, state.get("law_match") != "none") if documents or not revision_only else []
     if revision_only:
         sources.insert(0, "इस बातचीत का पिछला मसौदा" if language == "hi" else "Earlier draft of this chat")
     kanoon_status = (state.get("source_status") or {}).get("indian_kanoon")
@@ -169,7 +176,8 @@ def verification_agent(state: NyayMitraState) -> dict:
         enhanced_response += sources_text
 
     human_approval_needed = (
-        confidence < CONFIDENCE_THRESHOLD or
+        # "I found no law on this" leaves nothing for a reviewer to approve
+        (confidence < CONFIDENCE_THRESHOLD and state.get("law_match") != "none") or
         hallucination_detected or
         bool(draft_document)
     )

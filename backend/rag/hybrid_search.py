@@ -480,6 +480,7 @@ class HybridRAG:
         extra_queries: Optional[List[str]] = None,
         jurisdiction: str = "IN",
         rerank_query: Optional[str] = None,
+        rerank_top_k: int = RERANK_TOP_K,
     ) -> List[Dict]:
         """
         Full hybrid search pipeline:
@@ -503,7 +504,7 @@ class HybridRAG:
         # Next to the fused hits in RRF order, so without Cohere the RRF top is unchanged
         fused += filter_by_jurisdiction(self.neighbour_sections(fused), jurisdiction)
 
-        reranked = self.rerank(rerank_query or query, fused, top_k=RERANK_TOP_K)
+        reranked = self.rerank(rerank_query or query, fused, top_k=rerank_top_k)
         was_reranked = bool(reranked) and "rerank_score" in reranked[0]
 
         if legal_domain and not was_reranked:

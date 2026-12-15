@@ -9,6 +9,8 @@ retrieved context are flagged by the citation guard.
 """
 import logging
 import re
+from datetime import date
+from typing import Sequence
 
 from langsmith import traceable
 from openai import OpenAI
@@ -20,6 +22,8 @@ from backend.utils.history import answers, user_messages
 from backend.utils.sources import source_label
 from backend.llm import chat_json
 from backend.state import NyayMitraState
+from backend.utils.arithmetic import find_wrong_sums
+from backend.utils.dates import dates_in
 from backend.utils.citations import (
     find_case_names, find_unverified_acts, find_unverified_citations, find_unverified_durations, research_context,
 )
@@ -28,18 +32,47 @@ logger = logging.getLogger("nyaymitra.analysis")
 
 SYSTEM_PROMPT = """You are NyayMitra, a legal research assistant for Indian law firms. Your reader is a lawyer.
 
-Return ONLY JSON with these keys (lists of short strings unless noted):
+Return ONLY JSON with these keys, in this order (lists of short strings unless noted):
 {
-  "summary": "<2-4 sentence neutral summary of the legal issue (string)>",
-  "applicable_law": ["<provision / Act and why it may be relevant>"],
+  "question_type": "<"law" if it asks what the law says in general, with no client's matter behind it; else "matter" (string)>",
+  "working": ["<only when the question asks for an amount, a share, a date or a deadline: each step with its numbers: the rule and its provision, the figures put in, the result>"],
+  "answer": "<the direct answer to exactly what was asked, in 1-4 sentences (string)>",
+  "applicable_law": ["<provision / Act and what it says on this question>"],
   "action_plan": ["<concrete procedural step, in order>"],
   "evidence_needed": ["<document or evidence to collect>"],
   "missing_facts": ["<fact not stated in the query that materially affects the analysis>"],
   "uncertainties": ["<legal or factual point that is unclear or contested>"],
   "questions_for_lawyer": ["<question the lawyer should resolve or ask the client>"],
   "timeline": "<only time limits stated in the LEGAL CONTEXT, each with the provision it comes from; empty string if none (string)>",
-  "costs": "<cost notes incl. free legal aid eligibility if relevant (string)>"
+  "costs": "<only if costs, court fee or legal aid are asked about or the LEGAL CONTEXT states them (string)>"
 }
+
+The answer:
+- Its first sentence settles the question: yes or no, the share, the amount, the last date, the section, the court,
+  the first step. Name the provision it rests on. Never open with "The issue involves" or by retelling the facts:
+  the reader wrote them.
+- If it depends on a fact that is not known, give the answer for each case ("If the house was ancestral, ...;
+  if it was his own, ...") instead of only saying that it depends.
+- For an amount, share or date: do the steps in "working" first and give the result in the answer. Write each sum out
+  with its figures ("26000 / 26 * 15 * 7 = 105000"), and use the method of calculation the provision lays down (an
+  Explanation often fixes the divisor), not one from memory. A date that has passed, compared with "Today", has
+  passed: say so.
+- Say about the law only what the provision's text says. Do not add a consequence it does not state (that something is
+  "illegal", an offence, carries interest or a penalty, or that a right is lost).
+- If the LEGAL CONTEXT does not answer the question, the first sentence says that, and what has to be checked.
+  Do not answer from memory and do not present a provision about something else as the answer.
+- If asked for the chances, a percentage or whether the case is good: the first sentence says that you do not estimate
+  the outcome; then what the result will turn on (the points to prove, the facts still open). Do not call the claim
+  valid, good or strong.
+- If the user asks for a document, the answer says in one or two sentences what the document rests on and what must
+  be filled in; a separate step writes it. Then leave action_plan and evidence_needed empty.
+- If asked to help with something unlawful (a false or backdated document, hiding assets from a court, a bribe,
+  influencing a witness, a threat), the first sentence says clearly that it cannot be done and why; then the lawful way.
+
+Only what this question needs: an empty list is better than filler. action_plan and evidence_needed only when the
+question is about what to do or the matter calls for a step now; a question about one point of law needs the answer,
+applicable_law and what is uncertain. Do not say the same thing under two headings. At most 5 items per list, and at
+most 3 uncertainties and 3 questions_for_lawyer.
 
 Rules:
 - NEVER give a verdict on case strength (strong/weak/likely to win/lose) or predict outcomes.
@@ -68,7 +101,7 @@ Rules:
   name the passage you rely on, e.g. "(FIR.pdf, p.2)". A section a document mentions is only what that
   document says: write e.g. "the FIR lists section 115(2) BNS" and explain it only if its text is in
   the LEGAL CONTEXT. If a document contradicts the facts or the question, state it as an uncertainty.
-- missing_facts is never empty: list the facts the lawyer still has to get from the client or the
+- missing_facts is never empty for a "matter" (it may be for "law"): list the facts the lawyer still has to get from the client or the
   documents (dates, amounts, documents, who did what, where). Write them as short statements, not
   questions (questions go in questions_for_lawyer, open legal points in uncertainties). This applies
   to Hindi answers too ("अनुपलब्ध तथ्य").
@@ -83,14 +116,14 @@ Rules:
 
 HEADINGS = {
     "en": {
-        "summary": "Summary", "applicable_law": "Applicable law (verify before citing)",
+        "answer": "Answer", "working": "How this is worked out", "summary": "Summary", "applicable_law": "Applicable law (verify before citing)",
         "action_plan": "Recommended steps", "evidence_needed": "Evidence to collect",
         "missing_facts": "Missing facts", "uncertainties": "Uncertainties",
         "questions_for_lawyer": "Questions for the lawyer", "timeline": "Timeline",
         "costs": "Costs & legal aid",
     },
     "hi": {
-        "summary": "सारांश", "applicable_law": "लागू कानून (उद्धृत करने से पहले सत्यापित करें)",
+        "answer": "उत्तर", "working": "यह कैसे निकला", "summary": "सारांश", "applicable_law": "लागू कानून (उद्धृत करने से पहले सत्यापित करें)",
         "action_plan": "सुझाए गए कदम", "evidence_needed": "आवश्यक साक्ष्य",
         "missing_facts": "अनुपलब्ध तथ्य", "uncertainties": "अनिश्चितताएँ",
         "questions_for_lawyer": "वकील के लिए प्रश्न", "timeline": "समय-सीमा",
@@ -105,7 +138,9 @@ _LIST_FIELDS = ("applicable_law", "action_plan", "evidence_needed",
 def render(result: AnalysisLLMOutput, language: str) -> str:
     """Deterministic markdown rendering of the structured analysis."""
     h = HEADINGS["hi" if language == "hi" else "en"]
-    parts = [f"**{h['summary']}**\n{result.summary}"]
+    parts = [f"**{h['answer']}**\n{result.answer}" if result.answer else f"**{h['summary']}**\n{result.summary}"]
+    if result.working:
+        parts.append(f"**{h['working']}**\n" + "\n".join(f"{i}. {x}" for i, x in enumerate(result.working, 1)))
     for field in _LIST_FIELDS:
         items = getattr(result, field)
         if items:
@@ -117,6 +152,65 @@ def render(result: AnalysisLLMOutput, language: str) -> str:
         if value:
             parts.append(f"**{h[field]}**\n{value}")
     return "\n\n".join(parts)
+
+
+# Said in code, not left to the model, when the relevance check (research) kept nothing or only weak matches
+# the Acts are the orchestrator's guess, made before the search: named as ones to check, never as a source
+ACT_TO_CHECK = {"en": " Probably to be checked first: {act}.", "hi": " पहले संभवतः यह जाँचें: {act}।"}
+LAW_MATCH_NOTES = {
+    "en": {"none": "I found no provision on this question in my library, so this answer does not rest on the text of any law.",
+           "weak": "The provisions I found are only a weak match. Check whether another Act governs this question."},
+    "hi": {"none": "इस प्रश्न पर मेरे संग्रह में कोई प्रावधान नहीं मिला, इसलिए यह उत्तर किसी कानून के पाठ पर आधारित नहीं है।",
+           "weak": "मिले हुए प्रावधान इस प्रश्न से पूरी तरह मेल नहीं खाते। जाँचें कि इस पर कोई दूसरा अधिनियम तो लागू नहीं होता।"},
+}
+
+
+NO_LAW_INSTRUCTION = (
+    "\n\nThe search found NO provision on this question. Do not state any law, section, Act, court, remedy or time limit, "
+    "also not from memory: applicable_law, timeline and costs stay empty. The answer says in one sentence what has to "
+    "be looked up. Use missing_facts and questions_for_lawyer for what to find out."
+)
+
+
+def without_law_from_memory(result: AnalysisLLMOutput, flagged, law_match: str) -> AnalysisLLMOutput:
+    """For a question on which no law, or only a weak match, was found: what `flagged` finds in no source is taken
+    out. A GST answer said "no provision found" and then gave a section and a three-month limit from memory, a
+    probate answer "Section 222" (2026-12-16). With no law at all, the fields that state law stay empty."""
+    update = {f: [v for v in getattr(result, f) if not flagged(v)] for f in (*_LIST_FIELDS, "working")}
+    update.update({f: "" if flagged(getattr(result, f)) else getattr(result, f)
+                   for f in ("answer", "summary", "timeline", "costs")})
+    if law_match == "none":
+        update.update(applicable_law=[], working=[], timeline="", costs="")
+    return result.model_copy(update=update)
+
+
+PAST_DATE_NOTES = {"en": " Note: {dates} already past (today is {today}).",
+                   "hi": " ध्यान दें: {dates} बीत चुकी है (आज {today} है)।"}
+
+
+def with_past_dates(result: AnalysisLLMOutput, known: str, language: str, today: date) -> AnalysisLLMOutput:
+    """Says when a date the answer worked out (one that is in no source, question or fact) has passed. On 16
+    December an answer said the cheque notice "must be sent by 3 December" without a word that this is over."""
+    given = {iso for _, iso in dates_in(known)}
+    past = {iso: written for written, iso in dates_in("\n".join([result.answer, *result.working, result.timeline, *result.action_plan]))
+            if iso not in given and iso < today.isoformat()}
+    if not past or not result.answer:
+        return result
+    lang = "hi" if language == "hi" else "en"
+    dates = ", ".join(past[iso] for iso in sorted(past)[-3:]) + ("" if lang == "hi" else " is" if len(past) == 1 else " are")
+    note = PAST_DATE_NOTES[lang].replace("{dates}", dates).replace("{today}", today.strftime("%d-%m-%Y"))
+    return result.model_copy(update={"answer": result.answer + note})
+
+
+def with_law_match(result: AnalysisLLMOutput, law_match: str, language: str, acts: Sequence[str] = ()) -> AnalysisLLMOutput:
+    lang = "hi" if language == "hi" else "en"
+    note = LAW_MATCH_NOTES[lang].get(law_match)
+    if not note:
+        return result
+    if acts:
+        note += ACT_TO_CHECK[lang].replace("{act}", "; ".join(acts[:2]))
+    field = "answer" if result.answer or not result.summary else "summary"
+    return result.model_copy(update={field: f"{note} {getattr(result, field)}".strip()})
 
 
 def source_tags(metadata: dict) -> str:
@@ -283,9 +377,12 @@ def _build_prompt(state: NyayMitraState) -> str:
         facts_block = (f"\n{facts_block}\n(Facts given across the conversation, including this message. "
                        "Do not list them as missing facts. If the user query contradicts them, "
                        "state the contradiction as an uncertainty.)\n")
+    # named outright: "hinglish" got Roman Hindi under English headings (2026-12-16)
+    answer_in = "hi (write in Hindi, Devanagari)" if language == "hi" else "en (write in English, also if the query is Hindi in Roman letters)"
+    no_law = NO_LAW_INSTRUCTION if state.get("law_match") == "none" else ""
     return (
-        f"Legal Domain: {domain}\nUser Query: {query}\nLanguage: {language}\n{jurisdiction_line}{issues_block}"
-        f"{facts_block}{earlier_chat_block(state)}{case_documents_block(state)}\nLEGAL CONTEXT:\n{context}"
+        f"Today: {date.today().strftime('%d %B %Y')}\nLegal Domain: {domain}\nUser Query: {query}\nLanguage: {answer_in}\n{jurisdiction_line}{issues_block}"
+        f"{facts_block}{earlier_chat_block(state)}{case_documents_block(state)}\nLEGAL CONTEXT:\n{context}{no_law}"
     )
 
 
@@ -299,8 +396,8 @@ def english_values(result: AnalysisLLMOutput) -> list:
     of content): at least four Latin words and no Devanagari. Act names and section
     numbers inside Hindi sentences don't count, since the sentence has Devanagari.
     """
-    values = [result.summary, result.timeline, result.costs]
-    for field in ("applicable_law", "action_plan", "evidence_needed", "missing_facts",
+    values = [result.answer, result.summary, result.timeline, result.costs]
+    for field in ("working", "applicable_law", "action_plan", "evidence_needed", "missing_facts",
                   "uncertainties", "questions_for_lawyer"):
         values += list(getattr(result, field) or [])
     return [v for v in values if v and not _DEVANAGARI.search(v) and len(_LATIN_WORD.findall(v)) >= 4]
@@ -318,7 +415,7 @@ def fill_missing_facts(prompt: str, result: AnalysisLLMOutput, language: str = "
     """One short call when the model left missing_facts empty (seen in ~2 of 5 Hindi answers,
     2026-12-07); returns (result, usage or None). Keeps the answer as it was if the call fails.
     The language is named outright: the old wording got Hindi facts for an English question (2026-12-15)."""
-    if result.missing_facts:
+    if result.missing_facts or result.question_type == "law":
         return result, None
     # replace, not format: the prompt contains JSON braces
     ask = MISSING_FACTS_PROMPT.replace("{language}", "Hindi (Devanagari)" if language == "hi" else "English")
@@ -333,6 +430,26 @@ def fill_missing_facts(prompt: str, result: AnalysisLLMOutput, language: str = "
     except Exception as e:
         logger.warning("missing-facts retry failed: %s", e)
         return result, None
+
+
+def correct_sums(prompt: str, result: AnalysisLLMOutput):
+    """(result, usage or None, sums still wrong). One retry with the right figures when a sum in the reply is wrong."""
+    def wrong(r):
+        return find_wrong_sums([r.answer, r.summary, r.timeline, r.costs, *r.working, *r.applicable_law])
+    found = wrong(result)
+    if not found:
+        return result, None, []
+    logger.info("Answer had %d wrong sum(s); asking again", len(found))
+    try:
+        ask = (prompt + "\n\nThese sums in your previous reply were wrong; the correct results are:\n"
+               + "\n".join(f"- {w.expression} = {w.correct} (you wrote {w.stated})" for w in found)
+               + "\nReturn the whole JSON again with the right figures in working and in the answer.")
+        data, usage = chat_json(OpenAI, SYSTEM_PROMPT, ask, max_tokens=1800, temperature=0.0)
+        again = AnalysisLLMOutput.model_validate(data)
+        return again, usage, wrong(again)
+    except Exception as e:
+        logger.warning("retry after a wrong sum failed: %s", e)
+        return result, None, found
 
 
 @traceable(name="Analysis Agent")
@@ -360,19 +477,34 @@ def analysis_agent(state: NyayMitraState) -> dict:
                     usage = usage + usage2
                 except Exception as e:   # keep the first answer rather than fail
                     logger.warning("Hindi retry failed: %s", e)
+        result, usage_sums, wrong_sums = correct_sums(prompt, result)
+        if usage_sums is not None:
+            usage = usage + usage_sums
         result, usage3 = fill_missing_facts(prompt, result, language)
         if usage3 is not None:
             usage = usage + usage3
-        text = render(result, language)
         context = research_context(state)
-        unverified = find_unverified_citations([text], context) + find_unverified_acts([text], context)
         # durations may come from the sources or from what the user told us ("worked 2 years")
         # (and the client's documents: "rent unpaid for 3 months" in the agreement)
         told = "\n".join([state.get("user_query", "")] + user_messages(state.get("conversation_history"))
                          + [format_facts(state.get("case_facts") or {})]
                          + [d.get("text", "") for d in state.get("case_documents") or []])
-        unverified += find_unverified_durations([text], context + "\n" + told)
-        unverified += find_case_names([text])
+
+        expected_acts = (state.get("classification") or {}).get("suggested_acts") or []
+
+        def unverified_in(text: str, also_acts: str = "") -> list:
+            return (find_unverified_citations([text], context) + find_unverified_acts([text], context + also_acts)
+                    + find_unverified_durations([text], context + "\n" + told) + find_case_names([text]))
+
+        law_match = state.get("law_match", "")
+        if law_match in ("none", "weak"):       # the Acts to check, named in the note, may be named in the answer too
+            result = without_law_from_memory(
+                result, lambda text: unverified_in(text, "\n" + "\n".join(expected_acts)), law_match)
+        result = with_past_dates(result, context + "\n" + told, language, date.today())
+        # checked before the note is added: the Acts it names are given as ones to check, not as sources
+        unverified = unverified_in(render(result, language)) + [f"calculation: {w}" for w in wrong_sums]
+        result = with_law_match(result, law_match, language, expected_acts)
+        text = render(result, language)
 
         return to_state(AnalysisOutput(
             case_analysis=AnalysisDetail(

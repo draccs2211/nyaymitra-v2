@@ -92,8 +92,10 @@ def section_chunks(act: str, section: str, docs: List[dict]) -> List[dict]:
     return sorted(hits, key=_part_number)
 
 
-# Characters of one section put into the analysis prompt: ~90% of the corpus' sections fit whole (2026-12-15).
-MAX_SECTION_CHARS = 3200
+# Characters of one section put into the analysis prompt: ~98% of the corpus' sections fit whole. Was 3200 (90%) until
+# 2026-12-16: the divisor for gratuity is in the last lines of Code on Social Security s.53 (6,700 characters) and never
+# reached the prompt. The relevance check keeps 2-3 provisions on average, so there is room.
+MAX_SECTION_CHARS = 7000
 _PART_HEADING = re.compile(r"\(part \d+/\d+\)\s*$")
 
 

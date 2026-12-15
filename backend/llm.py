@@ -18,6 +18,7 @@ from backend.config import LLM_MAX_RETRIES, LLM_MODEL, LLM_TIMEOUT_SECONDS, OPEN
 
 _clients: Dict[Any, Any] = {}
 _lock = threading.Lock()
+_failed_calls = 0
 
 
 @dataclass
@@ -57,9 +58,24 @@ def _usage_of(response) -> Usage:
     return Usage(int(getattr(u, "prompt_tokens", 0) or 0), int(getattr(u, "completion_tokens", 0) or 0))
 
 
+def failed_calls() -> int:
+    """Calls that failed in this process. Agents fall back quietly; the answer eval must not count that as an answer."""
+    return _failed_calls
+
+
 def chat_json(client_cls, system: str, user: str, *, max_tokens: int,
               temperature: float = 0.2) -> Tuple[dict, Usage]:
     """JSON-mode chat completion. Raises on API errors or invalid JSON (callers fall back)."""
+    global _failed_calls
+    try:
+        return _chat_json(client_cls, system, user, max_tokens, temperature)
+    except Exception:
+        with _lock:
+            _failed_calls += 1
+        raise
+
+
+def _chat_json(client_cls, system: str, user: str, max_tokens: int, temperature: float) -> Tuple[dict, Usage]:
     response = get_client(client_cls).chat.completions.create(
         model=LLM_MODEL,
         messages=[{"role": "system", "content": system}, {"role": "user", "content": user}],

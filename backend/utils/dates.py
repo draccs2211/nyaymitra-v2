@@ -7,7 +7,7 @@ the caller decides (e.g. the timeline marks the event for checking).
 """
 import re
 from datetime import date
-from typing import Optional
+from typing import List, Optional, Tuple
 
 _DEVANAGARI_DIGITS = str.maketrans("०१२३४५६७८९", "0123456789")
 
@@ -81,6 +81,21 @@ def parse_date(text: str) -> Optional[str]:
     if m := _YEAR.match(t):
         return _iso(int(m[1]))
     return None
+
+
+_IN_TEXT = re.compile(
+    rf"(?<![\d/.\-])(?:\d{{4}}-\d{{1,2}}-\d{{1,2}}|\d{{1,2}}\s*[/.\-]\s*\d{{1,2}}\s*[/.\-]\s*\d{{4}}"
+    rf"|\d{{1,2}}{_ORD}\s+(?:of\s+)?(?:{_MONTH_RE})[\s,.]+\d{{4}}|(?:{_MONTH_RE})\s+\d{{1,2}}{_ORD}[\s,]+\d{{4}})(?!\d)", re.I)
+
+
+def dates_in(text: str) -> List[Tuple[str, str]]:
+    """Every full date written in a text: (as written, ISO)."""
+    found = []
+    for m in _IN_TEXT.finditer((text or "").translate(_DEVANAGARI_DIGITS)):
+        iso = parse_date(m.group())
+        if iso and len(iso) == 10:
+            found.append((m.group(), iso))
+    return found
 
 
 def valid_partial_iso(value: str) -> bool:

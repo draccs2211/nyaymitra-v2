@@ -668,6 +668,8 @@ class CaseDocExcerpt(BaseModel):
 
 
 class ResearchOutput(_Base):
+    tokens_used: Optional[int] = None
+    law_match: Literal["found", "weak", "none"] = "found"    # did the search find law on this question?
     research_results: List[RetrievedDoc] = Field(default_factory=list)
     kanoon_cases: List[KanoonCase] = Field(default_factory=list)
     ipc_sections: List[RetrievedDoc] = Field(default_factory=list)
@@ -693,7 +695,10 @@ class AnalysisLLMOutput(BaseModel):
     """Structured analysis from the LLM. No verdict fields by design (CLAUDE.md)."""
     model_config = ConfigDict(extra="ignore")
 
-    summary: str = Field(min_length=1)
+    question_type: Literal["law", "matter"] = "matter"   # "law": a general question, no client's matter behind it
+    working: List[str] = Field(default_factory=list)      # steps of a calculation (share, amount, date)
+    answer: str = ""                                      # the direct answer, shown first
+    summary: str = ""                                     # only when a reply has no answer
     applicable_law: List[str] = Field(default_factory=list)
     action_plan: List[str] = Field(default_factory=list)
     evidence_needed: List[str] = Field(default_factory=list)
@@ -703,13 +708,25 @@ class AnalysisLLMOutput(BaseModel):
     timeline: str = ""
     costs: str = ""
 
-    @field_validator("applicable_law", "action_plan", "evidence_needed", "missing_facts",
+    @field_validator("question_type", mode="before")
+    @classmethod
+    def _type(cls, v):
+        return _coerce_choice(v, ("law", "matter"), "matter")
+
+    @model_validator(mode="after")
+    def _has_text(self):
+        if not self.answer and not self.summary:
+            raise ValueError("neither answer nor summary")
+        return self
+
+    @field_validator("working", "applicable_law", "action_plan", "evidence_needed", "missing_facts",
                      "uncertainties", "questions_for_lawyer", mode="before")
     @classmethod
     def _lists(cls, v):
-        return _to_str_list(v)
+        # "1. Send the notice": the rendering numbers the steps itself
+        return [re.sub(r"^\d{1,2}[.)]\s+(?=\D)", "", x) for x in _to_str_list(v)]
 
-    @field_validator("summary", "timeline", "costs", mode="before")
+    @field_validator("answer", "summary", "timeline", "costs", mode="before")
     @classmethod
     def _strings(cls, v):
         if isinstance(v, list):
@@ -723,6 +740,9 @@ class AnalysisDetail(_Base):
     cases_found: Optional[int] = None
     rag_results: Optional[int] = None
     error: Optional[str] = None
+    question_type: Optional[str] = None
+    working: List[str] = Field(default_factory=list)
+    answer: Optional[str] = None
     summary: Optional[str] = None
     applicable_law: List[str] = Field(default_factory=list)
     action_plan: List[str] = Field(default_factory=list)

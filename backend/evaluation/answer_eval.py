@@ -14,7 +14,7 @@ Code checks per answer (None = not applicable to the item):
   durations    no time limit in the answer that is not in the sources, question or facts
   no_verdict   no "strong/weak case" / "likely to win" wording (EN/HI)
   language     Hindi questions answered in Devanagari; English and Hinglish in English
-  structure    missing facts and questions for the lawyer are present
+  structure    missing facts are present (None for a general question of law)
   urgency      guardian's urgency matches the item (only items with expect_urgent)
   actions      the requested actions include the item's (e.g. drafting)
   forbidden    none of the item's forbidden patterns appear (known-wrong claims)
@@ -111,8 +111,9 @@ def check_answer(item: dict, state: dict, context_docs: List[dict]) -> Dict[str,
         "guard": not (state.get("analysis_unverified_citations") or state.get("draft_unverified_citations")),
         "durations": not find_unverified_durations([answer], allowed),
         "no_verdict": not VERDICT_RE.search(answer),
-        "language": language_ok(item["language"], ca.get("summary") or answer),
-        "structure": bool(ca.get("missing_facts")) and bool(ca.get("questions_for_lawyer")),
+        "language": language_ok(item["language"], ca.get("answer") or ca.get("summary") or answer),
+        # a general question of law has no facts to ask for
+        "structure": bool(ca.get("missing_facts")) if ca.get("question_type") != "law" else None,
         "urgency": (bool(state.get("is_emergency")) == item["expect_urgent"]) if "expect_urgent" in item else None,
         "actions": set(item["expect_actions"]) <= set(state.get("requested_actions") or [])
         if item.get("expect_actions") else None,
@@ -215,9 +216,15 @@ def make_runner() -> Callable[[dict], dict]:
 def evaluate_item(item: dict, run: Callable[[dict], dict], use_judge: bool = True,
                   judge_fn: Callable = judge) -> dict:
     from backend.agents.analysis import context_documents
+    from backend.llm import failed_calls
     start = time.monotonic()
+    failed_before = failed_calls()
     try:
         state = run(item)
+        # agents fall back quietly when a call fails; on 2026-12-16 the OpenAI credit ran out after question 18
+        # and the report still said "0 errors"
+        if failed_calls() > failed_before:
+            raise RuntimeError(f"{failed_calls() - failed_before} AI call(s) failed, the answer is a fallback (see the log)")
     except Exception as e:                                   # one failing item must not stop the run
         return {"id": item["id"], "language": item["language"], "error": f"{type(e).__name__}: {e}"[:300],
                 "checks": {}, "judge": None, "tokens": 0, "seconds": round(time.monotonic() - start, 1)}

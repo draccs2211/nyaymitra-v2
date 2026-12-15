@@ -10,6 +10,12 @@ const RENDERED = [
 ].join("\n\n");
 
 describe("parseAnswer", () => {
+  it("keeps the answer first and a calculation as numbered steps", () => {
+    const s = parseAnswer("**Answer**\nSavita gets 1/4.\n\n**How this is worked out**\n1. Four heirs.\n2. 1 / 4 = 0.25");
+    expect(s.map((x) => [x.heading, x.kind])).toEqual([["Answer", "text"], ["How this is worked out", "numbered"]]);
+    expect(s[1].items).toEqual(["Four heirs.", "1 / 4 = 0.25"]);
+  });
+
   it("splits headings, bullets, numbered steps and text", () => {
     const s = parseAnswer(RENDERED);
     expect(s.map((x) => [x.heading, x.kind])).toEqual([

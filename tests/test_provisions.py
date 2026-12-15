@@ -141,7 +141,7 @@ class TestWiring:
 
     def test_analysis_prompt_and_citation_guard(self):
         from backend.agents.analysis import _build_prompt
-        cited = [chunk(BNS, "318", i, 8, f"part{i} " + "x" * 600) for i in range(1, 9)] + [chunk(RTI, "6")]
+        cited = [chunk(BNS, "318", i, 8, f"part{i} " + "x" * 1400) for i in range(1, 9)] + [chunk(RTI, "6")]
         state = make_state(user_query="q", cited_sections=cited,
                            unresolved_provisions=["Factories Act, 1948 s.2"])
         prompt = _build_prompt(state)

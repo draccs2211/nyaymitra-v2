@@ -26,6 +26,8 @@ _LLM_MODULES = (
     "backend.agents.analysis",
     "backend.agents.drafting",
     "backend.agents.facts",
+    "backend.agents.relevance",
+    "backend.agents.conversation",
 )
 
 

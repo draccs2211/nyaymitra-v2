@@ -215,3 +215,22 @@ class TestJudgeAndReport:
         ]}
         assert ev.regressions(now, baseline) == [
             "a: faithfulness 1.0 -> 0.5", "b: grounded passed before, fails now", "c: now fails to run (boom)"]
+
+
+def test_a_fallback_answer_is_an_error_not_a_result():
+    """The credit ran out in the middle of a run (2026-12-16): agents fell back and the report said "0 errors"."""
+    from backend.evaluation.answer_eval import evaluate_item
+    from backend.llm import chat_json
+
+    class NoCredit:
+        def __init__(self, **kw):
+            raise RuntimeError("insufficient_quota")
+
+    def run(item):
+        try:
+            chat_json(NoCredit, "s", "u", max_tokens=1)
+        except RuntimeError:
+            pass
+        return {"final_response": "Automated analysis is unavailable"}
+    row = evaluate_item({"id": "x", "language": "en", "question": "q"}, run, use_judge=False)
+    assert "1 AI call(s) failed" in row["error"] and row["checks"] == {}
