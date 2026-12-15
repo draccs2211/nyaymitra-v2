@@ -101,3 +101,28 @@ def test_missing_facts_retry_returning_nothing(monkeypatch):
 
 def test_prompt_requires_missing_facts():
     assert "missing_facts is never empty" in analysis.SYSTEM_PROMPT and "अनुपलब्ध तथ्य" in analysis.SYSTEM_PROMPT
+
+
+def run_en(monkeypatch, retry):
+    calls = []
+
+    def answer(kw):
+        calls.append(kw["messages"][1]["content"])
+        return json.dumps({"summary": "Deposit not returned.", "missing_facts": []} if len(calls) == 1 else retry)
+    monkeypatch.setattr(analysis, "OpenAI", fake_openai(answer))
+    out = analysis.analysis_agent(initial_state(user_query="deposit not returned", language="en"))
+    return out["case_analysis"]["missing_facts"], calls
+
+
+def test_missing_facts_retry_asks_for_the_answer_language(monkeypatch):
+    # live site 2026-12-15: an English question got its missing facts in Hindi
+    facts, calls = run_en(monkeypatch, {"missing_facts": ["Date the flat was vacated"]})
+    assert facts == ["Date the flat was vacated"]
+    assert "in English." in calls[1] and "{language}" not in calls[1]
+    _, hindi_calls = run(monkeypatch, [json.dumps(NO_FACTS), json.dumps({"missing_facts": ["तिथि"]})])
+    assert "in Hindi (Devanagari)." in hindi_calls[1]
+
+
+def test_hindi_missing_facts_are_dropped_from_an_english_answer(monkeypatch):
+    facts, _ = run_en(monkeypatch, {"missing_facts": ["मामले की तारीखें", "Amount of the deposit"]})
+    assert facts == ["Amount of the deposit"]

@@ -288,19 +288,24 @@ def english_values(result: AnalysisLLMOutput) -> list:
 MISSING_FACTS_PROMPT = (
     "\n\nYour previous reply had an empty missing_facts list. Return ONLY JSON "
     '{"missing_facts": ["..."]}: 1-5 facts the lawyer still has to get from the client or the documents '
-    "(dates, amounts, documents, who did what, where), as short statements, not questions, in the "
-    "user's language (Hindi in Devanagari for \"hi\"). Do not repeat facts already given above."
+    "(dates, amounts, documents, who did what, where), as short statements, not questions, in {language}. "
+    "Do not repeat facts already given above."
 )
 
 
-def fill_missing_facts(prompt: str, result: AnalysisLLMOutput):
+def fill_missing_facts(prompt: str, result: AnalysisLLMOutput, language: str = "en"):
     """One short call when the model left missing_facts empty (seen in ~2 of 5 Hindi answers,
-    2026-12-07); returns (result, usage or None). Keeps the answer as it was if the call fails."""
+    2026-12-07); returns (result, usage or None). Keeps the answer as it was if the call fails.
+    The language is named outright: the old wording got Hindi facts for an English question (2026-12-15)."""
     if result.missing_facts:
         return result, None
+    # replace, not format: the prompt contains JSON braces
+    ask = MISSING_FACTS_PROMPT.replace("{language}", "Hindi (Devanagari)" if language == "hi" else "English")
     try:
-        data, usage = chat_json(OpenAI, SYSTEM_PROMPT, prompt + MISSING_FACTS_PROMPT, max_tokens=400, temperature=0.2)
+        data, usage = chat_json(OpenAI, SYSTEM_PROMPT, prompt + ask, max_tokens=400, temperature=0.2)
         facts = AnalysisLLMOutput.model_validate({"summary": "x", "missing_facts": data.get("missing_facts")}).missing_facts
+        if language != "hi":                     # still in Hindi: leave the list empty rather than mix languages
+            facts = [f for f in facts if not _DEVANAGARI.search(f)]
         if facts:
             result = result.model_copy(update={"missing_facts": facts[:5]})
         return result, usage
@@ -334,7 +339,7 @@ def analysis_agent(state: NyayMitraState) -> dict:
                     usage = usage + usage2
                 except Exception as e:   # keep the first answer rather than fail
                     logger.warning("Hindi retry failed: %s", e)
-        result, usage3 = fill_missing_facts(prompt, result)
+        result, usage3 = fill_missing_facts(prompt, result, language)
         if usage3 is not None:
             usage = usage + usage3
         text = render(result, language)
