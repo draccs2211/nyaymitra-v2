@@ -34,6 +34,14 @@ def test_all_services_restart_and_rotate_logs():
         assert s["logging"]["options"]["max-size"], name
 
 
+def test_api_image_contains_every_data_folder_the_backend_reads():
+    # data/reference (the IPC -> BNS table) was once missing from the image: fine locally, broken on the server
+    dockerfile = _lines("Dockerfile")
+    for folder in ("legal_corpus", "reference", "referral", "templates"):
+        assert (ROOT / "data" / folder).is_dir(), folder
+        assert f"COPY data/{folder} ./data/{folder}" in dockerfile, folder
+
+
 def test_scheduler_runs_the_daily_purge_without_migrating():
     s = SERVICES["scheduler"]
     assert s["environment"]["RUN_MIGRATIONS"] == "false"
