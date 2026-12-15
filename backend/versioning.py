@@ -30,7 +30,7 @@ def _sha(*parts: str, n: int = 12) -> str:
 ANSWER_MODULES = (
     "backend.pipeline",
     "backend.agents.guardian", "backend.agents.orchestrator", "backend.agents.facts",
-    "backend.agents.research", "backend.agents.analysis", "backend.agents.drafting",
+    "backend.agents.overview", "backend.agents.research", "backend.agents.analysis", "backend.agents.drafting",
     "backend.agents.referral", "backend.agents.verification",
     "backend.rag.hybrid_search", "backend.rag.provisions", "backend.utils.citations",
 )

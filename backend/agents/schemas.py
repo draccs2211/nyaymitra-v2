@@ -17,7 +17,7 @@ from backend.config import LEGAL_DOMAINS
 Language = Literal["en", "hi", "hinglish"]
 Urgency = Literal["critical", "high", "medium", "low"]
 # Actions the user asked for; executed in fixed pipeline order, not list order
-RequestedAction = Literal["research", "drafting", "referral"]
+RequestedAction = Literal["research", "drafting", "referral", "case_summary"]
 EmergencyType = Literal[
     "physical_threat", "domestic_violence", "sexual_assault", "custody_emergency",
     "illegal_detention", "anticipatory_bail_urgent", "property_emergency",
@@ -195,6 +195,16 @@ class OrchestratorOutput(_Base):
     jurisdiction: Optional[str] = None
     district: Optional[str] = None
     classification: ClassificationMeta
+
+
+class OverviewOutput(_Base):
+    """Recap of the matter from its own records (overview agent): no legal search, nothing to review."""
+    final_response: str
+    next_steps: List[str] = Field(default_factory=list)
+    verified_sources: List[str] = Field(default_factory=list)
+    confidence_score: float = 1.0
+    human_approval_needed: bool = False
+    approval_status: ApprovalStatus = "not_required"
 
 
 # ─── Case facts (memory across messages) ──────────────────────────────────────

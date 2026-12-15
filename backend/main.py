@@ -619,7 +619,8 @@ async def process_query(
 
     # Cache only final, non-emergency responses — never ones awaiting review
     if (cacheable and not result.get("is_emergency")
-            and result.get("approval_status") == "not_required"):
+            and result.get("approval_status") == "not_required"
+            and result.get("requested_actions") != ["case_summary"]):      # a recap is of this moment
         set_cached_query(request.query, result, scope=current_user.id, language=language,
                          jurisdiction=request.jurisdiction, version=version)
 

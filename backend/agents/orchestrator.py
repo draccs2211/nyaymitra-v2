@@ -25,7 +25,7 @@ Analyze the given legal query and return a JSON response with the following fiel
 
 {
     "legal_domain": "<one of: criminal, civil, family, property, consumer, rti, labor, constitutional, general>",
-    "requested_actions": ["<every action the query asks for — one or more of: research, drafting, referral>"],
+    "requested_actions": ["<every action the query asks for — one or more of: research, drafting, referral, case_summary>"],
     "language": "<one of: en, hi, hinglish>",
     "search_query_en": "<the legal issue restated as a short English search query>",
     "search_terms_en": "<the statutory terms Indian statutes use for this issue, comma-separated>",
@@ -54,7 +54,12 @@ Requested actions (a query can ask for several — include ALL that apply):
 - drafting: a document should be drafted — legal notice, RTI application, complaint, petition, vakalatnama, affidavit etc.
 - referral: referral to legal aid, DLSA, Lok Adalat, a lawyer or helpline is asked for or clearly needed
 Example: "Draft a legal notice to my landlord and tell me where to get free legal aid" -> ["research", "drafting", "referral"]
+- case_summary: the user asks what is already recorded about THIS matter: a recap of its facts, files,
+  dates or deadlines so far. It is not a question about the law, the options or what to do next.
 Example: "Only give me the DLSA contact for Lucknow" -> ["referral"]
+Example: "what do we know till now", "is case mein ab tak kya hai", "अब तक क्या जानकारी है" -> ["case_summary"]
+Example: "what are the next steps", "which facts are missing" -> ["research"]
+Example: "He has worked there since 2019" (a new fact, no question) -> ["research"]
 If unsure, include "research".
 
 Jurisdiction:

@@ -3,6 +3,7 @@ from backend.state import NyayMitraState, initial_state
 from backend.agents.guardian import guardian_agent
 from backend.agents.facts import facts_agent
 from backend.agents.orchestrator import orchestrator_agent
+from backend.agents.overview import overview_agent
 from backend.agents.research import research_agent
 from backend.agents.drafting import drafting_agent
 from backend.agents.analysis import analysis_agent
@@ -28,11 +29,14 @@ def _wants(state: NyayMitraState, action: str) -> bool:
     return action in (state.get("requested_actions") or ["research"])
 
 
-def route_after_orchestrator(state: NyayMitraState) -> Literal["research", "referral_only"]:
+def route_after_orchestrator(state: NyayMitraState) -> Literal["research", "referral_only", "overview"]:
     # Research + analysis are skipped only when referral is the sole request
     actions = set(state.get("requested_actions") or ["research"])
     if actions == {"referral"}:
         return "referral_only"
+    # A recap of the matter needs no law; an emergency still gets the full answer with its alert
+    if actions == {"case_summary"} and not state.get("is_emergency"):
+        return "overview"
     return "research"
 
 
@@ -163,6 +167,7 @@ def build_graph(checkpointer=None):
     workflow.add_node("guardian", guardian_agent)
     workflow.add_node("orchestrator", orchestrator_agent)
     workflow.add_node("facts", facts_agent)
+    workflow.add_node("overview", overview_agent)
     workflow.add_node("research", research_agent)
     workflow.add_node("analysis", analysis_agent)
     workflow.add_node("drafting", drafting_agent)
@@ -185,9 +190,11 @@ def build_graph(checkpointer=None):
         route_after_orchestrator,
         {
             "research": "research",
-            "referral_only": "referral"
+            "referral_only": "referral",
+            "overview": "overview"
         }
     )
+    workflow.add_edge("overview", END)
 
     # Research → analysis (always)
     workflow.add_edge("research", "analysis")
@@ -290,7 +297,7 @@ async def get_run(run_id: str) -> Optional[dict]:
 # Human-readable stage for progress UIs, keyed by the node about to run.
 STAGES = {
     "guardian": "screening", "orchestrator": "classifying", "facts": "classifying", "dispatch": "classifying",
-    "research": "researching", "analysis": "analysing", "drafting": "drafting",
+    "research": "researching", "overview": "analysing", "analysis": "analysing", "drafting": "drafting",
     "referral": "finding_legal_aid", "verification": "verifying", "human_approval": "awaiting_approval",
 }
 

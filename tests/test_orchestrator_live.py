@@ -44,3 +44,20 @@ def test_cited_provisions(query, expected):
     got = orchestrator_agent(make_state(user_query=query))["cited_provisions"]
     pairs = {(resolve_act(p["act"], CORPUS_ACTS), normalize_section(p["section"])) for p in got}
     assert pairs == expected, f"raw extraction: {got}"
+
+
+@pytest.mark.parametrize("query,recap", [
+    ("what we know till now", True),
+    ("is case mein ab tak kya kya pata hai?", True),
+    ("अब तक हमें क्या जानकारी है?", True),
+    ("which files have I uploaded in this case?", True),
+    ("What are the next steps in this matter?", False),
+    ("What facts and documents are still missing?", False),
+    ("Her father died in 2019 and left a house in Kanpur", False),
+    ("What do we know about limitation for a partition suit?", False),
+])
+def test_recap_of_the_matter(query, recap):
+    from backend.agents.orchestrator import orchestrator_agent
+    facts = {"summary": "Daughter claims a share in ancestral property.", "items": []}
+    out = orchestrator_agent(make_state(user_query=query, case_facts=facts))
+    assert (out["requested_actions"] == ["case_summary"]) == recap, out["requested_actions"]
