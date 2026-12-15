@@ -14,6 +14,11 @@ class NyayMitraState(TypedDict):
 
     # Conversation
     conversation_history: List[Dict[str, str]]
+    earlier_questions: List[str]     # every question of this chat (kept longer than the full messages)
+    # Draft a change refers to: {english, hindi, document_type, missing_fields, run_id...}. Input = the latest
+    # one; the orchestrator replaces it when the message means another of `drafts` (newest first)
+    previous_draft: Dict[str, Any]
+    drafts: List[Dict[str, Any]]
     # Facts sheet of the matter (CaseFacts dict). Input = sheet so far; the facts
     # agent replaces it with the sheet updated by the newest message.
     case_facts: Dict[str, Any]
@@ -22,7 +27,8 @@ class NyayMitraState(TypedDict):
 
     # Routing (set by orchestrator)
     legal_domain: str                # criminal, civil, family, etc.
-    requested_actions: List[str]     # subset of research / drafting / referral
+    requested_actions: List[str]     # subset of schemas.RequestedAction
+    conversation_kind: str           # with the "conversation" action: greeting, off_topic, rework_answer...
     search_query_en: str             # English rewrite of the query for retrieval ("" if none)
     search_terms_en: str             # statutory terms for the issue, an extra retrieval query ("" if none)
     classification: Dict[str, Any]   # urgency, key_issues, suggested_acts, reasoning
@@ -59,7 +65,7 @@ class NyayMitraState(TypedDict):
     document_english: str
     draft_missing_fields: List[str]        # facts the lawyer must fill in
     draft_unverified_citations: List[str]  # provisions cited but not in research context
-    draft_method: str                      # llm / template_fallback
+    draft_method: str                      # llm / template_fallback / llm_revision
 
     # Verification
     confidence_score: float
@@ -100,11 +106,15 @@ def initial_state(**overrides) -> NyayMitraState:
         "district": "",
         "case_id": "",
         "conversation_history": [],
+        "earlier_questions": [],
+        "previous_draft": {},
+        "drafts": [],
         "case_facts": {},
         "facts_changes": [],
         "facts_status": "",
         "legal_domain": "general",
         "requested_actions": [],
+        "conversation_kind": "",
         "search_query_en": "",
         "search_terms_en": "",
         "classification": {},

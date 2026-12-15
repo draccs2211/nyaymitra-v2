@@ -30,7 +30,7 @@ def _sha(*parts: str, n: int = 12) -> str:
 ANSWER_MODULES = (
     "backend.pipeline",
     "backend.agents.guardian", "backend.agents.orchestrator", "backend.agents.facts",
-    "backend.agents.overview", "backend.agents.research", "backend.agents.analysis", "backend.agents.drafting",
+    "backend.agents.overview", "backend.agents.conversation", "backend.agents.research", "backend.agents.analysis", "backend.agents.drafting",
     "backend.agents.referral", "backend.agents.verification",
     "backend.rag.hybrid_search", "backend.rag.provisions", "backend.utils.citations",
 )
@@ -66,6 +66,7 @@ def pipeline_fingerprint() -> str:
         analysis.SYSTEM_PROMPT,
         drafting.EXTRACTION_PROMPT,
         drafting.DRAFTING_PROMPT,
+        drafting.REVISION_PROMPT,
         code_fingerprint(),
         *(str(v) for v in retrieval_settings()),
     )

@@ -558,6 +558,8 @@ async def process_query(
     conversation_history = session_data.get("history", [])
     previous_facts = (case.facts if case is not None and case.facts else None) or session_data.get("facts") or {}
 
+    drafts = await _known_drafts(db, case, current_user, session_data.get("drafts"))
+
     # Detect language
     language = detect_language(request.query)
 
@@ -565,12 +567,12 @@ async def process_query(
     # (and must not be stored outside the case).
     has_files = case is not None and db.query(CaseFile.id).filter(
         CaseFile.case_id == case.id, CaseFile.status == "ready").first() is not None
-    cacheable = not request.session_id and not previous_facts and not has_files
+    cacheable = not request.session_id and not previous_facts and not has_files and not drafts
     version = cache_version()
     cached = get_cached_query(request.query, scope=current_user.id, language=language,
                               jurisdiction=request.jurisdiction, version=version) if cacheable else None
     if cached:
-        _save_facts(db, case, session_id, current_user.id, conversation_history, request.query, cached)
+        _save_session(db, case, session_id, current_user.id, session_data, request.query, cached, drafts)
         return _to_response(cached, session_id, int((time.time() - start_time) * 1000))
 
     # Daily LLM budget per firm (or per user without a firm)
@@ -596,6 +598,8 @@ async def process_query(
             jurisdiction=request.jurisdiction,
             case_facts=previous_facts,
             case_id=case.id if case is not None else None,
+            drafts=drafts,
+            earlier_questions=session_data.get("questions") or [],
         )
     except Exception:
         logger.exception("Pipeline failed (user=%s session=%s)", current_user.id, session_id)
@@ -608,7 +612,7 @@ async def process_query(
         "legal_domain": result.get("legal_domain"), "is_emergency": bool(result.get("is_emergency")),
     })
 
-    _save_facts(db, case, session_id, current_user.id, conversation_history, request.query, result)
+    _save_session(db, case, session_id, current_user.id, session_data, request.query, result, drafts)
 
     if result.get("approval_status") == "pending" and result.get("run_id"):
         db.add(Approval(
@@ -620,7 +624,8 @@ async def process_query(
     # Cache only final, non-emergency responses — never ones awaiting review
     if (cacheable and not result.get("is_emergency")
             and result.get("approval_status") == "not_required"
-            and result.get("requested_actions") != ["case_summary"]):      # a recap is of this moment
+            # a recap is of this moment, small talk and chat questions are about this chat
+            and result.get("requested_actions") not in (["case_summary"], ["conversation"])):
         set_cached_query(request.query, result, scope=current_user.id, language=language,
                          jurisdiction=request.jurisdiction, version=version)
 
@@ -881,13 +886,63 @@ def log_query(db_factory, user_id, case_id, query, language, result, response_ti
 SESSION_TTL_SECONDS = 3600
 
 
-def _save_facts(db: Session, case: Optional[Case], session_id: str, user_id: str,
-                history: list, query: str, result: dict) -> None:
-    """Store history + facts sheet in the session (1 h); the sheet also on the case if one is attached."""
+MAX_SESSION_QUESTIONS = 60          # "what was my first question?": kept longer than the full messages
+MAX_SESSION_QUESTION_CHARS = 300
+MAX_SESSION_DRAFTS = 3              # a notice, then the plaint, then "make that notice firmer"
+
+
+def _draft_of(run: dict, case_id: Optional[str]) -> dict:
+    return {"english": run.get("document_english") or "", "hindi": run.get("document_hindi") or "",
+            "document_type": run.get("document_type") or "other",
+            "missing_fields": run.get("draft_missing_fields") or [],
+            "unverified": run.get("draft_unverified_citations") or [],
+            "run_id": run.get("run_id") or "", "case_id": case_id or ""}
+
+
+def _with_saved_text(db: Session, user: User, draft: dict) -> dict:
+    """Text the lawyer saved or the reviewer approved wins over the generated text."""
+    doc = _run_document(db, draft["run_id"]) if draft.get("run_id") else None
+    if doc is None or doc.user_id != user.id:
+        return draft
+    return {**draft, "english": doc.content_english or draft.get("english") or "",
+            "hindi": doc.content_hindi or draft.get("hindi") or ""}
+
+
+async def _known_drafts(db: Session, case: Optional[Case], user: User, kept: Optional[list]) -> list:
+    """The drafts "make it firmer" can refer to, newest first: those of the chat, else the case's latest one
+    whose run or saved document still exists."""
+    # never carry a draft into another matter
+    drafts = [d for d in kept or [] if case is None or d.get("case_id") in ("", None, case.id)]
+    if not drafts and case is not None:
+        row = db.query(Approval).filter(
+            Approval.case_id == case.id, Approval.requester_id == user.id, Approval.document_type.isnot(None),
+        ).order_by(Approval.created_at.desc()).first()
+        if row is not None:
+            run = await get_run(row.run_id) or {}
+            drafts = [_draft_of({**run, "run_id": row.run_id, "document_type": row.document_type}, case.id)]
+    drafts = [_with_saved_text(db, user, d) for d in drafts]
+    return [d for d in drafts if d.get("english") or d.get("hindi")]
+
+
+def _save_session(db: Session, case: Optional[Case], session_id: str, user_id: str,
+                  session: dict, query: str, result: dict, drafts: list) -> None:
+    """Store messages, questions, facts sheet and latest drafts in the session (1 h); the sheet also on
+    the case if one is attached."""
     facts = result.get("case_facts") or {}
-    history = history + [{"role": "user", "content": query},
-                         {"role": "assistant", "content": result.get("final_response", "")}]
-    store_session(session_id, {"history": history[-20:], "facts": facts},
+    history = session.get("history", []) + [{"role": "user", "content": query},
+                                            {"role": "assistant", "content": result.get("final_response", "")}]
+    questions = (session.get("questions") or []) + [
+        query if len(query) <= MAX_SESSION_QUESTION_CHARS else query[:MAX_SESSION_QUESTION_CHARS] + "…"]
+    if len(questions) > MAX_SESSION_QUESTIONS:         # the first one stays
+        questions = questions[:1] + questions[-(MAX_SESSION_QUESTIONS - 1):]
+    if result.get("draft_document"):
+        # a changed draft takes the place of the version it was made from
+        replaced = ((result.get("previous_draft") or {}).get("run_id")
+                    if "revise_draft" in (result.get("requested_actions") or []) else None)
+        drafts = [_draft_of(result, case.id if case is not None else None)] \
+            + [d for d in drafts if not replaced or d.get("run_id") != replaced]
+    store_session(session_id, {"history": history[-20:], "questions": questions, "facts": facts,
+                               "drafts": drafts[:MAX_SESSION_DRAFTS]},
                   user_id=user_id, ttl=SESSION_TTL_SECONDS)
     if case is not None and facts and facts != (case.facts or {}):
         case.facts = facts

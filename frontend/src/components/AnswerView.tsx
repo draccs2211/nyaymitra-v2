@@ -9,7 +9,10 @@ function Inline({ text }: { text: string }) {
 
 export function AnswerView({ result, question }: { result: QueryResponse; question?: string }) {
   const { t } = useI18n();
-  const sections = parseAnswer(result.response).filter((s) => !(s.heading && CARD_HEADINGS.has(s.heading)));
+  // A translated or shortened answer has these headings in its text but no structured fields: keep them there
+  const hasCards = [result.missing_facts, result.uncertainties, result.questions_for_lawyer].some((x) => x.length > 0);
+  const sections = parseAnswer(result.response)
+    .filter((s) => !(hasCards && s.heading && CARD_HEADINGS.has(s.heading)));
   const cards: Array<[string, string[], string]> = [
     [t.missing, result.missing_facts, "card-amber"],
     [t.uncertain, result.uncertainties, "card-slate"],

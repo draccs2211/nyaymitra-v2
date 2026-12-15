@@ -167,6 +167,38 @@ describe("workspace store", () => {
   const w = { sessionId: "s1", caseId: "c1", jurisdiction: "IN-UP", query: "", asked: "q", result: answer,
     facts: { summary: "", items: [] } };
 
+  it("keeps the draft beside later answers and saves typed blanks before the next message", async () => {
+    const withDraft = { ...answer, has_document: true, approval_status: "pending", run_id: "r9",
+      document_english: "NOTICE to [Opposite Party Name]: pay within 15 days.", document_hindi: "सूचना: 15 दिन" } as QueryResponse;
+    const small = { ...answer, response: "You're welcome.", sources: [], missing_facts: [], run_id: "r10" } as QueryResponse;
+    const query = vi.spyOn(api, "query").mockResolvedValueOnce(withDraft).mockResolvedValueOnce(small);
+    const save = vi.spyOn(api, "saveDraft").mockResolvedValue(undefined as never);
+    renderWorkspace();
+    const box = screen.getByLabelText(/Ask a legal question/);
+    fireEvent.change(box, { target: { value: "Draft a notice" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    const blank = await screen.findByLabelText("Opposite Party Name");
+    expect(screen.getByPlaceholderText(/what to change in the draft/)).toBeTruthy();
+    fireEvent.change(blank, { target: { value: "Manoj" } });
+    fireEvent.change(screen.getByLabelText("Ask a follow-up"), { target: { value: "ok thanks" } });
+    fireEvent.keyDown(screen.getByLabelText("Ask a follow-up"), { key: "Enter" });
+    await screen.findByText("You're welcome.");
+    expect(save).toHaveBeenCalledWith("r9", expect.objectContaining({ document_english: "NOTICE to Manoj: pay within 15 days." }));
+    expect(save.mock.invocationCallOrder[0]).toBeLessThan(query.mock.invocationCallOrder[1]);
+    expect(screen.getByText(/pay within 15 days/)).toBeTruthy();          // the draft is still there
+    expect(screen.queryByText("Sources")).toBeNull();                     // nothing was searched
+  });
+
+  it("a translated answer keeps its missing-facts heading, which has no card", async () => {
+    vi.spyOn(api, "query").mockResolvedValue({ ...answer, missing_facts: [], sources: ["This chat"],
+      response: "**सारांश**\nहिस्सा माँगा जा सकता है।\n\n**अनुपलब्ध तथ्य**\n- मृत्यु की तारीख" } as QueryResponse);
+    renderWorkspace();
+    const box = screen.getByLabelText(/Ask a legal question/);
+    fireEvent.change(box, { target: { value: "translate your last answer" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByText("मृत्यु की तारीख")).toBeTruthy();
+  });
+
   it("signing out removes the matter", () => {
     saveWorkspace(w);
     setToken(null);

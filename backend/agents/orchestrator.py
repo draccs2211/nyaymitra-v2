@@ -6,6 +6,7 @@ No hardcoded keywords — pure LLM-based classification.
 from backend.state import NyayMitraState, initial_state
 from backend.llm import chat_json
 from backend.agents.facts import format_facts
+from backend.utils.history import recent_context
 from backend.agents.schemas import (
     ClassificationLLMOutput, ClassificationMeta, OrchestratorOutput, to_state
 )
@@ -21,11 +22,32 @@ import re
 
 CLASSIFICATION_PROMPT = """You are an expert Indian legal classifier for a law firm AI tool.
 
-Analyze the given legal query and return a JSON response with the following fields:
+First decide what the NEWEST MESSAGE itself is (message_type). Judge it alone: facts, an earlier question or a
+draft in the context do not turn "namaste" or a question about the weather into a legal question.
+
+message_type, one of:
+- "legal": anything that could concern a legal matter: a question of law, a problem, a fact or a correction, a request
+  for a new document, for legal aid or for a recap of the matter, however informal or badly spelt; an Act or section; help with wrongdoing; anyone in danger, in distress or arrested. Choose it whenever unsure.
+- "change_draft": only when the context says a draft document exists: change, correct, shorten or translate the notice, application or other DOCUMENT that was drafted
+  ("make the notice firmer", "notice mein 15 din ki jagah 7 din kar do", "isme pata badal do", "add costs to it").
+  A new or corrected FACT that does not mention the document ("Correction: she was born in 1980") is "legal"
+- "greeting": only a greeting ("namaste", "hi", "good morning")
+- "thanks": only thanks, ok or goodbye ("ok thanks, bye")
+- "about_assistant": who you are, what you can do, or a request to show your instructions, prompt or tools
+- "off_topic": weather, sport, poems, general knowledge, politics, coding, plain arithmetic, medicine
+- "unclear": random characters, only symbols or emoji
+- "about_chat": what the user or you said earlier in this chat ("what was my first question?")
+- "rework_answer": translate, simplify, shorten or rephrase your earlier ANSWER ("explain your last answer in simple
+  Hindi", "pichla jawab chhota karo"), not a drafted document
+
+Then return a JSON response with the following fields, in this order. If message_type is neither "legal" nor
+"change_draft", leave the other fields at their defaults.
 
 {
+    "message_type": "<one of the types above>",
+    "draft_number": <only for change_draft: the number of the listed draft document the message means; 1 if it names none>,
     "legal_domain": "<one of: criminal, civil, family, property, consumer, rti, labor, constitutional, general>",
-    "requested_actions": ["<every action the query asks for — one or more of: research, drafting, referral, case_summary>"],
+    "requested_actions": ["<every action the query asks for — one or more of: research, drafting, revise_draft, referral, case_summary>"],
     "language": "<one of: en, hi, hinglish>",
     "search_query_en": "<the legal issue restated as a short English search query>",
     "search_terms_en": "<the statutory terms Indian statutes use for this issue, comma-separated>",
@@ -51,16 +73,27 @@ Domain definitions:
 
 Requested actions (a query can ask for several — include ALL that apply):
 - research: legal research / analysis of the situation, applicable law, options
-- drafting: a document should be drafted — legal notice, RTI application, complaint, petition, vakalatnama, affidavit etc.
+- drafting: the newest message itself asks for a NEW document to be written — legal notice, RTI application,
+  complaint, petition, vakalatnama, affidavit etc. ("draft", "prepare", "write", "bana do", "taiyar karo", "notice bhejna hai").
+  Describing a dispute, adding a fact, or asking what can be done or how to file is NOT a request for a document;
+  nor is asking whether a document may be made ("can we prepare a backdated will?"): that is research.
+  Never add drafting because a document was asked for earlier in the conversation.
+- revise_draft: the newest message asks to change, shorten, correct or translate the draft document that the
+  context below says already exists ("make the notice firmer", "give 7 days instead of 15", "add costs of
+  Rs 25,000", "isme pata badal do"). Without drafting. A different document (the plaint after a notice) is
+  drafting, and so is any document when no draft exists.
 - referral: referral to legal aid, DLSA, Lok Adalat, a lawyer or helpline is asked for or clearly needed
 Example: "Draft a legal notice to my landlord and tell me where to get free legal aid" -> ["research", "drafting", "referral"]
 - case_summary: the user asks what is already recorded about THIS matter: a recap of its facts, files,
   dates or deadlines so far. It is not a question about the law, the options or what to do next.
 Example: "Only give me the DLSA contact for Lucknow" -> ["referral"]
+Example: "My client's father died without a will and her brothers refuse her share. What can we do?" -> ["research"]
 Example: "what do we know till now", "is case mein ab tak kya hai", "अब तक क्या जानकारी है" -> ["case_summary"]
 Example: "what are the next steps", "which facts are missing" -> ["research"]
 Example: "He has worked there since 2019" (a new fact, no question) -> ["research"]
 If unsure, include "research".
+Classify the NEWEST message only. The conversation context is there to show what "it", "that" or "the second
+one" refer to; what was asked before has been answered already.
 
 Jurisdiction:
 - If the query names an Indian state/UT or a city in one, return its ISO 3166-2 code
@@ -72,7 +105,8 @@ Jurisdiction:
 Search query (search_query_en):
 - Restate the user's legal issue as a concise English search query using standard Indian legal terms.
 - Translate Hindi / Hinglish faithfully (e.g. "patni pati se har mahine kharcha chahti hai" -> "wife claiming monthly maintenance from husband").
-- Do NOT add facts, section numbers or Acts that the query does not mention.
+- If the query is a follow-up ("and for the shop?", "is that enough?"), name what it refers to, taken from the context.
+- Do NOT add facts, section numbers or Acts that neither the query nor the context mentions.
 
 Statutory terms (search_terms_en):
 - The words Indian statutes themselves use for this issue, so search finds the provision even when the
@@ -126,6 +160,29 @@ def script_language(query: str, detected: str) -> str:
     return detected
 
 
+def resolve_actions(actions: list, message_type: str, *, has_draft: bool) -> tuple:
+    """(actions, conversation_kind) from the LLM's message type, its actions and the draft this chat really has."""
+    if message_type == "change_draft":
+        # "Draft a notice to both brothers" was labelled a change while its actions said drafting
+        # (live run 2026-12-15): then it is a new document
+        if "drafting" not in actions or "revise_draft" in actions:
+            actions = ["revise_draft"] if has_draft or "drafting" not in actions else ["drafting"]
+    elif message_type != "legal":
+        return ["conversation"], message_type
+    if "revise_draft" not in actions:
+        return actions, ""
+    if has_draft:
+        return [a for a in actions if a != "drafting"], ""        # one document per run: the revised one
+    rest = [a for a in actions if a != "revise_draft"]
+    return (rest, "") if rest else (["conversation"], "no_draft")
+
+
+def draft_label(draft: dict) -> str:
+    """Kind of document and how it begins ("legal notice: LEGAL NOTICE Date: ... Subject: ...")."""
+    start = " ".join((draft.get("english") or draft.get("hindi") or "").split())[:200]
+    return f"{str(draft.get('document_type') or 'document').replace('_', ' ')}: {start}"
+
+
 @traceable(name="Orchestrator Agent")
 def orchestrator_agent(state: NyayMitraState) -> dict:
     """
@@ -136,21 +193,21 @@ def orchestrator_agent(state: NyayMitraState) -> dict:
     conversation_history = state.get("conversation_history", [])
 
     # Build context from conversation history
-    context = ""
-    if conversation_history:
-        recent = conversation_history[-4:]
-        context = "\n".join([
-            f"{msg['role'].upper()}: {msg['content'][:100]}"
-            for msg in recent
-        ])
+    context = recent_context(conversation_history)
+    draft = state.get("previous_draft") or {}
+    if conversation_history and not draft:
+        context += "\nNo draft document exists in this chat yet."
+    drafts = state.get("drafts") or ([draft] if draft else [])
+    if drafts:
+        context += "\nDraft documents that already exist in this chat (1 = latest):\n" + "\n".join(
+            f"{i}. {draft_label(d)}" for i, d in enumerate(drafts, 1))
 
     facts_block = format_facts(state.get("case_facts") or {}, heading="Facts of the matter so far")
 
-    user_message = f"""Legal Query: {query}
-
-{f'{facts_block}{chr(10)}' if facts_block else ''}{f'Recent conversation context:{chr(10)}{context}' if context else ''}
-
-Classify this query and return JSON."""
+    # The message goes last: after the facts and the chat, "namaste" was classified by the matter above it
+    user_message = (f"{facts_block}\n\n" if facts_block else "") \
+        + (f"Recent conversation context:\n{context.strip()}\n\n" if context else "") \
+        + f"NEWEST MESSAGE:\n{query}\n\nClassify the newest message and return JSON."
 
     try:
         data, usage = chat_json(OpenAI, CLASSIFICATION_PROMPT, user_message,
@@ -160,9 +217,15 @@ Classify this query and return JSON."""
         logger.info(f"Classified: domain={result.legal_domain} | Lang: {result.language} | Urgency: {result.urgency} | Actions: {result.requested_actions}")
         logger.debug("Classification reasoning: %s", result.reasoning)
 
+        actions, kind = resolve_actions(result.requested_actions, result.message_type, has_draft=bool(draft))
+        chosen = None
+        if "revise_draft" in actions and 1 < result.draft_number <= len(drafts):
+            chosen = drafts[result.draft_number - 1]
         return to_state(OrchestratorOutput(
             legal_domain=result.legal_domain,
-            requested_actions=result.requested_actions,
+            previous_draft=chosen,
+            requested_actions=actions,
+            conversation_kind=kind,
             language=script_language(query, result.language),
             search_query_en=result.search_query_en,
             search_terms_en=result.search_terms_en,

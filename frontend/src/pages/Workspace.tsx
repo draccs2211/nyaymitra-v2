@@ -31,12 +31,15 @@ export function Workspace() {
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<string | null>(null);
   const [result, setResult] = useState<QueryResponse | null>(saved.result ?? null);
+  // The latest draft stays on screen while other questions are asked, so "make it firmer" has something to point at
+  const [draft, setDraft] = useState<QueryResponse | null>(saved.draft ?? (saved.result?.has_document ? saved.result : null));
   const [error, setError] = useState("");
   const [facts, setFacts] = useState<CaseFacts>(saved.facts ?? EMPTY_FACTS);
   const [factsChanges, setFactsChanges] = useState<string[]>([]);
   const [factsStatus, setFactsStatus] = useState("");
   const [dragging, setDragging] = useState(false);
   const sessionRef = useRef<string | undefined>(saved.sessionId);
+  const filledDraft = useRef<{ en: string | null; hi: string | null } | null>(null);   // blanks typed but not saved yet
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const factsRef = useRef(facts);
@@ -49,8 +52,8 @@ export function Workspace() {
   }, []);
 
   useEffect(() => {
-    saveWorkspace({ sessionId: sessionRef.current, caseId, jurisdiction, query, asked, result, facts });
-  }, [caseId, jurisdiction, query, asked, result, facts]);
+    saveWorkspace({ sessionId: sessionRef.current, caseId, jurisdiction, query, asked, result, draft, facts });
+  }, [caseId, jurisdiction, query, asked, result, draft, facts]);
 
   // A case keeps its facts sheet: show it when the case is picked. When a chat without a case gets an
   // empty one, the chat's facts are saved to it at once (2026-12-15: they were only saved with the
@@ -80,6 +83,7 @@ export function Workspace() {
     if (caseId && id !== caseId) {
       sessionRef.current = undefined;
       setResult(null);
+      setDraft(null);
       setAsked("");
       setFacts(EMPTY_FACTS);
       setFactsChanges([]);
@@ -120,6 +124,7 @@ export function Workspace() {
     if (sessionRef.current) await api.endSession(sessionRef.current).catch(() => undefined);
     sessionRef.current = undefined;
     setResult(null);
+    setDraft(null);
     setAsked("");
     setStage(null);
     setError("");
@@ -155,12 +160,23 @@ export function Workspace() {
       api.runProgress(runId).then((p) => setStage(p.stage)).catch(() => { /* not started yet */ });
     }, POLL_MS);
     try {
+      // "Make it firmer" must work on the draft with the blanks the lawyer has typed in
+      const typed = filledDraft.current;
+      if (typed && draft?.run_id && draft.approval_status === "pending") {
+        await api.saveDraft(draft.run_id, {
+          document_english: typed.en ?? undefined, document_hindi: typed.hi ?? undefined,
+        }).then(() => { filledDraft.current = null; }).catch(() => undefined);   // e.g. reviewed meanwhile
+      }
       const res = await api.query({
         query: q, jurisdiction, run_id: runId,
         case_id: caseId || undefined, session_id: sessionRef.current,
       });
       sessionRef.current = res.session_id;  // follow-up questions keep the conversation
       setResult(res);
+      if (res.has_document) {
+        filledDraft.current = null;
+        setDraft(res);
+      }
       setAsked(q);
       setQuery("");
       setFacts(toFacts(res.case_facts));
@@ -240,7 +256,7 @@ export function Workspace() {
             onDrop={onDrop}>
             <label htmlFor="q" className="sr-only">{inConversation ? t.followUpLabel : t.askLabel}</label>
             <textarea id="q" ref={inputRef} rows={inConversation ? 2 : 4} value={query} maxLength={4000}
-              placeholder={inConversation ? t.followUpPlaceholder : t.askPlaceholder}
+              placeholder={draft ? t.draftPlaceholder : inConversation ? t.followUpPlaceholder : t.askPlaceholder}
               onChange={(e) => setQuery(e.target.value)} onKeyDown={onKeyDown} onPaste={onPaste} />
             {dragging && <p className="composer-drop-hint">{t.dropHere}</p>}
             <AttachmentList items={files.items} caseId={caseId} onRemove={(a) => void files.remove(a)} />
@@ -308,19 +324,23 @@ export function Workspace() {
           <aside className="col-side" aria-label={t.sources}>
             <FactsPanel facts={facts} changes={factsChanges} status={factsStatus}
               onSave={caseId || inConversation ? saveFacts : undefined} />
-            {result && <SourcesPanel result={result} />}
-            {result?.has_document && (
+            {result && (result.sources.length > 0 || !!result.case_law?.length) && <SourcesPanel result={result} />}
+            {draft && (
               <DraftPanel
-                key={result.run_id ?? ""}
-                english={result.document_english}
-                hindi={result.document_hindi}
-                onSave={result.approval_status === "pending" && result.run_id ? async (en, hi) => {
-                  await api.saveDraft(result.run_id as string, {
+                key={draft.run_id ?? ""}
+                english={draft.document_english}
+                hindi={draft.document_hindi}
+                onChange={(en, hi) => {
+                  filledDraft.current = en !== draft.document_english || hi !== draft.document_hindi ? { en, hi } : null;
+                }}
+                onSave={draft.approval_status === "pending" && draft.run_id ? async (en, hi) => {
+                  await api.saveDraft(draft.run_id as string, {
                     document_english: en ?? undefined, document_hindi: hi ?? undefined,
                   });
+                  filledDraft.current = null;
                 } : undefined}
-                footer={result.approval_status !== "not_required" && (
-                  <p className={`status status-${result.approval_status}`}>{t.approval[result.approval_status]}</p>
+                footer={draft.approval_status !== "not_required" && (
+                  <p className={`status status-${draft.approval_status}`}>{t.approval[draft.approval_status]}</p>
                 )}
               />
             )}

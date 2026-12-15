@@ -124,9 +124,17 @@ def verification_agent(state: NyayMitraState) -> dict:
         hallucination_detected = True
         confidence = min(confidence, 0.55)
 
+    # A changed draft comes from the earlier draft, not from a legal search
+    revision_only = (state.get("requested_actions") or []) == ["revise_draft"]
+    if revision_only and not hallucination_detected:
+        confidence = 1.0
+
     # Build sources
     # Name the documents the analysis was actually given (not just "the corpus")
-    sources = build_sources_list(context_documents(state))
+    documents = context_documents(state)
+    sources = build_sources_list(documents) if documents or not revision_only else []
+    if revision_only:
+        sources.insert(0, "इस बातचीत का पिछला मसौदा" if language == "hi" else "Earlier draft of this chat")
     kanoon_status = (state.get("source_status") or {}).get("indian_kanoon")
     if kanoon_status and kanoon_status != "ok":
         reason = {

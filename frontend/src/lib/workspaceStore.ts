@@ -9,6 +9,8 @@ export interface SavedWorkspace {
   query: string;
   asked: string;
   result: QueryResponse | null;
+  /** The answer that brought the latest draft (it stays on screen while other questions are asked). */
+  draft?: QueryResponse | null;
   facts: CaseFacts;
 }
 

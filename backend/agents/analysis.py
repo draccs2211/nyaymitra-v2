@@ -16,6 +16,7 @@ from openai import OpenAI
 from backend.agents.schemas import AnalysisDetail, AnalysisLLMOutput, AnalysisOutput, to_state
 from backend.agents.facts import format_facts
 from backend.rag.provisions import section_text
+from backend.utils.history import answers, user_messages
 from backend.utils.sources import source_label
 from backend.llm import chat_json
 from backend.state import NyayMitraState
@@ -75,6 +76,8 @@ Rules:
   falls in one category qualifies under it without meeting the conditions of another category. Never
   merge conditions from different categories into one requirement (e.g. do not apply an income limit
   stated for one category to a category listed separately); state each category's own conditions.
+- EARLIER IN THIS CHAT only shows what words such as "it", "that" or "the shop" refer to. Answer the User
+  Query, not the earlier questions again, and never take law or section numbers from it.
 - Write all values in the user's language (Hindi in Devanagari for "hi"; English for "en" and "hinglish").
 - Be concise and practical."""
 
@@ -208,6 +211,24 @@ def case_documents_block(state: NyayMitraState) -> str:
     return "\n".join(lines) + "\n"
 
 
+MAX_EARLIER_QUESTIONS = 3
+
+
+def earlier_chat_block(state: NyayMitraState) -> str:
+    """The last questions and the start (summary) of the last answer, so a follow-up is understood.
+    Until 2026-12-15 analysis saw nothing of the chat but the facts sheet."""
+    history = state.get("conversation_history") or []
+    asked = user_messages(history)[-MAX_EARLIER_QUESTIONS:]
+    if not asked:
+        return ""
+    lines = ["\nEARLIER IN THIS CHAT (context only, not law):"]
+    lines += [f"- The user asked: {' '.join(q.split())[:300]}" for q in asked]
+    last = answers(history)[-1:]
+    if last and last[0]:
+        lines.append(f"- The last answer began: {' '.join(last[0].split())[:500]}")
+    return "\n".join(lines) + "\n"
+
+
 def _build_prompt(state: NyayMitraState) -> str:
     query = state.get("user_query", "")
     domain = state.get("legal_domain", "general")
@@ -264,7 +285,7 @@ def _build_prompt(state: NyayMitraState) -> str:
                        "state the contradiction as an uncertainty.)\n")
     return (
         f"Legal Domain: {domain}\nUser Query: {query}\nLanguage: {language}\n{jurisdiction_line}{issues_block}"
-        f"{facts_block}{case_documents_block(state)}\nLEGAL CONTEXT:\n{context}"
+        f"{facts_block}{earlier_chat_block(state)}{case_documents_block(state)}\nLEGAL CONTEXT:\n{context}"
     )
 
 
@@ -347,7 +368,8 @@ def analysis_agent(state: NyayMitraState) -> dict:
         unverified = find_unverified_citations([text], context) + find_unverified_acts([text], context)
         # durations may come from the sources or from what the user told us ("worked 2 years")
         # (and the client's documents: "rent unpaid for 3 months" in the agreement)
-        told = "\n".join([state.get("user_query", ""), format_facts(state.get("case_facts") or {})]
+        told = "\n".join([state.get("user_query", "")] + user_messages(state.get("conversation_history"))
+                         + [format_facts(state.get("case_facts") or {})]
                          + [d.get("text", "") for d in state.get("case_documents") or []])
         unverified += find_unverified_durations([text], context + "\n" + told)
         unverified += find_case_names([text])

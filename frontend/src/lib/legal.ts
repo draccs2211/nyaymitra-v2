@@ -36,7 +36,7 @@ export const PRIVACY: LegalDoc = {
           "Case files: documents and photos an advocate uploads to a case (for example an FIR, a notice or an agreement), the text read from them, the advocate's corrections to that text, and a search index of it. Photos are stored without their metadata (such as the location where they were taken).",
           "Usage records for each question: date and time, language, legal area, response time, AI usage (tokens), whether it was flagged urgent, and a keyed hash (HMAC) of the question that lets repeated questions be counted without storing them. The question text itself is stored only if the firm switches on the setting that keeps it (off by default).",
           "Security (audit) records: sign-ins, invites, role changes, deactivations, review decisions and opening of cases and documents, with the account and IP address involved.",
-          "In your browser: the sign-in token and the matter open on the research screen (last question, answer and facts) are kept in session storage and are removed when you sign out or close the tab; your language choice (English or Hindi) is kept in local storage. We do not use advertising or analytics cookies.",
+          "In your browser: the sign-in token and the matter open on the research screen (last question, answer, draft and facts) are kept in session storage and are removed when you sign out or close the tab; your language choice (English or Hindi) is kept in local storage. We do not use advertising or analytics cookies.",
         ] },
       ],
     },
@@ -80,7 +80,7 @@ export const PRIVACY: LegalDoc = {
       heading: "6. How long we keep data",
       body: [
         { table: [
-          ["Working session (recent messages and the facts sheet of the current matter)", "1 hour after the last question; facts saved to a case stay with the case"],
+          ["Working session (recent messages, the facts sheet and the latest drafts of the current matter)", "1 hour after the last question; facts saved to a case stay with the case"],
           ["Cached answers", "24 hours"],
           ["Usage records", "90 days"],
           ["Answers sent for review (the question, facts sheet, answer and draft of that run)", "90 days after the review was requested or decided; answers that need no review are not kept once they are shown"],

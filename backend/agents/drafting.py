@@ -6,11 +6,16 @@ Drafting Agent - NyayMitra 2.0
    citing only provisions present in the research context
 3. Citation guard flags provisions not found in that context
 Falls back to deterministic template filling if the LLM fails.
+
+When the message asks to change the draft of this chat ("revise_draft"), that draft is rewritten instead
+(`revise_draft`): until 2026-12-15 a new one was generated from scratch and the asked changes were lost.
 """
 from backend.state import NyayMitraState, initial_state
 from backend.llm import Usage, chat_json
 from backend.agents.facts import format_facts
-from backend.agents.schemas import DraftFields, DraftingOutput, DraftLLMOutput, to_state
+from backend.agents.schemas import (
+    DraftFields, DraftingOutput, DraftLLMOutput, RevisionLLMOutput, RevisionOutput, to_state,
+)
 from backend.mcp_client import MCPCallError, call_tool, run_sync
 from backend.templates import get_template as load_template
 from backend.utils.citations import (cited_numbers, find_case_names, find_unverified_acts,  # noqa: F401
@@ -140,6 +145,54 @@ Rules:
 - Use today's date given below.
 Return ONLY JSON."""
 
+REVISION_PROMPT = """You revise an existing draft of an Indian legal document for a lawyer.
+
+You receive the current draft in English and Hindi, the change the lawyer asks for, and the known facts.
+Return JSON:
+{"english": "<the whole revised document in formal English>",
+ "hindi": "<the same revised document in formal Hindi (Devanagari)>",
+ "changes": ["<one change you made>"],
+ "not_done": ["<a requested change you did not make, and why>"]}
+
+Rules:
+- Make every change asked for, in BOTH languages, and nothing else. Keep all other wording, paragraphs, line
+  breaks, names, dates, amounts and bracketed placeholders such as [Client Address] exactly as they are.
+- A change that affects several places is made in all of them (a new deadline also where it is repeated).
+- Take the request part by part. Each part ends up either in the document and in "changes", or in "not_done".
+- "Firmer" means rewriting the demand and the sentence about what follows if it is not met in more insistent
+  words ("You are hereby finally called upon to ..."); "softer" the opposite. The facts stay as they are.
+- If the request is about another kind of document than this draft (it speaks of a notice and this is a plaint),
+  return the draft unchanged and say so in not_done.
+- If the request is only about one language or about simpler wording, still return both texts in full.
+  Documents exist in English and Hindi only: any other language goes to not_done.
+- Use only facts from the current draft, the request and the known facts. Never invent names, dates, amounts or
+  addresses: write a bracketed placeholder instead.
+- Cite statutory provisions ONLY if they are already in the draft or in ALLOWED LEGAL CONTEXT. If the request
+  names a provision listed under NOT FOUND, leave it out and say so in not_done. Never cite case law.
+- Never add a threat of violence or of anything unlawful, a false statement or a false date: put it in not_done.
+- "changes" and "not_done" are short sentences in the language named under "Note language". List only what you
+  really did.
+Return ONLY JSON."""
+
+# Longer drafts cannot be rewritten in one reply: the lawyer edits them in the draft panel
+MAX_REVISION_CHARS = 16_000
+
+REVISION_TEXTS = {
+    "en": {"updated": "Draft updated", "where": "The whole revised document is in the draft panel, in English and Hindi. "
+                                                "If the earlier version was sent for review, it is still in the queue as it was.",
+           "changes": "What changed", "not_done": "Not changed",
+           "same": "The draft was not changed.",
+           "failed": "I could not change the draft right now, so it is as it was. Try again, or edit the text in the draft panel.",
+           "too_long": "This draft is too long for me to rewrite in one go, so it is as it was. Please edit the text in the draft panel."},
+    "hi": {"updated": "मसौदा बदल दिया गया", "where": "पूरा संशोधित दस्तावेज़ मसौदा पैनल में अंग्रेज़ी और हिंदी में है। "
+                                                    "पहले वाला संस्करण समीक्षा के लिए भेजा गया था तो वह सूची में वैसा ही है।",
+           "changes": "क्या बदला", "not_done": "क्या नहीं बदला",
+           "same": "मसौदे में कोई बदलाव नहीं हुआ।",
+           "failed": "अभी मसौदा नहीं बदला जा सका, वह पहले जैसा ही है। फिर प्रयास करें, या मसौदा पैनल में पाठ स्वयं बदलें।",
+           "too_long": "यह मसौदा एक बार में दोबारा लिखने के लिए बहुत लंबा है, इसलिए वह पहले जैसा ही है। कृपया मसौदा पैनल में पाठ स्वयं बदलें।"},
+}
+
+
 def _today() -> str:
     return datetime.now().strftime("%d/%m/%Y")
 
@@ -196,8 +249,87 @@ def template_fallback(fields: DraftFields, tmpl) -> tuple:
     return fill_template(tmpl["english"], values), fill_template(tmpl["hindi"], values)
 
 
+def wants_revision(state: NyayMitraState) -> bool:
+    draft = state.get("previous_draft") or {}
+    return "revise_draft" in (state.get("requested_actions") or []) and bool(draft.get("english") or draft.get("hindi"))
+
+
+def still_missing(fields: list, text: str) -> list:
+    """Of the facts missing from the earlier draft, those whose placeholder is still in the text."""
+    def open_blank(field: str) -> bool:
+        return any(PLACEHOLDERS[key] in text for key, attr in FIELD_MAP.items() if attr == field)
+    return [f for f in fields if open_blank(f)]
+
+
+def _note(t: dict, *blocks) -> str:
+    return "\n\n".join(f"**{t[h]}**\n" + (body if isinstance(body, str) else "\n".join(f"- {x}" for x in body))
+                       for h, body in blocks if body)
+
+
+def revise_draft(state: NyayMitraState) -> dict:
+    """The chat's latest draft with the asked changes. If that fails, the draft stays as it was and the note says so."""
+    t = REVISION_TEXTS["hi" if state.get("language") == "hi" else "en"]
+    old = state.get("previous_draft") or {}
+    old_en, old_hi = old.get("english") or "", old.get("hindi") or ""
+    # With a legal question in the same message its answer stays, the note about the draft goes below it
+    answer = (state.get("case_analysis") or {}).get("analysis", "")
+
+    def reply(note: str, **fields) -> dict:
+        return to_state(RevisionOutput(final_response=f"{answer}\n\n{note}" if answer else note, **fields))
+
+    if len(old_en) + len(old_hi) > MAX_REVISION_CHARS:
+        return reply(t["too_long"])
+
+    # A provision named in the request: its text from the corpus, if research has not fetched it already
+    found, unresolved = state.get("cited_sections") or [], state.get("unresolved_provisions") or []
+    if state.get("cited_provisions") and not found and not unresolved:
+        from backend.rag.hybrid_search import hybrid_rag
+        from backend.rag.provisions import lookup_cited
+        found, unresolved = lookup_cited(state["cited_provisions"], hybrid_rag.corpus_docs())
+    context = research_context({**state, "cited_sections": found})
+    user = (
+        f"Today's date: {_today()}\nNote language: {'Hindi (Devanagari)' if t is REVISION_TEXTS['hi'] else 'English'}\n\n"
+        f"CHANGE ASKED FOR:\n{state.get('user_query', '')}\n\n"
+        f"CURRENT DRAFT (English):\n{old_en or '(none)'}\n\nCURRENT DRAFT (Hindi):\n{old_hi or '(none)'}\n\n"
+        f"{format_facts(state.get('case_facts') or {})}\n\n"
+        f"ALLOWED LEGAL CONTEXT:\n{context[:4000] or '(none)'}\n\n"
+        f"NOT FOUND (not in the library, do not cite): {'; '.join(unresolved) or 'none'}"
+    )
+    try:
+        data, usage = _llm_json(REVISION_PROMPT, user, 6000)
+        new = RevisionLLMOutput.model_validate(data)
+    except Exception as e:
+        logger.warning("Draft revision failed: %s", type(e).__name__)
+        return reply(t["failed"])
+
+    if (new.english.split(), new.hindi.split()) == (old_en.split(), old_hi.split()):
+        return reply("\n\n".join(x for x in (t["same"], _note(t, ("not_done", new.not_done))) if x), tokens_used=usage.total)
+
+    allowed = "\n".join([old_en, old_hi, context])
+    unverified = (find_unverified_citations([new.english, new.hindi], allowed)
+                  + find_unverified_acts([new.english, new.hindi], allowed)
+                  + find_case_names([new.english, new.hindi]))
+    logger.info("Draft revised: %d change(s), %d not done, unverified=%s",
+                len(new.changes), len(new.not_done), unverified)
+    return reply(
+        _note(t, ("updated", t["where"]), ("changes", new.changes), ("not_done", new.not_done)),
+        draft_document=new.hindi if state.get("language") == "hi" else new.english,
+        document_type=old.get("document_type") or "other",
+        document_english=new.english, document_hindi=new.hindi,
+        draft_missing_fields=still_missing(old.get("missing_fields") or [], new.english),
+        # flagged in the earlier draft and still there: stays flagged
+        draft_unverified_citations=unverified + [u for u in old.get("unverified") or []
+                                                 if u.split(": ", 1)[-1] in new.english + new.hindi and u not in unverified],
+        draft_method="llm_revision",
+        cited_sections=found or None, unresolved_provisions=unresolved or None,
+        tokens_used=usage.total,
+    )
+
+
 @traceable(name="Drafting Agent")
 def drafting_agent(state: NyayMitraState) -> dict:
+    if wants_revision(state):
+        return revise_draft(state)
     language = state.get("language", "en")
 
     # 1. Field extraction (LLM). On failure we still draft a placeholder template.

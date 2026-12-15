@@ -3,6 +3,7 @@ from backend.state import NyayMitraState, initial_state
 from backend.agents.guardian import guardian_agent
 from backend.agents.facts import facts_agent
 from backend.agents.orchestrator import orchestrator_agent
+from backend.agents.conversation import conversation_agent
 from backend.agents.overview import overview_agent
 from backend.agents.research import research_agent
 from backend.agents.drafting import drafting_agent
@@ -29,7 +30,8 @@ def _wants(state: NyayMitraState, action: str) -> bool:
     return action in (state.get("requested_actions") or ["research"])
 
 
-def route_after_orchestrator(state: NyayMitraState) -> Literal["research", "referral_only", "overview"]:
+def route_after_orchestrator(state: NyayMitraState) -> Literal[
+        "research", "referral_only", "overview", "conversation", "revise"]:
     # Research + analysis are skipped only when referral is the sole request
     actions = set(state.get("requested_actions") or ["research"])
     if actions == {"referral"}:
@@ -37,11 +39,16 @@ def route_after_orchestrator(state: NyayMitraState) -> Literal["research", "refe
     # A recap of the matter needs no law; an emergency still gets the full answer with its alert
     if actions == {"case_summary"} and not state.get("is_emergency"):
         return "overview"
+    if actions == {"conversation"} and not state.get("is_emergency"):
+        return "conversation"
+    # Changing a draft needs the draft, not a new search; verification still adds the alert
+    if actions == {"revise_draft"}:
+        return "revise"
     return "research"
 
 
 def route_after_analysis(state: NyayMitraState) -> Literal["drafting", "referral", "verification"]:
-    if _wants(state, "drafting"):
+    if _wants(state, "drafting") or _wants(state, "revise_draft"):
         return "drafting"
     if _wants(state, "referral"):
         return "referral"
@@ -168,6 +175,7 @@ def build_graph(checkpointer=None):
     workflow.add_node("orchestrator", orchestrator_agent)
     workflow.add_node("facts", facts_agent)
     workflow.add_node("overview", overview_agent)
+    workflow.add_node("conversation", conversation_agent)
     workflow.add_node("research", research_agent)
     workflow.add_node("analysis", analysis_agent)
     workflow.add_node("drafting", drafting_agent)
@@ -191,10 +199,15 @@ def build_graph(checkpointer=None):
         {
             "research": "research",
             "referral_only": "referral",
-            "overview": "overview"
+            "overview": "overview",
+            "conversation": "conversation",
+            "revise": "drafting"
         }
     )
     workflow.add_edge("overview", END)
+    # Reviewed only when a reworked answer names something the chat did not contain
+    workflow.add_conditional_edges("conversation", route_after_verification,
+                                   {"end": END, "human_approval": "human_approval"})
 
     # Research → analysis (always)
     workflow.add_edge("research", "analysis")
@@ -265,6 +278,8 @@ async def run_pipeline(
     jurisdiction: str = "IN",
     case_facts: Optional[dict] = None,
     case_id: Optional[str] = None,
+    drafts: Optional[list] = None,
+    earlier_questions: Optional[list] = None,
 ) -> dict:
     """Run the graph. If approval is needed, returns with approval_status='pending'."""
     run_id = run_id or str(uuid.uuid4())
@@ -276,6 +291,9 @@ async def run_pipeline(
         jurisdiction=jurisdiction,
         case_facts=case_facts or {},
         case_id=case_id or "",
+        previous_draft=(drafts or [{}])[0],
+        drafts=drafts or [],
+        earlier_questions=earlier_questions or [],
     )
     # Sync invoke in a worker thread: agents are sync (would block the event
     # loop) and interrupt() needs contextvars that ainvoke loses on Python 3.10
@@ -297,7 +315,8 @@ async def get_run(run_id: str) -> Optional[dict]:
 # Human-readable stage for progress UIs, keyed by the node about to run.
 STAGES = {
     "guardian": "screening", "orchestrator": "classifying", "facts": "classifying", "dispatch": "classifying",
-    "research": "researching", "overview": "analysing", "analysis": "analysing", "drafting": "drafting",
+    "research": "researching", "overview": "analysing",
+    "conversation": "analysing", "analysis": "analysing", "drafting": "drafting",
     "referral": "finding_legal_aid", "verification": "verifying", "human_approval": "awaiting_approval",
 }
 

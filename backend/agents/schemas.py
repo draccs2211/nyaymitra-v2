@@ -17,7 +17,10 @@ from backend.config import LEGAL_DOMAINS
 Language = Literal["en", "hi", "hinglish"]
 Urgency = Literal["critical", "high", "medium", "low"]
 # Actions the user asked for; executed in fixed pipeline order, not list order
-RequestedAction = Literal["research", "drafting", "referral", "case_summary"]
+RequestedAction = Literal["research", "drafting", "referral", "case_summary", "revise_draft", "conversation"]
+# What a message that is not a question of law is ("conversation" action)
+ConversationKind = Literal["greeting", "thanks", "about_assistant", "off_topic", "unclear",
+                           "about_chat", "rework_answer", "no_draft"]
 EmergencyType = Literal[
     "physical_threat", "domestic_violence", "sexual_assault", "custody_emergency",
     "illegal_detention", "anticipatory_bail_urgent", "property_emergency",
@@ -94,6 +97,8 @@ class ClassificationLLMOutput(BaseModel):
     """Validates the raw JSON returned by the orchestrator LLM (lenient per field)."""
     model_config = ConfigDict(extra="ignore")
 
+    message_type: str = "legal"   # "legal", "change_draft" or a ConversationKind; unknown values count as legal
+    draft_number: int = 1         # which listed draft a change is for (1 = latest)
     legal_domain: str = "general"
     requested_actions: List[RequestedAction] = Field(default_factory=lambda: ["research"])
     language: Language = "en"
@@ -165,7 +170,18 @@ class ClassificationLLMOutput(BaseModel):
             a = a.strip().lower() if isinstance(a, str) else a
             if a in allowed and a not in out:
                 out.append(a)
-        return out or ["research"]
+        # whether it is conversation is decided by message_type
+        return [a for a in out if a != "conversation"] or ["research"]
+
+    @field_validator("draft_number", mode="before")
+    @classmethod
+    def _draft_number(cls, v):
+        return int(v) if str(v).strip().isdigit() else 1
+
+    @field_validator("message_type", mode="before")
+    @classmethod
+    def _message_type(cls, v):
+        return _coerce_choice(v, get_args(ConversationKind) + ("change_draft",), "legal")
 
     @field_validator("key_issues", "suggested_acts", mode="before")
     @classmethod
@@ -188,6 +204,8 @@ class OrchestratorOutput(_Base):
     tokens_used: Optional[int] = None
     legal_domain: str
     requested_actions: List[RequestedAction] = Field(min_length=1)
+    conversation_kind: str = ""
+    previous_draft: Optional[Dict[str, Any]] = None      # set when an older draft of the chat is meant
     language: Language
     search_query_en: str = ""
     search_terms_en: str = ""
@@ -202,6 +220,18 @@ class OverviewOutput(_Base):
     final_response: str
     next_steps: List[str] = Field(default_factory=list)
     verified_sources: List[str] = Field(default_factory=list)
+    confidence_score: float = 1.0
+    human_approval_needed: bool = False
+    approval_status: ApprovalStatus = "not_required"
+
+
+class ConversationOutput(_Base):
+    """Reply to a message that is not a question of law (conversation agent): no legal search."""
+    tokens_used: Optional[int] = None
+    final_response: str
+    verified_sources: List[str] = Field(default_factory=list)
+    analysis_unverified_citations: List[str] = Field(default_factory=list)
+    hallucination_detected: bool = False
     confidence_score: float = 1.0
     human_approval_needed: bool = False
     approval_status: ApprovalStatus = "not_required"
@@ -757,6 +787,35 @@ class DraftLLMOutput(BaseModel):
     model_config = ConfigDict(extra="ignore")
     english: str = Field(min_length=20)
     hindi: str = Field(min_length=20)
+
+
+class RevisionLLMOutput(BaseModel):
+    """The draft with the asked changes made, and what was (not) done."""
+    model_config = ConfigDict(extra="ignore")
+    english: str = Field(min_length=20)
+    hindi: str = Field(min_length=20)
+    changes: List[str] = Field(default_factory=list)
+    not_done: List[str] = Field(default_factory=list)
+
+    @field_validator("changes", "not_done", mode="before")
+    @classmethod
+    def _lists(cls, v):
+        return _to_str_list(v)[:10]
+
+
+class RevisionOutput(_Base):
+    """A revision request: the changed draft, or only a note when it could not be changed."""
+    tokens_used: Optional[int] = None
+    final_response: str
+    draft_document: Optional[str] = None
+    document_type: Optional[DocumentType] = None
+    document_hindi: Optional[str] = None
+    document_english: Optional[str] = None
+    draft_missing_fields: Optional[List[str]] = None
+    draft_unverified_citations: Optional[List[str]] = None
+    draft_method: Optional[Literal["llm_revision"]] = None
+    cited_sections: Optional[List[RetrievedDoc]] = None
+    unresolved_provisions: Optional[List[str]] = None
 
 
 class DraftingOutput(_Base):
