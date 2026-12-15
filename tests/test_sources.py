@@ -84,9 +84,9 @@ class TestContextDocuments:
     def test_cited_first_then_top_research(self):
         research = [doc(i, doc_type="legal_guidance", topic=f"t{i}") for i in range(6)]
         cited = [doc(100 + i, **{**STATUTE, "section": "318", "act": "Bharatiya Nyaya Sanhita, 2023"})
-                 for i in range(3)]                          # 3 chunks of one provision -> first 2 used
+                 for i in range(3)]                          # 3 chunks of one provision -> one entry
         docs = context_documents(initial_state(research_results=research, cited_sections=cited))
-        assert [d["id"] for d in docs] == ["d100", "d101"] + [f"d{i}" for i in range(MAX_RESEARCH_DOCS)]
+        assert [d["id"] for d in docs] == ["d100"] + [f"d{i}" for i in range(MAX_RESEARCH_DOCS)]
 
     def test_chunks_of_one_section_take_one_place(self):
         # answer eval 2026-12-07: two chunks of BNSS s.144 pushed the Senior Citizens Act out of the prompt

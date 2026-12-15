@@ -15,6 +15,7 @@ from openai import OpenAI
 
 from backend.agents.schemas import AnalysisDetail, AnalysisLLMOutput, AnalysisOutput, to_state
 from backend.agents.facts import format_facts
+from backend.rag.provisions import section_text
 from backend.utils.sources import source_label
 from backend.llm import chat_json
 from backend.state import NyayMitraState
@@ -140,11 +141,14 @@ def source_tags(metadata: dict) -> str:
 
 # Retrieved provisions put into the analysis prompt, and characters per retrieved chunk. Raised from
 # 3 x 400 on 2026-12-07 (owner's choice): 400 characters often stopped before the operative words
-# of a section, so answers stated law the prompt never showed.
+# of a section, so answers stated law the prompt never showed. 700 still cut the end of 39% of the
+# chunks (the loader puts a heading above up to 700 characters of text) and a long section came only as
+# the chunks retrieval found, so on 2026-12-15 sections go in whole (`provisions.section_text`, up to
+# MAX_SECTION_CHARS) and the per-chunk limit is above the longest chunk.
 MAX_RESEARCH_DOCS = 4
-MAX_RESEARCH_CHUNK_CHARS = 700
+MAX_RESEARCH_CHUNK_CHARS = 1600
 MAX_CASE_DOC_CHARS = 600       # per passage of the client's files
-MAX_CITED_PROVISIONS = 4       # user-cited provisions, first 2 chunks of each
+MAX_CITED_PROVISIONS = 4       # user-cited provisions, each up to provisions.MAX_SECTION_CHARS
 
 
 def _provision_key(doc: dict):
@@ -155,28 +159,31 @@ def _provision_key(doc: dict):
 def prompt_research_docs(state: NyayMitraState) -> list:
     """
     The retrieved provisions the analysis prompt is given: the first MAX_RESEARCH_DOCS distinct ones in
-    rank order, the retrieved chunks of one section joined into one entry (each chunk cut to
-    MAX_RESEARCH_CHUNK_CHARS). Chunks used to count one each, so two parts of BNSS s.144 pushed the
+    rank order. A section stored in several chunks comes with its text from `whole_sections` (research);
+    without that, its retrieved chunks are joined into one entry (each cut to MAX_RESEARCH_CHUNK_CHARS). Chunks used to count one each, so two parts of BNSS s.144 pushed the
     Senior Citizens Act out of the prompt (answer eval 2026-12-07).
     """
+    whole = {_provision_key(d): d["content"] for d in state.get("whole_sections") or []}
     merged: dict = {}
     for doc in state.get("research_results", []):
         key = _provision_key(doc)
         text = (doc.get("content") or "")[:MAX_RESEARCH_CHUNK_CHARS]
         if key in merged:
-            merged[key]["content"] += "\n" + text
+            if key not in whole:
+                merged[key]["content"] += "\n" + text
         elif len(merged) < MAX_RESEARCH_DOCS:
-            merged[key] = {**doc, "content": text}
+            merged[key] = {**doc, "content": whole.get(key, text)}
     return list(merged.values())
 
 
 def prompt_cited_docs(state: NyayMitraState) -> list:
-    """Chunks of the provisions the user cited that go into the prompt (first 2 per provision, max 4 provisions)."""
+    """The provisions the user cited, one entry each with the section's text (max MAX_CITED_PROVISIONS)."""
     per_provision: dict = {}
     for s in state.get("cited_sections", []):
         m = s.get("metadata") or {}
         per_provision.setdefault((m.get("act"), m.get("section")), []).append(s)
-    return [s for chunks in list(per_provision.values())[:MAX_CITED_PROVISIONS] for s in chunks[:2]]
+    return [{**chunks[0], "content": section_text(chunks)}
+            for chunks in list(per_provision.values())[:MAX_CITED_PROVISIONS]]
 
 
 def prompt_referenced_docs(state: NyayMitraState) -> list:
@@ -226,7 +233,7 @@ def _build_prompt(state: NyayMitraState) -> str:
     if cited or unresolved:
         context_parts.append("\nProvisions cited by the user (official text from the corpus):")
         for s in cited:
-            context_parts.append(f"- {source_tags(s.get('metadata'))}{s.get('content', '')[:600]}")
+            context_parts.append(f"- {source_tags(s.get('metadata'))}{s.get('content', '')}")
         if unresolved:
             context_parts.append("Cited but NOT in the corpus (text not verified; do not state their content): "
                                  + "; ".join(unresolved))

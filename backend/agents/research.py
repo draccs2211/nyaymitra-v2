@@ -22,7 +22,7 @@ logger = logging.getLogger("nyaymitra.research")
 from backend.agents.schemas import KanoonCase, ResearchOutput, RetrievedDoc, to_state
 from backend.mcp_client import MCPCallError, call_tool, run_sync
 from backend.rag.hybrid_search import hybrid_rag
-from backend.rag.provisions import lookup_cited, referenced_sections
+from backend.rag.provisions import lookup_cited, referenced_sections, whole_sections
 from backend.state import NyayMitraState
 
 MAX_KANOON_RESULTS = 5
@@ -238,6 +238,8 @@ def research_agent(state: NyayMitraState) -> dict:
     case_documents = search_case_documents(state, [query] + extra)
     # Provisions the user cites by number: exact corpus text, or reported as not in corpus
     cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
+    # Full text of the retrieved sections: search finds single chunks of them
+    whole = whole_sections(rag_results, hybrid_rag.corpus_docs())
     # Sections of the same Act that the provisions analysis will be shown refer to by number
     from backend.agents.analysis import prompt_research_docs
     referenced = referenced_sections(prompt_research_docs({"research_results": rag_results}),
@@ -265,6 +267,7 @@ def research_agent(state: NyayMitraState) -> dict:
         cited_sections=[RetrievedDoc(**r) for r in cited],
         unresolved_provisions=unresolved,
         referenced_sections=[RetrievedDoc(**r) for r in referenced],
+        whole_sections=[RetrievedDoc(**r) for r in whole],
         source_status=source_status,
         case_documents=case_documents,
     ))

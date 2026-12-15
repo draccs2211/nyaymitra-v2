@@ -141,12 +141,12 @@ class TestWiring:
 
     def test_analysis_prompt_and_citation_guard(self):
         from backend.agents.analysis import _build_prompt
-        cited = [chunk(BNS, "318", i, 8, f"part{i}") for i in range(1, 9)] + [chunk(RTI, "6")]
+        cited = [chunk(BNS, "318", i, 8, f"part{i} " + "x" * 600) for i in range(1, 9)] + [chunk(RTI, "6")]
         state = make_state(user_query="q", cited_sections=cited,
                            unresolved_provisions=["Factories Act, 1948 s.2"])
         prompt = _build_prompt(state)
         assert "Provisions cited by the user" in prompt
-        assert "part1" in prompt and "part2" in prompt and "part3" not in prompt   # 2 chunks per provision
+        assert "part1 " in prompt and "part4 " in prompt and "part8 " not in prompt   # up to MAX_SECTION_CHARS
         assert f"{RTI} — Section 6" in prompt                                     # 2nd provision not crowded out
         assert "NOT in the corpus" in prompt and "Factories Act, 1948 s.2" in prompt
         assert "Section 318" in research_context(state)

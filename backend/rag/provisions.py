@@ -78,17 +78,86 @@ def normalize_section(section: str) -> str:
     return s.upper().replace(" ", "")
 
 
+def _part_number(doc: dict) -> int:
+    m = _PART.search((doc.get("content") or "").split("\n", 1)[0])
+    return int(m.group(1)) if m else 0
+
+
 def section_chunks(act: str, section: str, docs: List[dict]) -> List[dict]:
     """Chunks of one section of one Act, in part order (docs: {'id','content','metadata'})."""
     hits = [d for d in docs
             if (d.get("metadata") or {}).get("act") == act
             # spaces ignored: corpus "Article 113" == cited "ARTICLE113" (normalize_section)
             and normalize_section((d.get("metadata") or {}).get("section", "")) == section]
+    return sorted(hits, key=_part_number)
 
-    def part(d):
-        m = _PART.search(d.get("content", "").split("\n", 1)[0])
-        return int(m.group(1)) if m else 0
-    return sorted(hits, key=part)
+
+# Characters of one section put into the analysis prompt: ~90% of the corpus' sections fit whole (2026-12-15).
+MAX_SECTION_CHARS = 3200
+_PART_HEADING = re.compile(r"\(part \d+/\d+\)\s*$")
+
+
+def join_parts(chunks: List[dict]) -> str:
+    """
+    One text from a section's chunks (in part order): the heading and a status note once, the lines two
+    neighbouring chunks share (the loader's overlap) once, "[...]" where a part is left out.
+    """
+    out: List[str] = []
+    note, previous = "", None
+    for chunk in chunks:
+        lines = (chunk.get("content") or "").split("\n")
+        number = _part_number(chunk)
+        if previous is None:
+            out = lines
+            note = lines[1] if len(lines) > 1 and lines[1].startswith("[NOTE:") else ""
+        else:
+            if _PART_HEADING.search(lines[0]):
+                lines = lines[1:]
+            if note and lines and lines[0] == note:
+                lines = lines[1:]
+            if number == previous + 1:
+                shared = next((k for k in range(min(len(lines), len(out)), 0, -1) if out[-k:] == lines[:k]), 0)
+                lines = lines[shared:]
+            else:
+                out.append("[...]")
+            out = out + lines
+        previous = number
+    return "\n".join(out)
+
+
+def section_text(chunks: List[dict], keep: List[str] = (), max_chars: int = MAX_SECTION_CHARS) -> str:
+    """
+    The section's text from its chunks, whole when it fits in max_chars. A longer section gives the parts
+    in `keep` (the ids retrieval found) first, then the others from the start, as many as fit.
+    """
+    chosen, used = [], 0
+    for chunk in sorted(chunks, key=lambda c: (c.get("id") not in keep, _part_number(c))):
+        size = len(chunk.get("content") or "")
+        if chosen and used + size > max_chars:
+            continue
+        chosen.append(chunk)
+        used += size
+    return join_parts(sorted(chosen, key=_part_number))
+
+
+def whole_sections(results: List[dict], docs: List[dict]) -> List[dict]:
+    """
+    For every statute section in `results` that the corpus `docs` hold in several chunks: one document with
+    the section's text (`section_text`). Found 2026-12-15 on the live site: Code on Wages s.45 was retrieved,
+    but not the chunk with sub-section (6), so the answer asked which limitation period applies.
+    """
+    retrieved: Dict[Tuple[str, str], List[dict]] = {}
+    for d in results:
+        m = d.get("metadata") or {}
+        if m.get("doc_type") == "statute_section" and m.get("act") and m.get("section"):
+            retrieved.setdefault((m["act"], m["section"]), []).append(d)
+    out = []
+    for (act, section), found in retrieved.items():
+        chunks = section_chunks(act, normalize_section(section), docs)
+        if len(chunks) > 1:
+            out.append({"id": found[0]["id"], "metadata": found[0]["metadata"], "source": "section",
+                        "content": section_text(chunks, keep=[d["id"] for d in found])})
+    return out
 
 
 # "section 4", "sections 9", "sub-section (2) of section 5" -> "4", "9", "5". A reference followed by

@@ -372,11 +372,12 @@ def find_case_names(texts: Iterable[str]) -> List[str]:
 def research_context(state: dict) -> str:
     """
     Text a generated answer may cite from: corpus results (with their Act titles), statutory refs, user-cited
-    and referenced sections. Indian Kanoon snippets are left out: a section number in a two-line headline of a
+    and referenced sections, whole texts of retrieved sections. Indian Kanoon snippets are left out: a section number in a two-line headline of a
     judgment is not the statute's text, so it must not make that section "verified" (Kanoon = discovery only).
     """
     docs = list(state.get("research_results", [])) + list(state.get("ipc_sections", [])) \
-        + list(state.get("cited_sections", [])) + list(state.get("referenced_sections", []))
+        + list(state.get("cited_sections", [])) + list(state.get("referenced_sections", [])) \
+        + list(state.get("whole_sections") or [])
     parts = []
     for r in docs:
         act = (r.get("metadata") or {}).get("act")
