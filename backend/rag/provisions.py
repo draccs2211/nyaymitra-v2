@@ -139,13 +139,15 @@ def section_text(chunks: List[dict], keep: List[str] = (), max_chars: int = MAX_
     The section's text from its chunks, whole when it fits in max_chars. A longer section gives the parts
     in `keep` (the ids retrieval found) first, then the others from the start, as many as fit.
     """
-    chosen, used = [], 0
+    # Measured on the joined text: each chunk repeats the heading and the lines it shares with its
+    # neighbour, so the chunks of BNS s.303 add up to 9,495 characters for 5,930 of text. Counted
+    # chunk by chunk, s.303(2), the punishment, was left out (lawyer test 2026-12-15: "BNS 303" got
+    # the punishment for murder from a curated IPC 302 note in the same prompt).
+    chosen: List[dict] = []
     for chunk in sorted(chunks, key=lambda c: (c.get("id") not in keep, _part_number(c))):
-        size = len(chunk.get("content") or "")
-        if chosen and used + size > max_chars:
+        if chosen and len(join_parts(sorted(chosen + [chunk], key=_part_number))) > max_chars:
             continue
         chosen.append(chunk)
-        used += size
     return join_parts(sorted(chosen, key=_part_number))
 
 

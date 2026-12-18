@@ -52,6 +52,19 @@ class TestSectionText:
         assert out.index("<1>") < out.index("[...]") < out.index("<8>")
         assert len(out) <= MAX_SECTION_CHARS
 
+    def test_size_is_counted_on_the_joined_text(self):
+        # overlapping chunks: 4 x ~1,060 characters as stored, ~2,140 once joined
+        lines = [f"({i}) " + "z" * 500 for i in range(1, 5)]
+        chunks = [part(i, 4, "\n".join(lines[max(0, i - 2):i])) for i in range(1, 5)]
+        out = section_text(chunks, max_chars=2400)
+        assert "(4) " in out and "[...]" not in out
+
+    def test_bns_303_is_given_with_its_punishment(self, docs):
+        # lawyer test 2026-12-15: s.303(2), the last part, was cut and the answer gave the punishment for murder
+        chunks = section_chunks("The Bharatiya Nyaya Sanhita, 2023", "303", docs)
+        assert len(chunks) > 1
+        assert "Whoever commits theft shall be punished" in section_text(chunks)
+
     def test_one_oversized_chunk_is_still_given(self):
         assert "y" * 50 in section_text([part(1, 1, "y" * 50)], max_chars=10)
 
