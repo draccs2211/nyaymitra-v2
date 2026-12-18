@@ -191,6 +191,8 @@ export interface FactsProposal {
   facts: CaseFacts;
   changes: string[];
   tokens_used: number;
+  /** Sentences addressed to an AI that were taken out of the file's text before the facts were read. */
+  warnings?: { ref: string; quote: string }[];
 }
 
 /** A provision a case file itself lists (e.g. an FIR's sections), checked to be on its page. */

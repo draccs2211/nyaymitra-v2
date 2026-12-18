@@ -184,6 +184,12 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
       {proposal && (
         <div className="facts-proposal stack" role="region" aria-label={t.proposedFacts}>
           <strong>{t.proposedFacts}</strong>
+          {(proposal.data.warnings ?? []).length > 0 && (
+            <div className="alert alert-danger" role="alert">
+              <p>{t.aiTextRemoved}</p>
+              <ul>{(proposal.data.warnings ?? []).map((w, n) => <li key={n}><span className="tag">{w.ref}</span> “{w.quote}”</li>)}</ul>
+            </div>
+          )}
           {added.length === 0 ? <p className="muted">{t.noNewFacts}</p> : (
             <ul>
               {added.map((i, n) => (

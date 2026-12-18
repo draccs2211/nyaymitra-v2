@@ -118,3 +118,19 @@ def screen_excerpts(excerpts: List[dict]) -> Tuple[List[dict], List[dict], int]:
     if warnings:
         logger.warning("removed %d sentence(s) addressed to an AI from case-file passages", len(warnings))
     return cleaned, warnings, usage.total
+
+
+def screen_pages(pages: List[Tuple[str, str]]) -> Tuple[List[Tuple[str, str]], List[dict], Usage]:
+    """
+    Pages [(marker, text)] for the facts proposal: (pages with sentences addressed to an AI removed,
+    [{"ref", "quote"}], usage). Raises if the check fails: a proposal is asked for on purpose, so a lawyer
+    is better told to try again than given facts from an unchecked file.
+    """
+    found, usage = find_instructions([text for _, text in pages])
+    cleaned = list(pages)
+    warnings = []
+    for f in found:
+        marker, text = cleaned[f.index]
+        cleaned[f.index] = (marker, remove(text, [f.quote]))
+        warnings.append({"ref": pages[f.index][0], "quote": re.sub(r"\s+", " ", f.quote).strip()})
+    return cleaned, warnings, usage

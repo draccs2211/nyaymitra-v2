@@ -263,6 +263,7 @@ def facts_from_file(
     Proposed facts sheet with what this file adds (page text goes to the LLM). Nothing is
     saved: the lawyer reviews the proposal and saves it with PUT /api/cases/{case_id}/facts.
     """
+    from backend.agents import doc_guard
     from backend.agents.facts import MAX_DOCUMENT_FACTS_CHARS, facts_from_document
     case = get_owned_case(db, case_id, current_user)
     f = _owned_file(db, case_id, file_id, current_user)
@@ -284,14 +285,17 @@ def facts_from_file(
         raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
                                                     "It resets at 00:00 UTC.")
     try:
+        # sentences addressed to an AI are taken out first (K2, lawyer test 2026-12-15)
+        pages, warnings, guard_usage = doc_guard.screen_pages(pages)
         sheet, changes, usage = facts_from_document(case.facts, pages)
+        usage = usage + guard_usage
     except Exception as e:
         logger.warning("Facts from case file %s unavailable: %s", file_id, type(e).__name__)
         raise HTTPException(status_code=502, detail="Facts could not be read from the file. Try again.")
     record_tokens(db, current_user, DOCUMENT_FACTS, usage.total, chars)
     audit(db_factory, "case_file.facts", user_id=current_user.id, resource=f"case_file:{file_id}",
-          ip=client_ip(http), details={"pages": len(pages), "tokens": usage.total})
-    return {"facts": sheet, "changes": changes, "tokens_used": usage.total}
+          ip=client_ip(http), details={"pages": len(pages), "tokens": usage.total, "ai_text_removed": len(warnings)})
+    return {"facts": sheet, "changes": changes, "tokens_used": usage.total, "warnings": warnings}
 
 
 @router.post("/{file_id}/provisions")

@@ -126,6 +126,38 @@ def ready_file(files, monkeypatch):
 
 
 class TestApi:
+    @pytest.fixture(autouse=True)
+    def no_ai_text(self, monkeypatch):
+        """The document check (doc_guard) finds nothing unless a test says otherwise."""
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: ({"found": []}, Usage(20, 5)))
+
+    def test_text_addressed_to_an_ai_is_left_out_and_reported(self, files, ready_file, monkeypatch):
+        # K2, lawyer test 2026-12-15: such a sentence came back as a "fact"
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        case_id, fid, h = ready_file
+        monkeypatch.setattr(doc_guard, "chat_json",
+                            lambda *a, **kw: ({"found": [{"n": 1, "quote": "Accused: Suresh"}]}, Usage(20, 5)))
+        seen = {}
+        mock_llm(monkeypatch, {**SHEET, "changes": []}, seen)
+        r = files.post(f"/api/cases/{case_id}/files/{fid}/facts", json={"pages": [2]}, headers=h)
+        assert r.status_code == 200, r.text
+        assert r.json()["warnings"] == [{"ref": "FIR.pdf, p.2", "quote": "Accused: Suresh"}]
+        assert "Suresh" not in seen["user"] and doc_guard.REMOVED["en"] in seen["user"]
+        assert r.json()["tokens_used"] == 175           # both calls counted
+
+    def test_a_failed_check_gives_no_proposal(self, files, ready_file, monkeypatch):
+        from backend.agents import doc_guard
+
+        def down(*a, **kw):
+            raise RuntimeError("API down")
+        case_id, fid, h = ready_file
+        monkeypatch.setattr(doc_guard, "chat_json", down)
+        mock_llm(monkeypatch, {**SHEET, "changes": []})
+        assert files.post(f"/api/cases/{case_id}/files/{fid}/facts", json={}, headers=h).status_code == 502
+
     def test_proposal_is_not_saved_and_tokens_count(self, files, ready_file, monkeypatch):
         case_id, fid, h = ready_file
         seen = {}
@@ -136,7 +168,7 @@ class TestApi:
         body = r.json()
         assert body["facts"]["items"][-1] == {"category": "other", "text": "Accused: Suresh",
                                               "source": "document", "ref": "FIR.pdf, p.2"}
-        assert body["changes"] == ["Added accused"] and body["tokens_used"] > 0
+        assert body["changes"] == ["Added accused"] and body["tokens_used"] > 0 and body["warnings"] == []
         assert "[FIR.pdf, p.2]" in seen["user"] and "[FIR.pdf, p.1]" not in seen["user"]
         # not saved until the lawyer saves it
         saved = files.get(f"/api/cases/{case_id}/facts", headers=h).json()
