@@ -29,6 +29,9 @@ TOKENIZER_VERSION = 2
 _TOKEN_RE = re.compile(r"[0-9a-z\u0900-\u097F]+")
 
 
+WITHIN_ACT_CHUNKS = 25      # chunks per expected Act added to the list when Cohere did not rank (search)
+
+
 def tokenize(text: str) -> List[str]:
     """
     BM25 tokens: lowercase runs of Latin letters/digits or Devanagari
@@ -393,6 +396,28 @@ class HybridRAG:
         """RRF of one dense + one sparse list (kept for callers/tests)."""
         return self.fuse([dense_results, sparse_results], k)
 
+    def retrieve_within(self, queries: List[str], acts: List[str], top_k: int = TOP_K_RESULTS) -> List[Dict]:
+        """Statute sections of the given corpus Acts only: dense + sparse per query, fused with RRF, per Act."""
+        out: List[Dict] = []
+        queries = [q for q in dict.fromkeys((q or "").strip() for q in queries) if q]
+        for act in acts:
+            rows = [i for i, m in enumerate(self.bm25_metas or [])
+                    if m.get("act") == act and m.get("doc_type") == "statute_section"]
+            if not rows or not self.bm25_index:
+                continue
+            lists = []
+            for q in queries:
+                found = self.collection.query(query_embeddings=[self.get_embedding(q)], n_results=min(top_k, len(rows)),
+                                              where={"$and": [{"act": act}, {"doc_type": "statute_section"}]})
+                lists.append([{"id": i, "content": c, "metadata": m, "source": "dense"}
+                              for i, c, m in zip(found["ids"][0], found["documents"][0], found["metadatas"][0])])
+                scores = self.bm25_index.get_scores(tokenize(q))
+                best = sorted(rows, key=lambda i: scores[i], reverse=True)[:top_k]
+                lists.append([{"id": self.bm25_ids[i], "content": self.bm25_docs[i], "metadata": self.bm25_metas[i],
+                               "source": "sparse"} for i in best if scores[i] > 0])
+            out += self.fuse(lists)[:top_k]
+        return out
+
     def retrieve(self, queries: List[str], top_k: int = TOP_K_RESULTS) -> List[Dict]:
         """Dense + sparse for each distinct query, all fused with RRF (no rerank/filter)."""
         seen, distinct = set(), []
@@ -481,6 +506,8 @@ class HybridRAG:
         jurisdiction: str = "IN",
         rerank_query: Optional[str] = None,
         rerank_top_k: int = RERANK_TOP_K,
+        unranked_top_k: Optional[int] = None,
+        acts: Optional[List[str]] = None,
     ) -> List[Dict]:
         """
         Full hybrid search pipeline:
@@ -498,6 +525,11 @@ class HybridRAG:
            orchestrator's domain label is not applied: it dropped the reranker's top hit when the
            label differed from the document's (golden set 2026-12-07: "property" question, CPC
            Order XXXIX Rule 1 tagged "civil"); with rerank-v5.0-pro and no filter 24/25 in the top 3
+
+        unranked_top_k: for a caller that chooses from the list itself (research). When Cohere did not rank, it
+        gets that many chunks in RRF order plus the best sections within `acts`, with no domain filter. With
+        Cohere's monthly limit used up (2026-12-17) the expected provision was among the first 5 in only 32 of 48
+        labelled questions, among the first 25 plus 12 within its own Act in 45.
         """
         fused = self.retrieve([query] + list(extra_queries or []), top_k)
         fused = filter_by_jurisdiction(fused, jurisdiction)
@@ -506,6 +538,12 @@ class HybridRAG:
 
         reranked = self.rerank(rerank_query or query, fused, top_k=rerank_top_k)
         was_reranked = bool(reranked) and "rerank_score" in reranked[0]
+
+        if unranked_top_k and not was_reranked:
+            wide = fused[:unranked_top_k]
+            seen = {d["id"] for d in wide}
+            within = self.retrieve_within([query] + list(extra_queries or []), acts or [], WITHIN_ACT_CHUNKS)
+            return wide + [d for d in filter_by_jurisdiction(within, jurisdiction) if d["id"] not in seen]
 
         if legal_domain and not was_reranked:
             filtered = [

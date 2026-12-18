@@ -670,6 +670,7 @@ class CaseDocExcerpt(BaseModel):
 class ResearchOutput(_Base):
     tokens_used: Optional[int] = None
     law_match: Literal["found", "weak", "none"] = "found"    # did the search find law on this question?
+    library_acts: List[str] = Field(default_factory=list)    # Acts expected by the orchestrator that the corpus holds
     research_results: List[RetrievedDoc] = Field(default_factory=list)
     kanoon_cases: List[KanoonCase] = Field(default_factory=list)
     ipc_sections: List[RetrievedDoc] = Field(default_factory=list)

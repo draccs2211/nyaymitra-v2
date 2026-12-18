@@ -24,7 +24,7 @@ from backend.agents import relevance
 from backend.config import RERANK_TOP_K
 from backend.mcp_client import MCPCallError, call_tool, run_sync
 from backend.rag.hybrid_search import hybrid_rag
-from backend.rag.provisions import lookup_cited, referenced_sections, whole_sections
+from backend.rag.provisions import acts_in_library, lookup_cited, referenced_sections, whole_sections
 from backend.state import NyayMitraState
 
 MAX_KANOON_RESULTS = 5
@@ -248,7 +248,10 @@ def research_agent(state: NyayMitraState) -> dict:
     # summary): the user's own words alone missed the provision more often (answer eval 2026-12-07)
     rerank_query = "\n".join(q for q in (query, state.get("search_query_en", ""), state.get("search_terms_en", ""))
                              if q and q.strip())
+    expected_acts = (state.get("classification") or {}).get("suggested_acts") or []
+    library_acts = acts_in_library(expected_acts, hybrid_rag.corpus_docs())
     pool = hybrid_rag.search(query, domain, extra_queries=extra or None, rerank_top_k=relevance.CANDIDATE_CHUNKS,
+                             unranked_top_k=relevance.UNRANKED_CHUNKS, acts=library_acts,
                              jurisdiction=state.get("jurisdiction") or "IN", rerank_query=rerank_query)
     (rag_results, tokens), checked = keep_relevant(query, state.get("search_query_en", ""), facts_summary, pool)
     case_documents = search_case_documents(state, [query] + extra)
@@ -278,8 +281,8 @@ def research_agent(state: NyayMitraState) -> dict:
 
     return to_state(ResearchOutput(
         tokens_used=tokens,
-        law_match=relevance.law_match(
-            rag_results, cited, pool, (state.get("classification") or {}).get("suggested_acts") or []) if checked else "found",
+        law_match=relevance.law_match(rag_results, cited, pool, expected_acts, library_acts) if checked else "found",
+        library_acts=library_acts,
         research_results=[RetrievedDoc(**r) for r in rag_results],
         kanoon_cases=[KanoonCase(**c) for c in kanoon_cases],
         ipc_sections=[RetrievedDoc(**r) for r in corpus_sections + mcp_sections],

@@ -43,6 +43,7 @@ class NyayMitraState(TypedDict):
     # Research results
     research_results: List[Dict[str, Any]]   # what the relevance check kept, most important first
     law_match: str                   # found / weak / none: did the search find law on this question ("" = no search)
+    library_acts: List[str]          # Acts the orchestrator expected that the corpus holds
     kanoon_cases: List[Dict[str, Any]]
     ipc_sections: List[Dict[str, Any]]
     cited_provisions: List[Dict[str, Any]]   # [{act, section}] the user explicitly cites (orchestrator)
@@ -126,6 +127,7 @@ def initial_state(**overrides) -> NyayMitraState:
         "guardian_status": "",
         "research_results": [],
         "law_match": "",
+        "library_acts": [],
         "kanoon_cases": [],
         "ipc_sections": [],
         "cited_provisions": [],

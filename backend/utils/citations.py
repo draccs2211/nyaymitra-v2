@@ -264,6 +264,9 @@ _UNITS = {
     "week": "week", "weeks": "week", "सप्ताह": "week", "हफ्ते": "week", "हफ़्ते": "week", "हफ्तों": "week",
     "month": "month", "months": "month", "महीने": "month", "महीना": "month", "महीनों": "month", "माह": "month",
     "year": "year", "years": "year", "वर्ष": "year", "वर्षों": "year", "साल": "year",
+    # Roman Hinglish questions: "3 saal se kaam kar raha tha"
+    "din": "day", "dino": "day", "dinon": "day", "hafte": "week", "hafton": "week",
+    "mahine": "month", "mahina": "month", "mahino": "month", "mahinon": "month", "saal": "year", "varsh": "year",
 }
 _DURATION_RE = re.compile(
     r"(\d{1,4})(?:\s*(?:-|–|to|से)\s*(\d{1,4}))?\s*("
@@ -327,16 +330,53 @@ def _ordinal_periods(text: str) -> set:
     return out
 
 
+_TIMES_RE = re.compile(r"[*×]|\s[xX]\s|\bmultiplied by\b|\btimes\b|गुणा")
+_NUMBER_RE = re.compile(r"(?<![\d.,])\d+(?:\.\d+)?(?![\d.,])")
+_LIST_MARK_RE = re.compile(r"^\s*(?:\d{1,2}[.)]|[-•*])\s+")
+
+
+def _multiplied_durations(text: str, allowed: set, allowed_numbers: set) -> set:
+    """{(number, unit)} worked out in `text` as "15 days' average pay * 3 = 45 days' average pay": a duration
+    from the sources times numbers that are in the sources or the question. The irc70 answer of 2026-12-17
+    was flagged for its correct "45 days". A wrong product or a number from nowhere allows nothing."""
+    out = set()
+    for line in _number_words_to_digits(text).split("\n"):
+        parts = re.split(r"(?<![<>!=])=(?!=)", _LIST_MARK_RE.sub("", line))
+        for left, right in zip(parts, parts[1:]):
+            result = _DURATION_RE.match(right.strip())
+            if not _TIMES_RE.search(left) or not result or result.group(2):
+                continue
+            unit = _UNITS[result.group(3).lower()]
+            given = [pairs for _, pairs in _durations(left)]
+            if not given or not any(u == unit for pairs in given for _, u in pairs) or \
+                    not all(pairs <= allowed for pairs in given):
+                continue
+            numbers = _NUMBER_RE.findall(left)
+            if len(numbers) < 2 or not all(n in allowed_numbers for n in numbers):
+                continue
+            product = 1.0
+            for n in numbers:
+                product *= float(n)
+            if abs(product - float(result.group(1))) < 1e-9:
+                out.add((result.group(1).lstrip("0") or "0", unit))
+    return out
+
+
 def find_unverified_durations(texts: Iterable[str], allowed_text: str) -> List[str]:
     """
     Durations ("15 days", "3-6 months", "30 दिनों") in `texts` that appear nowhere in
     `allowed_text` (the sources plus what the user told us). Guessed time limits are a
     legal risk: a wrong limitation period can cost the client the claim. An ordinal in the
-    sources ("the seventh day") allows the same number of days.
+    sources ("the seventh day") allows the same number of days, and so does a product worked out
+    from a sourced duration ("15 days * 3 = 45 days", see _multiplied_durations).
     """
     allowed = _ordinal_periods(allowed_text)
     for _, pairs in _durations(allowed_text):
         allowed |= pairs
+    texts = list(texts)
+    numbers = set(_NUMBER_RE.findall(_number_words_to_digits(allowed_text)))
+    for t in texts:
+        allowed |= _multiplied_durations(t, allowed, numbers)
     out: List[str] = []
     for t in texts:
         for written, pairs in _durations(t):

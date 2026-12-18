@@ -47,6 +47,13 @@ def resolve_act(name: str, corpus_acts: List[str], cutoff: float = 0.85) -> Opti
     return candidates[close[0]] if close else None
 
 
+def acts_in_library(names: List[str], docs: List[dict]) -> List[str]:
+    """The corpus Acts (with their sections, not only a note about them) among the named ones."""
+    held = list(dict.fromkeys(m["act"] for m in ((d.get("metadata") or {}) for d in docs)
+                              if m.get("act") and m.get("doc_type") == "statute_section"))
+    return list(dict.fromkeys(a for a in (resolve_act(n, held) for n in names) if a))
+
+
 # CPC First Schedule: "Order 39 Rule 1", "O. XXXIX r. 1", "Order 39, Rules 1" -> "ORDERXXXIXRULE1"
 _ORDER_RULE = re.compile(r"(?i)^\s*(?:order|o)\s*\.?\s*([ivxl]+|\d{1,2})\s*(-?\s*a)?\s*[,.]?\s*"
                          r"(?:rules?|r)\s*\.?\s*(\d{1,3}[a-z]{0,2})\s*$")

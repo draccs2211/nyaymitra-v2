@@ -90,7 +90,7 @@ def case_law_links(kanoon_cases: List[Dict]) -> List[Dict[str, str]]:
     return links
 
 
-def build_sources_list(documents: List[Dict], law_found: bool = True) -> List[str]:
+def build_sources_list(documents: List[Dict], law_found: bool = True, act_in_library: bool = False) -> List[str]:
     """
     Sources the answer was grounded on: each corpus document given to the analysis
     (deduplicated, in prompt order). Case law is listed separately (`case_law_links`).
@@ -102,7 +102,7 @@ def build_sources_list(documents: List[Dict], law_found: bool = True) -> List[st
             sources.append(label)
     sources = sources[:MAX_SOURCES]
     if not sources and not law_found:
-        sources.append("No matching provision in the library")
+        sources.append("No matching provision found by the search" if act_in_library else "No matching provision in the library")
     elif not sources:
         sources.append("General legal knowledge — verify from official sources")
     return sources
@@ -139,7 +139,8 @@ def verification_agent(state: NyayMitraState) -> dict:
     # Build sources
     # Name the documents the analysis was actually given (not just "the corpus")
     documents = context_documents(state)
-    sources = build_sources_list(documents, state.get("law_match") != "none") if documents or not revision_only else []
+    sources = build_sources_list(documents, state.get("law_match") != "none",
+                                 bool(state.get("library_acts"))) if documents or not revision_only else []
     if revision_only:
         sources.insert(0, "इस बातचीत का पिछला मसौदा" if language == "hi" else "Earlier draft of this chat")
     kanoon_status = (state.get("source_status") or {}).get("indian_kanoon")

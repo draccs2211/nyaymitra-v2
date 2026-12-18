@@ -23,9 +23,9 @@ from backend.utils.sources import source_label
 from backend.llm import chat_json
 from backend.state import NyayMitraState
 from backend.utils.arithmetic import find_wrong_sums
-from backend.utils.dates import dates_in
+from backend.utils.dates import dates_in, years_in
 from backend.utils.citations import (
-    find_case_names, find_unverified_acts, find_unverified_citations, find_unverified_durations, research_context,
+    find_act_mentions, find_case_names, find_unverified_acts, find_unverified_citations, find_unverified_durations, research_context,
 )
 
 logger = logging.getLogger("nyaymitra.analysis")
@@ -202,12 +202,24 @@ def with_past_dates(result: AnalysisLLMOutput, known: str, language: str, today:
     return result.model_copy(update={"answer": result.answer + note})
 
 
-def with_law_match(result: AnalysisLLMOutput, law_match: str, language: str, acts: Sequence[str] = ()) -> AnalysisLLMOutput:
+# The Act is in the library but the search did not find the provision: "nothing in my library" would be false. It was
+# said of the Hindu Succession, Motor Vehicles and IT Acts on 2026-12-17, when Cohere's limit was used up.
+NOT_FOUND_IN_ACT = {
+    "en": "My search did not find the provision that answers this, so this answer does not rest on the text of any law. "
+          "My library has {act}: ask again with a section number or in other words.",
+    "hi": "मेरी खोज में इसका उत्तर देने वाला प्रावधान नहीं मिला, इसलिए यह उत्तर किसी कानून के पाठ पर आधारित नहीं है। "
+          "मेरे संग्रह में यह अधिनियम है: {act}। धारा संख्या देकर या दूसरे शब्दों में फिर से पूछें।"}
+
+
+def with_law_match(result: AnalysisLLMOutput, law_match: str, language: str, acts: Sequence[str] = (),
+                   library_acts: Sequence[str] = ()) -> AnalysisLLMOutput:
     lang = "hi" if language == "hi" else "en"
     note = LAW_MATCH_NOTES[lang].get(law_match)
     if not note:
         return result
-    if acts:
+    if law_match == "none" and library_acts:
+        note = NOT_FOUND_IN_ACT[lang].replace("{act}", "; ".join(library_acts[:2]))
+    elif acts:
         note += ACT_TO_CHECK[lang].replace("{act}", "; ".join(acts[:2]))
     field = "answer" if result.answer or not result.summary else "summary"
     return result.model_copy(update={field: f"{note} {getattr(result, field)}".strip()})
@@ -432,6 +444,27 @@ def fill_missing_facts(prompt: str, result: AnalysisLLMOutput, language: str = "
         return result, None
 
 
+YEAR_ONLY_FACT = {
+    "en": "The exact date in {year}: only the year is given, and the last date depends on it.",
+    "hi": "{year} की सही तारीख: केवल वर्ष बताया गया है, और अंतिम तिथि इसी पर निर्भर है।"}
+
+
+def with_year_only_dates(result: AnalysisLLMOutput, told: str, language: str) -> AnalysisLLMOutput:
+    """Asks for the exact date when the user gave only a year ("lent Rs 5 lakh in 2024") and the answer counts
+    from it: "three years from 2024" cannot say by which day the suit must be filed. The loan answer of
+    2026-12-17 gave "by 2027" and asked for nothing. Years in Act names ("Limitation Act, 1963") are not dates."""
+    act_years = {m.year for m in find_act_mentions(told) if m.year}
+    dated = {iso[:4] for _, iso in dates_in(told)}
+    worked = years_in("\n".join([result.answer, *result.working, result.timeline]))
+    years = sorted((years_in(told) - act_years - dated) & worked)
+    if not years:
+        return result
+    lang = "hi" if language == "hi" else "en"
+    asks = [YEAR_ONLY_FACT[lang].replace("{year}", y) for y in years[:2]]
+    facts = asks + [f for f in result.missing_facts if f not in asks]
+    return result.model_copy(update={"missing_facts": facts[:5]})
+
+
 def correct_sums(prompt: str, result: AnalysisLLMOutput):
     """(result, usage or None, sums still wrong). One retry with the right figures when a sum in the reply is wrong."""
     def wrong(r):
@@ -501,9 +534,10 @@ def analysis_agent(state: NyayMitraState) -> dict:
             result = without_law_from_memory(
                 result, lambda text: unverified_in(text, "\n" + "\n".join(expected_acts)), law_match)
         result = with_past_dates(result, context + "\n" + told, language, date.today())
+        result = with_year_only_dates(result, told, language)
         # checked before the note is added: the Acts it names are given as ones to check, not as sources
         unverified = unverified_in(render(result, language)) + [f"calculation: {w}" for w in wrong_sums]
-        result = with_law_match(result, law_match, language, expected_acts)
+        result = with_law_match(result, law_match, language, expected_acts, state.get("library_acts") or [])
         text = render(result, language)
 
         return to_state(AnalysisOutput(

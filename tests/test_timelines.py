@@ -99,3 +99,29 @@ class TestAnalysis:
                               research_results=[{"id": "1", "content": SOURCES, "metadata": {}}])
         out = analysis.analysis_agent(state)
         assert not any("3 years" in u for u in out["analysis_unverified_citations"])
+
+
+class TestWorkedOutDurations:
+    """A duration from the sources times a number from the sources or the question (irc70 answer, 2026-12-17)."""
+    SOURCE = "compensation which shall be equivalent to fifteen days' average pay for every completed year"
+    TOLD = "Client 3 saal se factory mein kaam kar raha tha"
+
+    def test_the_right_product_passes(self):
+        answer = "4. Compensation for 3 years = 15 days' average pay * 3 = 45 days' average pay."
+        assert find_unverified_durations([answer], self.SOURCE + "\n" + self.TOLD) == []
+        assert find_unverified_durations(["15 days × 3 years = 45 days"], self.SOURCE + "\n" + self.TOLD) == []
+        assert find_unverified_durations(["Total: 45 days", "15 days x 3 = 45 days"],
+                                         self.SOURCE + "\n" + self.TOLD) == []
+
+    def test_a_wrong_product_is_flagged(self):
+        assert find_unverified_durations(["15 days * 3 = 60 days"], self.SOURCE + "\n" + self.TOLD) == ["60 days"]
+
+    def test_a_multiplier_from_nowhere_is_flagged(self):
+        assert find_unverified_durations(["15 days * 7 = 105 days"], self.SOURCE + "\n" + self.TOLD) == ["105 days"]
+
+    def test_a_base_period_from_nowhere_is_flagged(self):
+        assert find_unverified_durations(["20 days * 3 = 60 days"], self.SOURCE + "\n" + self.TOLD) == ["20 days", "60 days"]
+
+    def test_roman_hinglish_units_count(self):
+        assert find_unverified_durations(["After 3 years of service"], self.TOLD) == []
+        assert find_unverified_durations(["notice 15 din mein bhejein"], "within thirty days") == ["15 din"]

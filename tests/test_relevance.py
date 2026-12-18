@@ -238,3 +238,72 @@ def test_weak_match_drops_a_section_from_memory_but_may_name_the_act(llm):
                           law_match="weak", classification={"suggested_acts": ["The Indian Succession Act, 1925"]})
     assert "222" not in out["final_response"] and "Apply under the Indian Succession Act, 1925." in out["final_response"]
     assert out["analysis_unverified_citations"]           # still for a reviewer: no source has that Act
+
+
+class TestWithoutCohere:
+    """Cohere's monthly limit ran out in the middle of an eval (2026-12-17): three answers said "no provision in my
+    library" although the Act is there, because the section was further down the unranked list."""
+
+    def test_the_list_holds_the_expected_acts_sections(self):
+        from backend.rag.hybrid_search import hybrid_rag
+        from backend.rag.provisions import acts_in_library
+        acts = acts_in_library(["Right to Information Act, 2005", "The Trade Marks Act, 1999"], hybrid_rag.corpus_docs())
+        assert len(acts) == 1 and "Right to Information" in acts[0]
+        query = "Draft an application to Nagar Nigam Kanpur asking for mutation records of house no. 45"
+        pool = hybrid_rag.search(query, "property", unranked_top_k=relevance.UNRANKED_CHUNKS, acts=acts)
+        assert not relevance.is_ranked(pool) and len({d["id"] for d in pool}) == len(pool)
+        assert any(d["metadata"].get("act") == acts[0] and d["metadata"].get("section") == "6" for d in pool)
+
+    def test_longer_list_with_shorter_texts(self, llm):
+        prompts = llm(relevance, {"decides": [30], "helps": []})
+        docs = [{k: v for k, v in sec(HSA, str(i), "y" * 900).items() if k != "rerank_score"} for i in range(60)]
+        got = relevance.choose("q", "", docs)
+        assert [d["metadata"]["section"] for d in got.kept] == ["29"]
+        assert f"{relevance.UNRANKED_CANDIDATES}. [" in prompts[0] and f"{relevance.UNRANKED_CANDIDATES + 1}. [" not in prompts[0]
+        assert "y" * (relevance.UNRANKED_CANDIDATE_CHARS + 1) not in prompts[0]
+
+    def test_match_without_scores(self):
+        bns = {k: v for k, v in sec(BNS, "347").items() if k != "rerank_score"}
+        tm = ["The Trade Marks Act, 1999"]
+        assert relevance.law_match([bns], [], [bns], tm) == "weak"
+        assert relevance.law_match([bns], [], [bns], tm, [HSA]) == "found"
+        assert relevance.law_match([bns], [], [bns]) == "found"
+
+    @pytest.mark.parametrize("language,words", [("en", "My library has The Hindu Succession Act, 1956"), ("hi", "मेरे संग्रह में यह अधिनियम है")])
+    def test_it_never_says_the_library_lacks_an_act_it_has(self, llm, language, words):
+        answer = "अधिनियम देखना होगा।" if language == "hi" else "To be looked up."
+        out, _ = run_analysis(llm, {"question_type": "law", "answer": answer}, law_match="none", language=language, library_acts=[HSA])
+        assert words in out["final_response"]
+        assert "no provision on this question in my library" not in out["final_response"]
+        assert build_sources_list([], False, True) == ["No matching provision found by the search"]
+
+
+class TestYearOnlyDates:
+    LOAN = "My client lent Rs 5,00,000 to a friend in cash in 2024. By when must a suit for recovery be filed?"
+
+    def facts(self, told, language="en", **kw):
+        kw.setdefault("answer", "The suit must be filed by 2027.")
+        kw.setdefault("working", ["Loan was given in 2024.", "Three years from 2024 is 2027."])
+        return analysis.with_year_only_dates(AnalysisLLMOutput(**kw), told, language).missing_facts
+
+    def test_asks_for_the_date_when_only_the_year_is_given(self):
+        assert self.facts(self.LOAN) == ["The exact date in 2024: only the year is given, and the last date depends on it."]
+        assert self.facts("मैंने 2024 में दोस्त को पैसे दिए", "hi")[0].startswith("2024 की सही तारीख")
+
+    def test_kept_first_without_repeating_or_growing_past_five(self):
+        facts = self.facts(self.LOAN, missing_facts=["a", "b", "c", "d", "e"])
+        assert len(facts) == 5 and facts[0].startswith("The exact date in 2024")
+
+    def test_no_ask_with_a_full_date_an_act_year_or_a_year_the_answer_does_not_use(self):
+        assert self.facts("Lent on 12-03-2024, when is the last date?") == []
+        assert self.facts("What does the Limitation Act, 1963 say?", answer="Limitation Act, 1963 gives 3 years.",
+                          working=["Limitation Act, 1963 Article 19"]) == []
+        assert self.facts(self.LOAN, answer="Three years from the date of the loan.", working=[]) == []
+
+    def test_runs_in_the_analysis_agent(self, llm):
+        out, _ = run_analysis(llm, {"answer": "File by 2027.", "working": ["Loan given in 2024."],
+                                    "missing_facts": ["Proof of payment"]})
+        assert out["case_analysis"]["missing_facts"] == ["Proof of payment"]       # "q" has no year
+        llm(analysis, {"answer": "File by 2027.", "working": ["Loan given in 2024."], "missing_facts": ["Proof of payment"]})
+        out = analysis.analysis_agent(initial_state(user_query=self.LOAN))
+        assert out["case_analysis"]["missing_facts"][0].startswith("The exact date in 2024")

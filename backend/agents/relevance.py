@@ -27,6 +27,10 @@ logger = logging.getLogger("nyaymitra.relevance")
 
 MAX_CANDIDATES = 12
 MAX_CANDIDATE_CHARS = 600
+# Without Cohere's ranking (no key, or its limit used up) the list is longer, each text shorter
+UNRANKED_CANDIDATES = 45
+UNRANKED_CANDIDATE_CHARS = 300
+UNRANKED_CHUNKS = 35
 CANDIDATE_CHUNKS = 15          # chunks taken from the reranked pool; before, the answer simply got the first 5
 WEAK_TOP_SCORE = 0.2           # best reranker score below this: what was kept may not be the law that governs
 
@@ -68,13 +72,17 @@ def _is_law(doc: dict) -> bool:
     return (doc.get("metadata") or {}).get("doc_type") in ("statute_section", "ipc_section")
 
 
-def candidates_text(groups: List[List[dict]]) -> str:
-    return "\n\n".join(f"{i}. {_shown(g)}" for i, g in enumerate(groups, 1))
+def candidates_text(groups: List[List[dict]], chars: int = MAX_CANDIDATE_CHARS) -> str:
+    return "\n\n".join(f"{i}. {_shown(g, chars)}" for i, g in enumerate(groups, 1))
 
 
-def _shown(group: List[dict]) -> str:
+def _shown(group: List[dict], chars: int = MAX_CANDIDATE_CHARS) -> str:
     return (f"[{source_label(group[0].get('metadata') or {})}] "
-            f"{' '.join((group[0].get('content') or '').split())[:MAX_CANDIDATE_CHARS]}")
+            f"{' '.join((group[0].get('content') or '').split())[:chars]}")
+
+
+def is_ranked(docs: List[dict]) -> bool:
+    return any(d.get("rerank_score") is not None for d in docs)
 
 
 def _numbers(value, n: int) -> List[int]:
@@ -90,12 +98,15 @@ class Choice(NamedTuple):
     tokens: int
 
 
-def law_match(kept: List[dict], cited: List[dict], pool: List[dict], expected_acts: Sequence[str] = ()) -> str:
+def law_match(kept: List[dict], cited: List[dict], pool: List[dict], expected_acts: Sequence[str] = (),
+              library_acts: Sequence[str] = ()) -> str:
     """
     found / weak / none, for the sentence that opens the answer (analysis.LAW_MATCH_NOTES). Weak: a low best
     score, unless something kept is from an Act the orchestrator expected before any search (an RTI request
     scored 0.08 with the RTI Act found; a trademark question 0.1 with the BNS sections on property marks).
     Asking for the governing Act in this step did not work: seeing the list, the model named an Act from it.
+    Without scores (Cohere off) it is weak when Acts were expected and the library holds none of them
+    (`library_acts`: the expected ones it does hold).
     """
     if cited:
         return "found"
@@ -105,7 +116,9 @@ def law_match(kept: List[dict], cited: List[dict], pool: List[dict], expected_ac
     if not any(_is_law(d) for d in kept):
         return "weak"
     acts = [(d.get("metadata") or {}).get("act") or "" for d in kept if _is_law(d)]
-    if scores and max(scores) < WEAK_TOP_SCORE and not any(resolve_act(a, acts) for a in expected_acts):
+    if any(resolve_act(a, acts) for a in expected_acts):
+        return "found"
+    if max(scores) < WEAK_TOP_SCORE if scores else expected_acts and not library_acts:
         return "weak"
     return "found"
 
@@ -114,12 +127,13 @@ def law_match(kept: List[dict], cited: List[dict], pool: List[dict], expected_ac
 def choose(question: str, matter: str, docs: List[dict]) -> Choice:
     """The chunks of the provisions that bear on the question: deciding ones first, background notes last.
     Raises if the call fails."""
-    ranked = group_provisions(docs)[:MAX_CANDIDATES]
+    ranked = group_provisions(docs)[:MAX_CANDIDATES if is_ranked(docs) else UNRANKED_CANDIDATES]
+    chars = MAX_CANDIDATE_CHARS if is_ranked(docs) else UNRANKED_CANDIDATE_CHARS
     groups = [g for g in ranked if _is_law(g[0])]
     notes = dict(zip("ABCDEFGHIJKL", (g for g in ranked if not _is_law(g[0]))))
     user = (f"QUESTION:\n{question}\n\n" + (f"FACTS OF THE MATTER:\n{matter}\n\n" if matter else "")
-            + f"PROVISIONS FOUND:\n{candidates_text(groups) or '(none)'}"
-            + ("\n\nBACKGROUND NOTES:\n" + "\n\n".join(f"{k}. {_shown(g)}" for k, g in notes.items()) if notes else ""))
+            + f"PROVISIONS FOUND:\n{candidates_text(groups, chars) or '(none)'}"
+            + ("\n\nBACKGROUND NOTES:\n" + "\n\n".join(f"{k}. {_shown(g, chars)}" for k, g in notes.items()) if notes else ""))
     data, usage = chat_json(OpenAI, RELEVANCE_PROMPT, user, max_tokens=120, temperature=0.0)
     if not isinstance(data, dict) or not ({"decides", "helps"} & data.keys()):
         raise ValueError("no choice in the reply")
