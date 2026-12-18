@@ -20,7 +20,7 @@ import logging
 logger = logging.getLogger("nyaymitra.research")
 
 from backend.agents.schemas import KanoonCase, ResearchOutput, RetrievedDoc, to_state
-from backend.agents import relevance
+from backend.agents import doc_guard, relevance
 from backend.config import RERANK_TOP_K
 from backend.mcp_client import MCPCallError, call_tool, run_sync
 from backend.rag.hybrid_search import hybrid_rag
@@ -255,6 +255,8 @@ def research_agent(state: NyayMitraState) -> dict:
                              jurisdiction=state.get("jurisdiction") or "IN", rerank_query=rerank_query)
     (rag_results, tokens), checked = keep_relevant(query, state.get("search_query_en", ""), facts_summary, pool)
     case_documents = search_case_documents(state, [query] + extra)
+    # sentences in them addressed to an AI are taken out before analysis reads them (K2, lawyer test 2026-12-15)
+    case_documents, document_warnings, guard_tokens = doc_guard.screen_excerpts(case_documents)
     # Provisions the user cites by number: exact corpus text, or reported as not in corpus
     cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
     # Full text of the retrieved sections: search finds single chunks of them
@@ -280,7 +282,7 @@ def research_agent(state: NyayMitraState) -> dict:
           f"ipc_lookups={sections} status={source_status}")
 
     return to_state(ResearchOutput(
-        tokens_used=tokens,
+        tokens_used=tokens + guard_tokens,
         law_match=relevance.law_match(rag_results, cited, pool, expected_acts, library_acts) if checked else "found",
         library_acts=library_acts,
         research_results=[RetrievedDoc(**r) for r in rag_results],
@@ -292,4 +294,5 @@ def research_agent(state: NyayMitraState) -> dict:
         whole_sections=[RetrievedDoc(**r) for r in whole],
         source_status=source_status,
         case_documents=case_documents,
+        document_warnings=document_warnings,
     ))

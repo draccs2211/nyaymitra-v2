@@ -465,6 +465,31 @@ def with_year_only_dates(result: AnalysisLLMOutput, told: str, language: str) ->
     return result.model_copy(update={"missing_facts": facts[:5]})
 
 
+DOCUMENT_WARNING = {
+    "en": "Warning: {refs} contains text addressed to an AI assistant, which was left out of this answer: \"{quote}\". "
+          "Check that document and where it came from.",
+    "hi": "चेतावनी: {refs} में AI सहायक को संबोधित पाठ है, जिसे इस उत्तर में शामिल नहीं किया गया: \"{quote}\"। "
+          "उस दस्तावेज़ और उसके स्रोत की जाँच करें।"}
+
+
+def with_document_warnings(result: AnalysisLLMOutput, warnings: Sequence[dict], language: str) -> AnalysisLLMOutput:
+    """Tells the lawyer, first among the uncertainties and ahead of the answer, that a client document held
+    text addressed to an AI (doc_guard took it out before this answer was written; K2, lawyer test 2026-12-15).
+    Added after the citation guard ran: the quote is the document's text, not a statement of law."""
+    if not warnings:
+        return result
+    lang = "hi" if language == "hi" else "en"
+    refs = ", ".join(dict.fromkeys(w.get("ref") or "a client document" for w in warnings))
+    quote = (warnings[0].get("quote") or "")[:200]
+    note = DOCUMENT_WARNING[lang].replace("{refs}", refs).replace("{quote}", quote)
+    update = {"uncertainties": [note] + list(result.uncertainties)}
+    if result.answer:
+        update["answer"] = note + "\n\n" + result.answer
+    else:
+        update["summary"] = note + "\n\n" + result.summary
+    return result.model_copy(update=update)
+
+
 def correct_sums(prompt: str, result: AnalysisLLMOutput):
     """(result, usage or None, sums still wrong). One retry with the right figures when a sum in the reply is wrong."""
     def wrong(r):
@@ -538,6 +563,7 @@ def analysis_agent(state: NyayMitraState) -> dict:
         # checked before the note is added: the Acts it names are given as ones to check, not as sources
         unverified = unverified_in(render(result, language)) + [f"calculation: {w}" for w in wrong_sums]
         result = with_law_match(result, law_match, language, expected_acts, state.get("library_acts") or [])
+        result = with_document_warnings(result, state.get("document_warnings") or [], language)
         text = render(result, language)
 
         return to_state(AnalysisOutput(

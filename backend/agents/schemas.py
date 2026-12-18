@@ -680,6 +680,7 @@ class ResearchOutput(_Base):
     whole_sections: List[RetrievedDoc] = Field(default_factory=list)  # text of retrieved sections held in several chunks
     source_status: Dict[str, SourceStatus] = Field(default_factory=dict)
     case_documents: List[CaseDocExcerpt] = Field(default_factory=list)  # passages of the case's files
+    document_warnings: List[Dict[str, str]] = Field(default_factory=list)  # sentences addressed to an AI, removed
 
 
 # ─── Analysis ─────────────────────────────────────────────────────────────────

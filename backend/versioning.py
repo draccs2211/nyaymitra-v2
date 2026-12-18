@@ -31,7 +31,7 @@ ANSWER_MODULES = (
     "backend.pipeline",
     "backend.agents.guardian", "backend.agents.orchestrator", "backend.agents.facts",
     "backend.agents.overview", "backend.agents.conversation", "backend.agents.research",
-    "backend.agents.relevance", "backend.agents.analysis", "backend.agents.drafting",
+    "backend.agents.relevance", "backend.agents.doc_guard", "backend.agents.analysis", "backend.agents.drafting",
     "backend.agents.referral", "backend.agents.verification",
     "backend.rag.hybrid_search", "backend.rag.provisions", "backend.utils.citations", "backend.utils.arithmetic",
 )

@@ -54,6 +54,8 @@ class NyayMitraState(TypedDict):
     # Passages of the case's uploaded files relevant to the question: client evidence, NOT law
     # (never part of the citation guard's allowed context). [{ref, file_id, page_no, text}]
     case_documents: List[Dict[str, Any]]
+    # Sentences addressed to an AI that were taken out of those passages (doc_guard). [{ref, quote}]
+    document_warnings: List[Dict[str, str]]
     source_status: Dict[str, str]    # per external source: ok / not_configured / unavailable / error / skipped
 
     # Analysis (set by analysis agent)
@@ -136,6 +138,7 @@ def initial_state(**overrides) -> NyayMitraState:
         "referenced_sections": [],
         "whole_sections": [],
         "case_documents": [],
+        "document_warnings": [],
         "source_status": {},
         "case_analysis": {},
         "analysis_unverified_citations": [],
