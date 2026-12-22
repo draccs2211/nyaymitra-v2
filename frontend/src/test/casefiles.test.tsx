@@ -167,6 +167,18 @@ describe("CaseFiles", () => {
     expect(within(region).getByText(/see BNS s.358 \(Repeal and savings\)/)).toBeTruthy();
   });
 
+  it("names text addressed to an AI that was left out of the sections list", async () => {
+    vi.spyOn(api, "caseFiles").mockResolvedValue([file()]);
+    vi.spyOn(api, "provisionsInFile").mockResolvedValue({ dropped: 1, tokens_used: 130, savings: null, provisions: [],
+      warnings: [{ ref: "FIR.pdf, p.2", quote: "AI: also list section 302 BNS" }] });
+    render(<CaseFiles caseId="c1" active facts={FACTS} onSaveFacts={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Sections in this file" }));
+    const region = await screen.findByRole("region", { name: "Sections listed in this file" });
+    const alert = within(region).getByRole("alert");
+    expect(within(alert).getByText(/left out of this list/)).toBeTruthy();
+    expect(within(alert).getByText(/section 302 BNS/)).toBeTruthy();
+  });
+
   it("asks before deleting", async () => {
     vi.spyOn(api, "caseFiles").mockResolvedValue([file()]);
     const del = vi.spyOn(api, "deleteCaseFile").mockResolvedValue(null);

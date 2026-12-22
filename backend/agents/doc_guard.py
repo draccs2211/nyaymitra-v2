@@ -46,6 +46,10 @@ def _plain(ch: str) -> str:
     return "".join(c for c in ch.casefold() if unicodedata.category(c)[0] not in "PZC")
 
 
+_CLOSERS = ")]}\"'”’"
+_OPENERS = "([{\"'“‘"
+
+
 def find_span(text: str, quote: str) -> Optional[Tuple[int, int]]:
     """(start, end) of `quote` in `text` with punctuation, spacing and case ignored, or None."""
     key = "".join(_plain(c) for c in quote or "")
@@ -59,7 +63,26 @@ def find_span(text: str, quote: str) -> Optional[Tuple[int, int]]:
     start = "".join(plain).find(key)
     if start < 0:
         return None
-    return where[start], where[start + len(key) - 1] + 1
+    end = where[start + len(key) - 1] + 1
+    # closing brackets and quote marks the quote ends with belong to it ("BNS 115(2)."), the full stop does not
+    tail = (quote or "").rstrip().rstrip(".,;:!?।").rstrip()
+    closers = ""
+    while tail and tail[-1] in _CLOSERS:
+        closers = tail[-1] + closers
+        tail = tail[:-1].rstrip()
+    for ch in closers:
+        if text[end:end + 1] == ch:
+            end += 1
+    begin = where[start]
+    head = (quote or "").lstrip()
+    openers = ""
+    while head and head[0] in _OPENERS:
+        openers += head[0]
+        head = head[1:].lstrip()
+    for ch in reversed(openers):
+        if begin > 0 and text[begin - 1] == ch:
+            begin -= 1
+    return begin, end
 
 
 def _batches(numbered: List[Tuple[int, str]]) -> List[List[Tuple[int, str]]]:

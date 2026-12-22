@@ -257,6 +257,8 @@ export interface FileProvisions {
   /** BNS s.358 (Repeal and savings), when the file lists IPC sections */
   savings: { act: string; section: string; title: string } | null;
   tokens_used: number;
+  /** sentences addressed to an AI, taken out of the file before the model read it */
+  warnings?: { ref: string; quote: string }[];
 }
 
 export interface LimitationArticle {

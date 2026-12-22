@@ -38,6 +38,7 @@ export function SectionsPanel({ name, data, onClose }: { name: string; data: Fil
   return (
     <div className="facts-proposal stack" role="region" aria-label={t.sectionsTitle}>
       <strong>{t.sectionsTitle}: {name}</strong>
+      <AiTextWarning warnings={data.warnings} message={t.aiTextRemovedSections} />
       {data.provisions.length === 0 ? <p className="muted">{t.noSections}</p> : (
         <ul className="sections-list">
           {data.provisions.map((p, n) => (

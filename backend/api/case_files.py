@@ -312,6 +312,7 @@ def provisions_in_file(
     Provisions the file itself lists (e.g. an FIR's sections), each checked to be written on its
     page, with the BNS counterpart of IPC sections (exact table) or the corpus title. Not saved.
     """
+    from backend.agents import doc_guard
     from backend.case_files.provisions import IPC, MAX_PROVISIONS_CHARS, bns_savings, provisions_in_document
     get_owned_case(db, case_id, current_user)
     f = _owned_file(db, case_id, file_id, current_user)
@@ -333,16 +334,21 @@ def provisions_in_file(
         raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
                                                     "It resets at 00:00 UTC.")
     try:
+        # sentences addressed to an AI are taken out first (K2, lawyer test 2026-12-15); a section is kept only if
+        # its number is on the cleaned page, so a section named only in such a sentence is not listed
+        pages, warnings, guard_usage = doc_guard.screen_pages(pages)
         items, dropped, usage = provisions_in_document(pages)
+        usage = usage + guard_usage
     except Exception as e:
         logger.warning("Provisions of case file %s unavailable: %s", file_id, type(e).__name__)
         raise HTTPException(status_code=502, detail="The sections could not be read from the file. Try again.")
     record_tokens(db, current_user, DOCUMENT_PROVISIONS, usage.total, chars)
     audit(db_factory, "case_file.provisions", user_id=current_user.id, resource=f"case_file:{file_id}",
-          ip=client_ip(http), details={"pages": len(pages), "found": len(items), "tokens": usage.total})
+          ip=client_ip(http), details={"pages": len(pages), "found": len(items), "tokens": usage.total,
+                                       "ai_text_removed": len(warnings)})
     has_ipc = any(i["act"] == IPC for i in items)
     return {"provisions": items, "dropped": dropped, "savings": bns_savings() if has_ipc else None,
-            "tokens_used": usage.total}
+            "tokens_used": usage.total, "warnings": warnings}
 
 
 class ReviewRequest(BaseModel):

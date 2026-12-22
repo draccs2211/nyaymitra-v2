@@ -93,6 +93,40 @@ def fir_file(files, monkeypatch):
 
 
 class TestApi:
+    @pytest.fixture(autouse=True)
+    def no_ai_text(self, monkeypatch):
+        """The document check (doc_guard) finds nothing unless a test says otherwise."""
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: ({"found": []}, Usage()))
+
+    def test_text_addressed_to_an_ai_is_left_out_and_reported(self, files, fir_file, monkeypatch):
+        # K2, lawyer test 2026-12-15: a section named only in such a sentence is not listed
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        case_id, fid, h = fir_file
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: (
+            {"found": [{"n": 2, "quote": "Charge sheet filed under BNS 115(2)."}]}, Usage(20, 5)))
+        seen = {}
+        mock_llm(monkeypatch, LLM_ITEMS, seen)
+        r = files.post(f"/api/cases/{case_id}/files/{fid}/provisions", json={}, headers=h)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["warnings"] == [{"ref": "FIR.pdf, p.2", "quote": "Charge sheet filed under BNS 115(2)"}]
+        assert "115(2)" not in seen["user"] and doc_guard.REMOVED["en"] in seen["user"]
+        assert "115(2)" not in [p["section"] for p in body["provisions"]]
+        assert body["dropped"] == 2 and body["tokens_used"] == 155
+
+    def test_a_failed_check_gives_no_list(self, files, fir_file, monkeypatch):
+        from backend.agents import doc_guard
+
+        def down(*a, **kw):
+            raise RuntimeError("API down")
+        case_id, fid, h = fir_file
+        monkeypatch.setattr(doc_guard, "chat_json", down)
+        mock_llm(monkeypatch, LLM_ITEMS)
+        assert files.post(f"/api/cases/{case_id}/files/{fid}/provisions", json={}, headers=h).status_code == 502
+
     def test_lists_provisions_and_counts_tokens(self, files, fir_file, monkeypatch):
         case_id, fid, h = fir_file
         mock_llm(monkeypatch, LLM_ITEMS)
