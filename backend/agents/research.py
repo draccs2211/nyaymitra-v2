@@ -216,15 +216,31 @@ def search_case_documents(state: NyayMitraState, queries: List[str]) -> List[dic
         return []
 
 
-def cited_titles(cited: List[dict]) -> str:
-    """'The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft)'; ... for the provisions the user names."""
+def cited_labels(cited: List[dict]) -> List[str]:
+    """'The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft)' for each provision the user names."""
     labels = []
     for doc in cited:
         m = doc.get("metadata") or {}
         label = f"{m.get('act', '')}, section {m.get('section', '')}" + (f" ({m['topic']})" if m.get("topic") else "")
         if label not in labels:
             labels.append(label)
-    return "; ".join(labels)
+    return labels
+
+
+def premise_notes(choice: relevance.Choice, cited: List[dict]) -> List[dict]:
+    """[{"provision", "title", "question_says"}] for each named provision the question calls something it is not."""
+    by_label: Dict[str, dict] = {}
+    for doc in cited:
+        by_label.setdefault(cited_labels([doc])[0], doc)
+    labels = list(by_label)
+    notes = []
+    for item in getattr(choice, "misdescribed", None) or []:
+        m = by_label[labels[item["n"] - 1]].get("metadata") or {}
+        if not m.get("topic"):
+            continue                       # no title to set against the question's words
+        notes.append({"provision": f"{m.get('act', '')}, section {m.get('section', '')}", "title": m["topic"],
+                      "question_says": item["question_says"]})
+    return notes
 
 
 def keep_relevant(query: str, query_en: str, matter: str, pool: List[dict],
@@ -234,12 +250,11 @@ def keep_relevant(query: str, query_en: str, matter: str, pool: List[dict],
     if not pool:
         return relevance.Choice([], 0), True
     question = query + (f"\n(In English: {query_en})" if query_en and query_en != query else "")
-    if cited:
-        # the corpus title of what the user names: the English rewrite can carry the model's own guess
-        # ("punishment for murder under BNS 303"; live check 2026-12-22 kept BNS 103 for "BNS 303")
-        question += f"\n(The user names: {cited_titles(cited)})"
+    # the corpus titles of what the user names: the English rewrite can carry the model's own guess
+    # ("punishment for murder under BNS 303"; live check 2026-12-22 kept BNS 103 for "BNS 303")
+    named = cited_labels(cited)
     try:
-        return relevance.choose(question, matter, pool), True
+        return relevance.choose(question, matter, pool, named, user_words=query), True
     except Exception as e:
         logger.warning("Relevance check unavailable, search order used: %s", type(e).__name__)
         return relevance.Choice(pool[:RERANK_TOP_K], 0), False
@@ -271,8 +286,9 @@ def research_agent(state: NyayMitraState) -> dict:
                              jurisdiction=state.get("jurisdiction") or "IN", rerank_query=rerank_query)
     # Provisions the user cites by number: exact corpus text, or reported as not in corpus
     cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
-    (rag_results, tokens), checked = keep_relevant(query, state.get("search_query_en", ""), facts_summary, pool,
-                                                   cited)
+    choice, checked = keep_relevant(query, state.get("search_query_en", ""), facts_summary, pool, cited)
+    rag_results, tokens = choice.kept, choice.tokens
+    premises = premise_notes(choice, cited)
     case_documents = search_case_documents(state, [query] + extra)
     # sentences in them addressed to an AI are taken out before analysis reads them (K2, lawyer test 2026-12-15)
     case_documents, document_warnings, guard_tokens = doc_guard.screen_excerpts(case_documents)
@@ -312,4 +328,5 @@ def research_agent(state: NyayMitraState) -> dict:
         source_status=source_status,
         case_documents=case_documents,
         document_warnings=document_warnings,
+        premise_notes=premises,
     ))

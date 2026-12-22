@@ -348,6 +348,10 @@ def _build_prompt(state: NyayMitraState) -> str:
     # punishment for murder (BNS 103 / IPC 302) although s.303 (theft) was in the prompt further down.
     cited = prompt_cited_docs(state)
     unresolved = state.get("unresolved_provisions", [])
+    for note in state.get("premise_notes") or []:
+        context_parts.append(f"\nNOTE ON THE QUESTION: it says \"{note['question_says']}\", but the official title of "
+                             f"{note['provision']} is \"{note['title']}\". Say this first in the Answer, then answer "
+                             f"from the provision's text.")
     if cited or unresolved:
         context_parts.append("\nProvisions cited by the user (official text from the corpus). Answer about these. "
                              "If the question describes one of them as something its text does not say, say so first "
@@ -475,6 +479,26 @@ DOCUMENT_WARNING = {
           "Check that document and where it came from.",
     "hi": "चेतावनी: {refs} में AI सहायक को संबोधित पाठ है, जिसे इस उत्तर में शामिल नहीं किया गया: \"{quote}\"। "
           "उस दस्तावेज़ और उसके स्रोत की जाँच करें।"}
+
+
+PREMISE_NOTE = {
+    "en": "Note: the question says \"{says}\", but the official title of {provision} is \"{title}\".",
+    "hi": "ध्यान दें: प्रश्न में लिखा है \"{says}\", लेकिन {provision} का आधिकारिक शीर्षक \"{title}\" है।"}
+
+
+def with_premise_notes(result: AnalysisLLMOutput, notes: Sequence[dict], language: str) -> AnalysisLLMOutput:
+    """Opens the answer with what the question got wrong about a provision it names (lawyer test K1: "As BNS 303
+    is the section for murder ..." was accepted in 1 of 2 live runs even with s.303, theft, in the prompt).
+    The words are the user's own and the title is the corpus's, so this does not depend on the model's reply."""
+    if not notes:
+        return result
+    lang = "hi" if language == "hi" else "en"
+    lines = [PREMISE_NOTE[lang].replace("{provision}", n["provision"]).replace("{says}", n["question_says"])
+             .replace("{title}", n["title"]) for n in notes]
+    lead = " ".join(dict.fromkeys(lines))
+    if result.answer:
+        return result.model_copy(update={"answer": lead + "\n\n" + result.answer})
+    return result.model_copy(update={"summary": lead + "\n\n" + result.summary})
 
 
 def with_document_warnings(result: AnalysisLLMOutput, warnings: Sequence[dict], language: str) -> AnalysisLLMOutput:
@@ -621,6 +645,7 @@ def analysis_agent(state: NyayMitraState) -> dict:
                          for d in unanswered])
         result = with_law_match(result, law_match, language, expected_acts, state.get("library_acts") or [])
         result = with_document_warnings(result, state.get("document_warnings") or [], language)
+        result = with_premise_notes(result, state.get("premise_notes") or [], language)
         text = render(result, language)
 
         return to_state(AnalysisOutput(

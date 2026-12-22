@@ -56,6 +56,9 @@ class NyayMitraState(TypedDict):
     case_documents: List[Dict[str, Any]]
     # Sentences addressed to an AI that were taken out of those passages (doc_guard). [{ref, quote}]
     document_warnings: List[Dict[str, str]]
+    # Provisions the user names that the question describes as something their title does not cover
+    # (relevance check, words checked against the question). [{provision, title, question_says}]
+    premise_notes: List[Dict[str, str]]
     source_status: Dict[str, str]    # per external source: ok / not_configured / unavailable / error / skipped
 
     # Analysis (set by analysis agent)
@@ -139,6 +142,7 @@ def initial_state(**overrides) -> NyayMitraState:
         "whole_sections": [],
         "case_documents": [],
         "document_warnings": [],
+        "premise_notes": [],
         "source_status": {},
         "case_analysis": {},
         "analysis_unverified_citations": [],

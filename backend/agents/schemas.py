@@ -681,6 +681,7 @@ class ResearchOutput(_Base):
     source_status: Dict[str, SourceStatus] = Field(default_factory=dict)
     case_documents: List[CaseDocExcerpt] = Field(default_factory=list)  # passages of the case's files
     document_warnings: List[Dict[str, str]] = Field(default_factory=list)  # sentences addressed to an AI, removed
+    premise_notes: List[Dict[str, str]] = Field(default_factory=list)  # named provisions the question calls something else
 
 
 # ─── Analysis ─────────────────────────────────────────────────────────────────

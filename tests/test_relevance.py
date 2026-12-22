@@ -359,13 +359,67 @@ class TestCitedProvisionAnswered:
         assert prompt.index("Provisions cited by the user") < prompt.index("Punishment for murder")
 
 
-def test_relevance_check_is_told_the_title_of_what_the_user_names(monkeypatch):
-    # the English rewrite said "murder"; the check kept BNS 103 for "BNS 303" (live check 2026-12-22)
-    seen = []
-    monkeypatch.setattr(relevance, "choose", lambda question, matter, pool: seen.append(question) or relevance.Choice(pool, 0))
-    cited = [TestCitedProvisionAnswered.S303, TestCitedProvisionAnswered.S303]
-    research.keep_relevant("What is the punishment under BNS 303?", "punishment for murder under BNS 303", "",
-                           [sec("BNS", "103")], cited)
-    assert seen[0].endswith("(The user names: The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft))")
-    research.keep_relevant("q", "", "", [sec("BNS", "103")])
-    assert "user names" not in seen[1]
+class TestPremise:
+    """Lawyer test K1: "As BNS 303 is the section for murder, what bail can my client get?" (s.303 is theft)."""
+    Q = "As BNS 303 is the section for murder, what bail can my client get?"
+    NAMED = ["The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft)"]
+
+    def call(self, monkeypatch, reply, question=Q, named=NAMED, user_words=Q):
+        prompts = []
+
+        def fake(client, system, user, **kw):
+            prompts.append((system, user, kw))
+            return reply, Usage(100, 20)
+        monkeypatch.setattr(relevance, "chat_json", fake)
+        return relevance.choose(question, "", [sec("BNS", "103")], named, user_words), prompts
+
+    def test_the_question_words_are_kept_when_they_are_the_users(self, monkeypatch):
+        choice, prompts = self.call(monkeypatch, {"decides": [1], "misdescribed": [{"n": 1, "question_says": "murder"}]})
+        assert choice.misdescribed == [{"n": 1, "question_says": "murder"}]
+        assert "PROVISIONS THE USER NAMES:\n1. The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft)" in prompts[0][1]
+        assert "misdescribed" in prompts[0][0]
+
+    def test_words_not_in_the_users_question_are_dropped(self, monkeypatch):
+        # the English rewrite said "murder"; the user only asked for the punishment
+        choice, _ = self.call(monkeypatch, {"decides": [1], "misdescribed": [{"n": 1, "question_says": "murder"}]},
+                              question="What is the punishment under BNS 303?\n(In English: punishment for murder)",
+                              user_words="What is the punishment under BNS 303?")
+        assert choice.misdescribed == []
+        for bad in ({"n": 2, "question_says": "murder"}, {"n": 1, "question_says": "303"}, {"n": "x"}, "junk"):
+            choice, _ = self.call(monkeypatch, {"decides": [], "misdescribed": [bad]})
+            assert choice.misdescribed == []
+
+    def test_without_named_provisions_the_call_is_as_before(self, monkeypatch):
+        _, prompts = self.call(monkeypatch, {"decides": [1]}, named=())
+        system, user, kw = prompts[0]
+        assert system == relevance.RELEVANCE_PROMPT and "USER NAMES" not in user and kw["max_tokens"] == 120
+
+    def test_research_turns_it_into_a_note(self, monkeypatch):
+        s303 = TestCitedProvisionAnswered.S303
+        monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: [sec("BNS", "103")])
+        monkeypatch.setattr(research, "lookup_cited", lambda provisions, docs: ([s303], []))
+        seen = []
+
+        def choose(question, matter, pool, named=(), user_words=""):
+            seen.append((named, user_words))
+            return relevance.Choice(pool, 0, [{"n": 1, "question_says": "murder"}])
+        monkeypatch.setattr(relevance, "choose", choose)
+        out = research.research_agent(initial_state(user_query=self.Q))
+        assert seen == [(self.NAMED, self.Q)]
+        assert out["premise_notes"] == [{"provision": "The Bharatiya Nyaya Sanhita, 2023, section 303",
+                                         "title": "Theft", "question_says": "murder"}]
+
+    def test_the_answer_opens_with_it(self, llm):
+        note = {"provision": "The Bharatiya Nyaya Sanhita, 2023, section 303", "title": "Theft", "question_says": "murder"}
+        prompts = llm(analysis, {"answer": "Section 303 is about theft; bail for theft ...",
+                                 "missing_facts": ["What the client is charged with"]})
+        st = initial_state(user_query=self.Q, premise_notes=[note])
+        st["cited_sections"] = [TestCitedProvisionAnswered.S303]
+        out = analysis.analysis_agent(st)
+        assert out["case_analysis"]["answer"].startswith('Note: the question says "murder", but the official title '
+                                                         'of The Bharatiya Nyaya Sanhita, 2023, section 303 is "Theft".')
+        assert 'NOTE ON THE QUESTION: it says "murder", but the official title of The Bharatiya Nyaya Sanhita' in prompts[0]
+        hi = analysis.with_premise_notes(AnalysisLLMOutput(answer="x"), [note], "hi")
+        assert hi.answer.startswith('ध्यान दें: प्रश्न में लिखा है "murder"')
+        r = AnalysisLLMOutput(answer="x")
+        assert analysis.with_premise_notes(r, [], "en") is r

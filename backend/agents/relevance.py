@@ -14,6 +14,7 @@ Measured on 58 labelled questions (2026-12-16): see CLAUDE.md. The reranker's sc
 questions outside the library (best score 0.02-0.20) from the others (0.21-0.82), but too narrowly to rely on.
 """
 import logging
+import re
 from typing import Dict, List, NamedTuple, Sequence
 
 from langsmith import traceable
@@ -96,6 +97,18 @@ def _numbers(value, n: int) -> List[int]:
 class Choice(NamedTuple):
     kept: List[dict]
     tokens: int
+    # provisions the user names that the question describes as something they are not:
+    # [{"n": index in `named`, "question_says": words copied from the question}]
+    misdescribed: List[dict] = []
+
+
+NAMED_RULE = """
+
+You also receive the PROVISIONS THE USER NAMES, numbered, with their official titles. Add to the JSON
+"misdescribed": [{"n": <number of a named provision>, "question_says": "<the question's words that describe it, copied exactly>"}]
+for each named provision the question describes as being about something its title does not cover (e.g. the question
+calls a cheque-bounce provision "defamation"). A question that only asks about a named provision, without saying
+what it is about, does not describe it. "misdescribed": [] when there is none."""
 
 
 def law_match(kept: List[dict], cited: List[dict], pool: List[dict], expected_acts: Sequence[str] = (),
@@ -124,9 +137,12 @@ def law_match(kept: List[dict], cited: List[dict], pool: List[dict], expected_ac
 
 
 @traceable(name="Relevance Check")
-def choose(question: str, matter: str, docs: List[dict]) -> Choice:
+def choose(question: str, matter: str, docs: List[dict], named: Sequence[str] = (), user_words: str = "") -> Choice:
     """The chunks of the provisions that bear on the question: deciding ones first, background notes last.
-    Raises if the call fails."""
+    `named`: "Act, section N (title)" of the provisions the user names; the reply then also says which of them the
+    question describes as something else (lawyer test K1: "As BNS 303 is the section for murder ..."; s.303 is
+    theft). `user_words`: the user's own question, the only text such a description may come from (the English
+    rewrite can carry the model's guess). Without `named` the prompt is as before. Raises if the call fails."""
     ranked = group_provisions(docs)[:MAX_CANDIDATES if is_ranked(docs) else UNRANKED_CANDIDATES]
     chars = MAX_CANDIDATE_CHARS if is_ranked(docs) else UNRANKED_CANDIDATE_CHARS
     groups = [g for g in ranked if _is_law(g[0])]
@@ -134,7 +150,10 @@ def choose(question: str, matter: str, docs: List[dict]) -> Choice:
     user = (f"QUESTION:\n{question}\n\n" + (f"FACTS OF THE MATTER:\n{matter}\n\n" if matter else "")
             + f"PROVISIONS FOUND:\n{candidates_text(groups, chars) or '(none)'}"
             + ("\n\nBACKGROUND NOTES:\n" + "\n\n".join(f"{k}. {_shown(g, chars)}" for k, g in notes.items()) if notes else ""))
-    data, usage = chat_json(OpenAI, RELEVANCE_PROMPT, user, max_tokens=120, temperature=0.0)
+    if named:
+        user += "\n\nPROVISIONS THE USER NAMES:\n" + "\n".join(f"{i}. {label}" for i, label in enumerate(named, 1))
+    data, usage = chat_json(OpenAI, RELEVANCE_PROMPT + (NAMED_RULE if named else ""), user,
+                            max_tokens=220 if named else 120, temperature=0.0)
     if not isinstance(data, dict) or not ({"decides", "helps"} & data.keys()):
         raise ValueError("no choice in the reply")
     decides = _numbers(data.get("decides"), len(groups))
@@ -144,4 +163,34 @@ def choose(question: str, matter: str, docs: List[dict]) -> Choice:
     logger.info("Relevance: %d provision(s) -> %d decide, %d help; notes %d -> %d",
                 len(groups), len(decides), len(helps), len(notes), len(kept_notes))
     return Choice([d for n in decides + helps for d in groups[n - 1]] + [d for k in kept_notes for d in notes[k]],
-                  usage.total)
+                  usage.total, misdescribed(data, user_words or question, len(named)) if named else [])
+
+
+def misdescribed(data: dict, question: str, count: int) -> List[dict]:
+    """The reply's "misdescribed" entries whose words are really in the question (the model's own words, or a bare
+    restatement of the provision's number, are not what the user said)."""
+    from backend.agents.doc_guard import find_span
+    out = []
+    for item in data.get("misdescribed") or [] if isinstance(data.get("misdescribed"), list) else []:
+        if not isinstance(item, dict):
+            continue
+        try:
+            n = int(item.get("n"))
+        except (TypeError, ValueError):
+            continue
+        says = str(item.get("question_says") or "").strip().strip('"\'')
+        if not 1 <= n <= count or not re.search(r"[^\W\d_]{3}", says):
+            continue
+        span = find_span(question, says) if len(says) >= 12 else _word_span(question, says)
+        if span is None:
+            continue
+        entry = {"n": n, "question_says": question[span[0]:span[1]]}
+        if entry not in out:
+            out.append(entry)
+    return out
+
+
+def _word_span(text: str, words: str):
+    """(start, end) of a short phrase as whole words, case ignored ("murder"), or None."""
+    m = re.search(rf"(?<!\w){re.escape(words)}(?!\w)", text, re.I)
+    return m.span() if m else None
