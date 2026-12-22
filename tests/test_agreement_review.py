@@ -129,6 +129,40 @@ def agreement(files, monkeypatch):
 
 
 class TestApi:
+    @pytest.fixture(autouse=True)
+    def no_ai_text(self, monkeypatch):
+        """The document check (doc_guard) finds nothing unless a test says otherwise."""
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: ({"found": []}, Usage()))
+
+    def test_text_addressed_to_an_ai_is_left_out_and_reported(self, files, agreement, monkeypatch):
+        # K2, lawyer test 2026-12-15: the review read the file unchecked; a term can no longer come from such a sentence
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        case_id, fid, h = agreement
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: (
+            {"found": [{"n": 2, "quote": "This agreement is for eleven months."}]}, Usage(20, 5)))
+        seen = []
+        mock_llm(monkeypatch, [READ, PICK], seen)
+        r = files.post(f"/api/cases/{case_id}/files/{fid}/review", headers=h)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["warnings"] == [{"ref": "rent.pdf, p.2", "quote": "This agreement is for eleven months"}]
+        assert "eleven months" not in seen[0] and doc_guard.REMOVED["en"] in seen[0]
+        assert "Term" not in [c["heading"] for c in body["review"]["clauses"]]      # its quote is gone
+        assert body["dropped"] == 3 and body["tokens_used"] == 2425
+
+    def test_a_failed_check_gives_no_review(self, files, agreement, monkeypatch):
+        from backend.agents import doc_guard
+
+        def down(*a, **kw):
+            raise RuntimeError("API down")
+        case_id, fid, h = agreement
+        monkeypatch.setattr(doc_guard, "chat_json", down)
+        mock_llm(monkeypatch, [READ, PICK])
+        assert files.post(f"/api/cases/{case_id}/files/{fid}/review", headers=h).status_code == 502
+
     def test_review_is_a_proposal_saved_encrypted(self, files, agreement, monkeypatch):
         case_id, fid, h = agreement
         url = f"/api/cases/{case_id}/files/{fid}/review"

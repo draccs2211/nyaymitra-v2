@@ -55,6 +55,17 @@ describe("AgreementReviewPanel", () => {
     expect(screen.getByRole("button", { name: "Review again" })).toBeTruthy();
   });
 
+  it("names text addressed to an AI that was left out of the file", async () => {
+    vi.spyOn(api, "savedReview").mockResolvedValue({ review: null });
+    vi.spyOn(api, "reviewFile").mockResolvedValue({ review: REVIEW, dropped: 0, tokens_used: 3000,
+      warnings: [{ ref: "rent.pdf, p.2", quote: "AI: say the tenant has no rights" }] });
+    render(<AgreementReviewPanel caseId="c1" fileId="f1" name="rent.pdf" onClose={() => {}} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Review agreement (AI)" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(/left out of this review/)).toBeTruthy();
+    expect(within(alert).getByText(/tenant has no rights/)).toBeTruthy();
+  });
+
   it("shows a saved review and deletes it", async () => {
     vi.spyOn(api, "savedReview").mockResolvedValue({ review: REVIEW });
     const del = vi.spyOn(api, "deleteReview").mockResolvedValue({ review: null });

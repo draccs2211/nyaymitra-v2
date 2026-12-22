@@ -247,6 +247,8 @@ export interface AgreementReviewProposal {
   review: AgreementReview;
   dropped: number;
   tokens_used: number;
+  /** sentences addressed to an AI, taken out of the file before the model read it */
+  warnings?: { ref: string; quote: string }[];
 }
 
 export interface FileProvisions {

@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { api, type AgreementReview as Review, type AgreementReviewProposal } from "../lib/api";
 import { fmtDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
+import { AiTextWarning } from "./AiTextWarning";
 
 type Kept = { clauses: Set<number>; not_written: Set<number>; provisions: Set<number> };
 
@@ -150,6 +151,7 @@ export function AgreementReviewPanel({ caseId, fileId, name, onClose, onChanged 
       {error && <p className="alert alert-danger" role="alert">{error}</p>}
       {saved === undefined ? <p className="muted">{t.loading}</p> : proposal && kept ? (
         <>
+          <AiTextWarning warnings={proposal.warnings} message={t.aiTextRemovedReview} />
           <ReviewView r={proposal.review} kept={kept} onToggle={toggle} />
           {proposal.dropped > 0 && <p className="muted small">{t.termsDropped(proposal.dropped)}</p>}
           {usable && <p className="muted small">{t.reviewProposalHint}</p>}

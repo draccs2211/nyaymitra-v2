@@ -372,6 +372,7 @@ def review_file(
     Agreement review of the whole file (its text goes to the LLM; the legal corpus is searched for
     provisions that may bear on it). Not saved: the lawyer saves it with PUT.
     """
+    from backend.agents import doc_guard
     from backend.agents.agreement_review import MAX_REVIEW_CHARS, review_agreement
     get_owned_case(db, case_id, current_user)
     f = _owned_file(db, case_id, file_id, current_user)
@@ -391,15 +392,20 @@ def review_file(
         raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
                                                     "It resets at 00:00 UTC.")
     try:
+        # sentences addressed to an AI are taken out first (K2, lawyer test 2026-12-15); the terms' quotes
+        # are then checked against the cleaned pages, so no term can come from such a sentence
+        pages, warnings, guard_usage = doc_guard.screen_pages(pages)
         review, dropped, usage = review_agreement(pages)
+        usage = usage + guard_usage
     except Exception as e:
         logger.warning("Review of case file %s unavailable: %s", file_id, type(e).__name__)
         raise HTTPException(status_code=502, detail="The agreement could not be reviewed. Try again.")
     record_tokens(db, current_user, AGREEMENT_REVIEW, usage.total, chars)
     audit(db_factory, "case_file.review", user_id=current_user.id, resource=f"case_file:{file_id}",
           ip=client_ip(http), details={"terms": len(review["clauses"]), "dropped": dropped,
-                                       "provisions": len(review["provisions"]), "tokens": usage.total})
-    return {"review": review, "dropped": dropped, "tokens_used": usage.total}
+                                       "provisions": len(review["provisions"]), "tokens": usage.total,
+                                       "ai_text_removed": len(warnings)})
+    return {"review": review, "dropped": dropped, "tokens_used": usage.total, "warnings": warnings}
 
 
 @router.get("/{file_id}/review")
