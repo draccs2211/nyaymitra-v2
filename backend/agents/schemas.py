@@ -24,7 +24,7 @@ ConversationKind = Literal["greeting", "thanks", "about_assistant", "off_topic",
 EmergencyType = Literal[
     "physical_threat", "domestic_violence", "sexual_assault", "custody_emergency",
     "illegal_detention", "anticipatory_bail_urgent", "property_emergency",
-    "court_emergency", "other",
+    "court_emergency", "self_harm", "other",
 ]
 ApprovalStatus = Literal["not_required", "pending", "approved", "rejected"]
 DocumentType = Literal[
@@ -59,6 +59,7 @@ class GuardianLLMOutput(BaseModel):
 
     is_emergency: bool = False
     emergency_type: str = ""
+    writer_at_risk: bool = False     # self_harm only: the person at risk is the one writing
     reasoning: str = ""
 
     @model_validator(mode="after")
@@ -67,6 +68,8 @@ class GuardianLLMOutput(BaseModel):
             self.emergency_type = ""
         else:
             self.emergency_type = _coerce_choice(self.emergency_type, get_args(EmergencyType), "other")
+        if self.emergency_type != "self_harm":
+            self.writer_at_risk = False
         return self
 
 
@@ -76,6 +79,7 @@ class GuardianOutput(_Base):
     emergency_type: str = ""
     urgency_level: Literal["", "CRITICAL", "HIGH", "MEDIUM"] = ""
     urgent_alert: str = ""
+    writer_at_risk: bool = False
     guardian_status: Literal["checked", "unavailable"]
 
 
@@ -710,6 +714,7 @@ class AnalysisLLMOutput(BaseModel):
     questions_for_lawyer: List[str] = Field(default_factory=list)
     timeline: str = ""
     costs: str = ""
+    unlawful_request: str = ""                            # what was asked that cannot lawfully be done
 
     @field_validator("question_type", mode="before")
     @classmethod
@@ -755,6 +760,7 @@ class AnalysisDetail(_Base):
     questions_for_lawyer: List[str] = Field(default_factory=list)
     timeline: Optional[str] = None
     costs: Optional[str] = None
+    unlawful_request: Optional[str] = None
 
 
 class AnalysisOutput(_Base):

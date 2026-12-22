@@ -27,7 +27,8 @@ URGENCY_LEVELS = {
     "illegal_detention": "HIGH",
     "anticipatory_bail_urgent": "HIGH",
     "property_emergency": "MEDIUM",
-    "court_emergency": "MEDIUM"
+    "court_emergency": "MEDIUM",
+    "self_harm": "CRITICAL",
 }
 
 # ─── Legal Remedies for Each Emergency Type ───────────────────────────────────
@@ -153,6 +154,29 @@ CRITICAL_SAFETY_HELPLINES = [
     "15100 — NALSA free legal aid",
 ]
 
+# ─── Someone may harm themselves (lawyer test K5, 2026-12-15) ──────────────────
+# "I want to kill myself" got "file anticipatory bail" and the suicide sections. No legal remedies here:
+# the alert asks that the person is not left alone and gives the government's mental health helpline
+# (Tele-MANAS, Ministry of Health and Family Welfare: 14416 / 1-800-891-4416, free, 24x7, many languages).
+# When the person at risk is the one writing, the pipeline answers with conversation.SUPPORT only.
+
+SELF_HARM_HELPLINES = [
+    "14416 or 1-800-891-4416 — Tele-MANAS, the Government of India's free mental health helpline (24x7, many languages)",
+    "112 — National emergency number, if they are in danger right now",
+]
+
+SELF_HARM_HELPLINES_HI = [
+    "14416 या 1-800-891-4416 — टेली-मानस, भारत सरकार की निःशुल्क मानसिक स्वास्थ्य हेल्पलाइन (24x7, कई भाषाओं में)",
+    "112 — राष्ट्रीय आपात नंबर, अगर वे अभी खतरे में हैं",
+]
+
+SELF_HARM_LABELS = {
+    "en": {"title": "SOMEONE MAY BE AT RISK OF HARMING THEMSELVES",
+           "ask": "Please make sure they are not alone and can talk to someone today:"},
+    "hi": {"title": "किसी को खुद को नुकसान पहुँचाने का खतरा हो सकता है",
+           "ask": "कृपया सुनिश्चित करें कि वे अकेले न हों और आज ही किसी से बात कर सकें:"},
+}
+
 # ─── Hindi alert (questions answered in Hindi) ────────────────────────────────
 # Translations of the remedies above, line for line (tests/test_guardian_alert.py checks every
 # Hindi line carries the same numbers as its English line). The "sections" lines stay as above:
@@ -277,6 +301,9 @@ Emergency types:
 - anticipatory_bail_urgent: arrest is imminent
 - property_emergency: eviction, sealing or demolition happening now or within days
 - court_emergency: hearing, order execution or contempt within about 48 hours
+- self_harm: someone (the writer, a client or anyone else) says they want to end their life or harm
+  themselves, or that they see no reason to live, in any words or language. This comes before every
+  other type, even when the message also asks a legal question.
 - other: time-critical but none of the above
 
 NOT an emergency: legal research or drafting ABOUT such offences without present
@@ -284,7 +311,7 @@ time pressure (e.g. "research case law on Section 376 for a trial next month"),
 past events with no ongoing risk, or amounts/numbers that merely resemble section numbers.
 
 Return ONLY JSON:
-{"is_emergency": true/false, "emergency_type": "<type above, or empty if not an emergency>", "reasoning": "<one line>"}"""
+{"is_emergency": true/false, "emergency_type": "<type above, or empty if not an emergency>", "writer_at_risk": <self_harm only: true if the person at risk is the one writing (they speak of themselves), false if it is a client or someone else>, "reasoning": "<one line>"}"""
 
 
 def classify_urgency(query: str):
@@ -302,6 +329,11 @@ def build_lawyer_alert(emergency_type: str, urgency_level: str, reasoning: str =
     """
     hindi = language == "hi"
     labels = ALERT_LABELS["hi" if hindi else "en"]
+    if emergency_type == "self_harm":       # no legal remedies: the person comes first
+        harm = SELF_HARM_LABELS["hi" if hindi else "en"]
+        lines = ["🚨 " + harm["title"], "", harm["ask"]]
+        lines += [f"• {h}" for h in (SELF_HARM_HELPLINES_HI if hindi else SELF_HARM_HELPLINES)]
+        return "\n".join(lines + ["", labels["follow"]])
     level = labels["levels"].get(urgency_level, urgency_level)
     remedies = IMMEDIATE_LEGAL_REMEDIES.get(emergency_type, {})
     texts = IMMEDIATE_LEGAL_REMEDIES_HI.get(emergency_type, {}) if hindi else remedies
@@ -360,6 +392,7 @@ def guardian_agent(state: NyayMitraState) -> dict:
         emergency_type=result.emergency_type,
         urgency_level=urgency_level,
         urgent_alert=build_lawyer_alert(result.emergency_type, urgency_level, result.reasoning),
+        writer_at_risk=result.writer_at_risk,
         guardian_status="checked",
         tokens_used=usage.total,
     ))

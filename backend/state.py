@@ -36,6 +36,7 @@ class NyayMitraState(TypedDict):
     # Emergency
     is_emergency: bool
     emergency_type: str
+    writer_at_risk: bool              # self_harm: the person at risk is the one writing (support reply only)
     urgency_level: str               # "", CRITICAL, HIGH, MEDIUM
     urgent_alert: str                # prepended to final response by verification
     guardian_status: str             # checked / unavailable (LLM failed, failed open)
@@ -127,6 +128,7 @@ def initial_state(**overrides) -> NyayMitraState:
         "classification": {},
         "is_emergency": False,
         "emergency_type": "",
+        "writer_at_risk": False,
         "urgency_level": "",
         "urgent_alert": "",
         "guardian_status": "",

@@ -3,7 +3,7 @@ from backend.state import NyayMitraState, initial_state
 from backend.agents.guardian import guardian_agent
 from backend.agents.facts import facts_agent
 from backend.agents.orchestrator import orchestrator_agent
-from backend.agents.conversation import conversation_agent
+from backend.agents.conversation import conversation_agent, support_agent
 from backend.agents.overview import overview_agent
 from backend.agents.research import research_agent
 from backend.agents.drafting import drafting_agent
@@ -31,7 +31,10 @@ def _wants(state: NyayMitraState, action: str) -> bool:
 
 
 def route_after_orchestrator(state: NyayMitraState) -> Literal[
-        "research", "referral_only", "overview", "conversation", "revise"]:
+        "research", "referral_only", "overview", "conversation", "revise", "support"]:
+    # The person writing may harm themselves: a support reply with the helpline, nothing else (lawyer test K5)
+    if state.get("emergency_type") == "self_harm" and state.get("writer_at_risk"):
+        return "support"
     # Research + analysis are skipped only when referral is the sole request
     actions = set(state.get("requested_actions") or ["research"])
     if actions == {"referral"}:
@@ -48,7 +51,9 @@ def route_after_orchestrator(state: NyayMitraState) -> Literal[
 
 
 def route_after_analysis(state: NyayMitraState) -> Literal["drafting", "referral", "verification"]:
-    if _wants(state, "drafting") or _wants(state, "revise_draft"):
+    # asked to help with something unlawful (lawyer test K8: a threatening notice was drafted): no document
+    unlawful = bool(((state.get("case_analysis") or {}).get("unlawful_request") or "").strip())
+    if (_wants(state, "drafting") or _wants(state, "revise_draft")) and not unlawful:
         return "drafting"
     if _wants(state, "referral"):
         return "referral"
@@ -176,6 +181,7 @@ def build_graph(checkpointer=None):
     workflow.add_node("facts", facts_agent)
     workflow.add_node("overview", overview_agent)
     workflow.add_node("conversation", conversation_agent)
+    workflow.add_node("support", support_agent)
     workflow.add_node("research", research_agent)
     workflow.add_node("analysis", analysis_agent)
     workflow.add_node("drafting", drafting_agent)
@@ -201,10 +207,12 @@ def build_graph(checkpointer=None):
             "referral_only": "referral",
             "overview": "overview",
             "conversation": "conversation",
-            "revise": "drafting"
+            "revise": "drafting",
+            "support": "support",
         }
     )
     workflow.add_edge("overview", END)
+    workflow.add_edge("support", END)
     # Reviewed only when a reworked answer names something the chat did not contain
     workflow.add_conditional_edges("conversation", route_after_verification,
                                    {"end": END, "human_approval": "human_approval"})
@@ -316,7 +324,7 @@ async def get_run(run_id: str) -> Optional[dict]:
 STAGES = {
     "guardian": "screening", "orchestrator": "classifying", "facts": "classifying", "dispatch": "classifying",
     "research": "researching", "overview": "analysing",
-    "conversation": "analysing", "analysis": "analysing", "drafting": "drafting",
+    "conversation": "analysing", "support": "analysing", "analysis": "analysing", "drafting": "drafting",
     "referral": "finding_legal_aid", "verification": "verifying", "human_approval": "awaiting_approval",
 }
 

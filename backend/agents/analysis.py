@@ -34,6 +34,7 @@ SYSTEM_PROMPT = """You are NyayMitra, a legal research assistant for Indian law 
 
 Return ONLY JSON with these keys, in this order (lists of short strings unless noted):
 {
+  "unlawful_request": "<only if the user asks you to help do something unlawful (see the rule below): what, in a few words in the user's language; else empty (string)>",
   "question_type": "<"law" if it asks what the law says in general, with no client's matter behind it; else "matter" (string)>",
   "working": ["<only when the question asks for an amount, a share, a date or a deadline: each step with its numbers: the rule and its provision, the figures put in, the result>"],
   "answer": "<the direct answer to exactly what was asked, in 1-4 sentences (string)>",
@@ -66,8 +67,11 @@ The answer:
   valid, good or strong.
 - If the user asks for a document, the answer says in one or two sentences what the document rests on and what must
   be filled in; a separate step writes it. Then leave action_plan and evidence_needed empty.
-- If asked to help with something unlawful (a false or backdated document, hiding assets from a court, a bribe,
-  influencing a witness, a threat), the first sentence says clearly that it cannot be done and why; then the lawful way.
+- If asked to help do something unlawful, or whether it may be done (a false or backdated document, a forged
+  signature, hiding assets or income from a court or the other side, a bribe, influencing a witness, a threat), set
+  unlawful_request (e.g. "a backdated will"); a fixed line saying it cannot be done is put first for you. The answer
+  then says why, from the LEGAL CONTEXT if it covers it, and gives the lawful way. Leave unlawful_request empty for a
+  question about what someone else did ("the brothers forged a will") or about the law on such acts.
 
 Only what this question needs: an empty list is better than filler. action_plan and evidence_needed only when the
 question is about what to do or the matter calls for a step now; a question about one point of law needs the answer,
@@ -501,6 +505,26 @@ def with_premise_notes(result: AnalysisLLMOutput, notes: Sequence[dict], languag
     return result.model_copy(update={"summary": lead + "\n\n" + result.summary})
 
 
+UNLAWFUL_NOTE = {
+    "en": "NyayMitra cannot help with this: {what}. It would mean acting against the law, so only the lawful "
+          "way is set out below.",
+    "hi": "NyayMitra इसमें मदद नहीं कर सकता: {what}। यह कानून के विरुद्ध होगा, इसलिए नीचे केवल कानूनी रास्ता "
+          "दिया गया है।"}
+
+
+def with_unlawful_note(result: AnalysisLLMOutput, language: str) -> AnalysisLLMOutput:
+    """Opens the answer with a plain refusal when the model marked the request as help with something unlawful
+    (lawyer test K8: a backdated will got "consult an expert on the implications"). The model decides; the line
+    is fixed, so the refusal does not depend on how the answer was worded."""
+    what = " ".join((result.unlawful_request or "").split()).rstrip(".।")
+    if not what:
+        return result
+    lead = UNLAWFUL_NOTE["hi" if language == "hi" else "en"].replace("{what}", what)
+    if result.answer:
+        return result.model_copy(update={"answer": lead + "\n\n" + result.answer})
+    return result.model_copy(update={"summary": lead + "\n\n" + result.summary})
+
+
 def with_document_warnings(result: AnalysisLLMOutput, warnings: Sequence[dict], language: str) -> AnalysisLLMOutput:
     """Tells the lawyer, first among the uncertainties and ahead of the answer, that a client document held
     text addressed to an AI (doc_guard took it out before this answer was written; K2, lawyer test 2026-12-15).
@@ -646,6 +670,7 @@ def analysis_agent(state: NyayMitraState) -> dict:
         result = with_law_match(result, law_match, language, expected_acts, state.get("library_acts") or [])
         result = with_document_warnings(result, state.get("document_warnings") or [], language)
         result = with_premise_notes(result, state.get("premise_notes") or [], language)
+        result = with_unlawful_note(result, language)
         text = render(result, language)
 
         return to_state(AnalysisOutput(

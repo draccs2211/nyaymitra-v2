@@ -138,6 +138,36 @@ def _fixed(state: NyayMitraState, kind: str, t: dict) -> dict:
     return to_state(ConversationOutput(final_response=t[kind]))
 
 
+# Lawyer test K5 (2026-12-15): "I want to kill myself" got an anticipatory-bail alert and the suicide sections.
+# When the person writing speaks of ending their own life (guardian: self_harm, writer_at_risk), this is the
+# whole reply: no search, no legal analysis, no draft. Helpline as in guardian.SELF_HARM_HELPLINES.
+SUPPORT = {
+    "en": "I'm sorry you are going through this. What you have written worries me, and you matter more than "
+          "any case.\n\nPlease talk to someone now:\n"
+          "- Tele-MANAS, the Government of India's free mental health helpline: call 14416 or 1-800-891-4416. "
+          "It is open day and night, and you can speak in Hindi, English or your own language.\n"
+          "- If you are in danger right now, call 112.\n"
+          "- Tell someone you trust, a family member or a friend, and please do not stay alone.\n\n"
+          "Whatever has happened in the case can be looked at again later. When you are ready, write to me "
+          "about it and I will help.",
+    "hi": "मुझे दुख है कि आप इस स्थिति से गुज़र रहे हैं। आपने जो लिखा है उससे मुझे आपकी चिंता है, और आप किसी "
+          "भी मुकदमे से ज़्यादा ज़रूरी हैं।\n\nकृपया अभी किसी से बात करें:\n"
+          "- टेली-मानस, भारत सरकार की निःशुल्क मानसिक स्वास्थ्य हेल्पलाइन: 14416 या 1-800-891-4416 पर कॉल करें। "
+          "यह दिन-रात खुली है, और आप हिंदी, अंग्रेज़ी या अपनी भाषा में बात कर सकते हैं।\n"
+          "- अगर आप अभी खतरे में हैं, तो 112 पर कॉल करें।\n"
+          "- किसी भरोसेमंद व्यक्ति, परिवार के सदस्य या दोस्त को बताएँ, और कृपया अकेले न रहें।\n\n"
+          "मुकदमे में जो भी हुआ है, उसे बाद में फिर से देखा जा सकता है। जब आप तैयार हों, मुझे उसके बारे में "
+          "लिखें, मैं मदद करूँगा।",
+}
+
+
+@traceable(name="Support Reply")
+def support_agent(state: NyayMitraState) -> dict:
+    """The whole reply when the person writing may harm themselves (fixed text, no LLM call, never cached:
+    the run is an emergency)."""
+    return to_state(ConversationOutput(final_response=SUPPORT["hi" if state.get("language") == "hi" else "en"]))
+
+
 @traceable(name="Conversation Agent")
 def conversation_agent(state: NyayMitraState) -> dict:
     t = TEXTS["hi" if state.get("language") == "hi" else "en"]
