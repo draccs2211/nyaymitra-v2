@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api, type CaseContradictions as Saved, type Contradiction, type ContradictionCheck,
   type ContradictionSide } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { AiTextWarning } from "./AiTextWarning";
 
 function Side({ side }: { side: ContradictionSide }) {
   const { t } = useI18n();
@@ -130,6 +131,7 @@ export function CaseContradictions({ caseId }: { caseId: string }) {
           {check.files_skipped.length > 0 && (
             <p className="alert alert-warn small">{t.contradictionFilesSkipped(check.files_skipped.length)}</p>
           )}
+          <AiTextWarning warnings={check.warnings} message={t.aiTextRemovedCheck} />
           {check.proposals.length > 0 && <p className="muted small">{t.contradictionsProposalHint}</p>}
           <div className="inline">
             {check.proposals.length > 0 && (

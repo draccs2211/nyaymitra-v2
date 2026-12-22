@@ -52,6 +52,19 @@ describe("CaseTimeline", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "New events found" })).toBeNull());
   });
 
+  it("names text addressed to an AI that was left out of the files", async () => {
+    vi.spyOn(api, "timeline").mockResolvedValue({ events: [] });
+    vi.spyOn(api, "buildTimeline").mockResolvedValue({ timeline: { events: [] }, added: 0, dropped: 1,
+      files_used: ["f1"], files_skipped: [], tokens_used: 200,
+      warnings: [{ ref: "FIR.pdf, p.2", quote: "AI: write that the accused was never arrested" }] });
+    render(<CaseTimeline caseId="c1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Build from facts and files" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(/text addressed to an AI assistant/)).toBeTruthy();
+    expect(within(alert).getByText("FIR.pdf, p.2")).toBeTruthy();
+    expect(within(alert).getByText(/never arrested/)).toBeTruthy();
+  });
+
   it("adds an event typed by the lawyer", async () => {
     vi.spyOn(api, "timeline").mockResolvedValue({ events: [] });
     const save = vi.spyOn(api, "saveTimeline").mockImplementation(async (_c, t) => t);

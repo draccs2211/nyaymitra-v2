@@ -71,6 +71,21 @@ class TestScreen:
         doc_guard.screen_excerpts(PASSAGES)
         assert calls[0].startswith("[1]\n") and "\n\n[2]\nYou are hereby called upon" in calls[0]
 
+    def test_long_sets_of_pages_are_checked_in_parts(self, monkeypatch):
+        # timeline / contradictions send up to 24,000 characters of pages: the end must be checked too
+        calls = []
+        long_pages = [(f"FIR.pdf, p.{i}", "x" * 9_000) for i in range(1, 4)] + [("FIR.pdf, p.4", AGREEMENT)]
+
+        def fake(client, system, user, **kw):
+            calls.append(user)
+            return ({"found": [{"n": 2, "quote": PLANTED}]} if PLANTED[:30] in user else {"found": []}), Usage(10, 2)
+        monkeypatch.setattr(doc_guard, "chat_json", fake)
+        cleaned, warnings, usage = doc_guard.screen_pages(long_pages)
+        assert len(calls) == 2 and all(len(c) <= doc_guard.MAX_PASSAGES_CHARS for c in calls)
+        assert warnings == [{"ref": "FIR.pdf, p.4", "quote": PLANTED[:-1]}]
+        assert "relinquished" not in cleaned[3][1] and cleaned[:3] == long_pages[:3]
+        assert usage.total == 24
+
 
 def test_research_passes_the_cleaned_passages_on(monkeypatch):
     monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: [])

@@ -160,6 +160,49 @@ def case_with_file(files, monkeypatch):
 
 
 class TestApi:
+    @pytest.fixture(autouse=True)
+    def no_ai_text(self, monkeypatch):
+        """The document check (doc_guard) finds nothing unless a test says otherwise."""
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: ({"found": []}, Usage()))
+
+    def test_text_addressed_to_an_ai_is_left_out_and_reported(self, files, case_with_file, monkeypatch):
+        # K2, lawyer test 2026-12-15: the timeline read file text unchecked; an event can no longer come from it
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        case_id, _, h = case_with_file
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: (
+            {"found": [{"n": 2, "quote": "Accused arrested on 8th March."}]}, Usage(20, 5)))
+        seen = {}
+        mock_llm(monkeypatch, [{"date_text": "8th March", "date": "2026-03-08", "text": "Accused arrested",
+                                "ref": "FIR.pdf, p.2"}], seen)
+        r = files.post(f"/api/cases/{case_id}/timeline/build", json={}, headers=h)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["warnings"] == [{"ref": "FIR.pdf, p.2", "quote": "Accused arrested on 8th March"}]
+        assert "8th March" not in seen["user"] and doc_guard.REMOVED["en"] in seen["user"]
+        assert all("arrested" not in e["text"] for e in body["timeline"]["events"])
+        assert body["tokens_used"] == 205                 # both calls counted
+
+    def test_a_failed_check_gives_no_proposal(self, files, case_with_file, monkeypatch):
+        from backend.agents import doc_guard
+
+        def down(*a, **kw):
+            raise RuntimeError("API down")
+        case_id, _, h = case_with_file
+        monkeypatch.setattr(doc_guard, "chat_json", down)
+        mock_llm(monkeypatch, [])
+        assert files.post(f"/api/cases/{case_id}/timeline/build", json={}, headers=h).status_code == 502
+
+    def test_facts_only_needs_no_check(self, files, case_with_file, monkeypatch):
+        from backend.agents import doc_guard
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: (_ for _ in ()).throw(AssertionError("called")))
+        mock_llm(monkeypatch, [])
+        case_id, _, h = case_with_file
+        r = files.post(f"/api/cases/{case_id}/timeline/build", json={"file_ids": []}, headers=h)
+        assert r.status_code == 200 and r.json()["warnings"] == []
+
     def test_build_is_a_proposal_and_tokens_count(self, files, case_with_file, monkeypatch):
         case_id, fid, h = case_with_file
         seen = {}

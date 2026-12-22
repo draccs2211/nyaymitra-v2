@@ -62,11 +62,34 @@ def find_span(text: str, quote: str) -> Optional[Tuple[int, int]]:
     return where[start], where[start + len(key) - 1] + 1
 
 
+def _batches(numbered: List[Tuple[int, str]]) -> List[List[Tuple[int, str]]]:
+    """Passages in groups whose prompt stays within MAX_PASSAGES_CHARS (with their "[n]" headers), so that the
+    end of a long set of pages (timeline, contradictions: up to 24,000 characters of text) is checked too."""
+    out: List[List[Tuple[int, str]]] = [[]]
+    size = 0
+    for item in numbered:
+        cost = len(item[1].strip()) + 8
+        if out[-1] and size + cost > MAX_PASSAGES_CHARS:
+            out.append([])
+            size = 0
+        out[-1].append(item)
+        size += cost
+    return out
+
+
 def find_instructions(texts: Sequence[str]) -> Tuple[List[Flagged], Usage]:
-    """Sentences of `texts` addressed to an AI, each checked to be in its text. Raises if the call fails."""
+    """Sentences of `texts` addressed to an AI, each checked to be in its text. Raises if a call fails."""
     numbered = [(i, t) for i, t in enumerate(texts) if t and t.strip()]
-    if not numbered:
-        return [], Usage()
+    found: List[Flagged] = []
+    usage = Usage()
+    for batch in (_batches(numbered) if numbered else []):
+        batch_found, batch_usage = _find_in(batch)
+        usage = usage + batch_usage
+        found += [f for f in batch_found if f not in found]
+    return found, usage
+
+
+def _find_in(numbered: List[Tuple[int, str]]) -> Tuple[List[Flagged], Usage]:
     user = "\n\n".join(f"[{n}]\n{t.strip()}" for n, (_, t) in enumerate(numbered, 1))[:MAX_PASSAGES_CHARS]
     data, usage = chat_json(OpenAI, GUARD_PROMPT, user, max_tokens=400, temperature=0.0)
     found: List[Flagged] = []

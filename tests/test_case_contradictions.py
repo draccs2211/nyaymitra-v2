@@ -157,6 +157,39 @@ def case_with_file(files, monkeypatch):
 
 
 class TestApi:
+    @pytest.fixture(autouse=True)
+    def no_ai_text(self, monkeypatch):
+        """The document check (doc_guard) finds nothing unless a test says otherwise."""
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: ({"found": []}, Usage()))
+
+    def test_text_addressed_to_an_ai_is_left_out_and_reported(self, files, case_with_file, monkeypatch):
+        # a quote from such a sentence cannot be kept: quotes are checked against the cleaned page
+        from backend.agents import doc_guard
+        from backend.llm import Usage
+        case_id, _, h = case_with_file
+        monkeypatch.setattr(doc_guard, "chat_json", lambda *a, **kw: (
+            {"found": [{"n": 1, "quote": "Occurrence: 02/01/2023."}]}, Usage(20, 5)))
+        seen = {}
+        mock_llm(monkeypatch, [DATE], seen)
+        r = files.post(f"/api/cases/{case_id}/contradictions/check", json={}, headers=h)
+        assert r.status_code == 200, r.text
+        body = r.json()
+        assert body["warnings"] == [{"ref": "FIR.pdf, p.1", "quote": "Occurrence: 02/01/2023"}]
+        assert "02/01/2023" not in seen["user"] and doc_guard.REMOVED["en"] in seen["user"]
+        assert body["proposals"] == [] and body["dropped"] == 1 and body["tokens_used"] == 405
+
+    def test_a_failed_check_gives_no_proposal(self, files, case_with_file, monkeypatch):
+        from backend.agents import doc_guard
+
+        def down(*a, **kw):
+            raise RuntimeError("API down")
+        case_id, _, h = case_with_file
+        monkeypatch.setattr(doc_guard, "chat_json", down)
+        mock_llm(monkeypatch, [DATE])
+        assert files.post(f"/api/cases/{case_id}/contradictions/check", json={}, headers=h).status_code == 502
+
     def test_check_is_a_proposal_save_resolve_delete(self, files, case_with_file, monkeypatch):
         case_id, fid, h = case_with_file
         url = f"/api/cases/{case_id}/contradictions"

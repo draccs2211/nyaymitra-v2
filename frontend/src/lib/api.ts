@@ -317,6 +317,8 @@ export interface TimelineProposal {
   files_used: string[];
   files_skipped: string[];
   tokens_used: number;
+  /** sentences addressed to an AI, taken out of the files before the model read them */
+  warnings?: { ref: string; quote: string }[];
 }
 
 export type ContradictionTopic = "date" | "amount" | "name" | "place" | "sequence" | "other";
@@ -352,6 +354,7 @@ export interface ContradictionCheck {
   files_used: string[];
   files_skipped: string[];
   tokens_used: number;
+  warnings?: { ref: string; quote: string }[];
 }
 
 export interface FirmSummary {

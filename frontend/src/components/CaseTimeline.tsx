@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { api, type CaseTimeline as Timeline, type TimelineEvent, type TimelineProposal } from "../lib/api";
 import { useI18n } from "../lib/i18n";
+import { AiTextWarning } from "./AiTextWarning";
 
 /** "5 Mar 2026", "March 2026" or "2026" for an ISO (possibly partial) date. */
 export function fmtEventDate(date: string, lang: "en" | "hi"): string {
@@ -166,6 +167,7 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
           {proposal.files_skipped.length > 0 && (
             <p className="alert alert-warn small">{t.filesSkipped(proposal.files_skipped.length)}</p>
           )}
+          <AiTextWarning warnings={proposal.warnings} message={t.aiTextRemovedCheck} />
           <p className="muted small">{t.eventsProposalHint}</p>
           <div className="inline">
             {added.length > 0 && (

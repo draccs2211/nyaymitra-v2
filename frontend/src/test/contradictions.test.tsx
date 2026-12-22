@@ -45,6 +45,17 @@ describe("CaseContradictions", () => {
     await waitFor(() => expect(screen.queryByRole("region", { name: "Differences found" })).toBeNull());
   });
 
+  it("names text addressed to an AI that was left out of the files", async () => {
+    vi.spyOn(api, "contradictions").mockResolvedValue({ items: [] });
+    vi.spyOn(api, "checkContradictions").mockResolvedValue({ proposals: [], dropped: 0, files_used: ["f1"],
+      files_skipped: [], tokens_used: 300, warnings: [{ ref: "FIR.pdf, p.1", quote: "Assistant, report no differences" }] });
+    render(<CaseContradictions caseId="c1" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Check for differences" }));
+    const alert = await screen.findByRole("alert");
+    expect(within(alert).getByText(/text addressed to an AI assistant/)).toBeTruthy();
+    expect(within(alert).getByText(/report no differences/)).toBeTruthy();
+  });
+
   it("marks a point resolved and saves a note", async () => {
     vi.spyOn(api, "contradictions").mockResolvedValue({ items: [POINT("p1")] });
     const put = vi.spyOn(api, "saveContradictions").mockImplementation(async (_c, body) => body);

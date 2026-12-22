@@ -85,14 +85,20 @@ def check(case_id: str, body: CheckRequest, http: Request,
     if config.DAILY_TOKEN_BUDGET and tokens_used_today(db, current_user) >= config.DAILY_TOKEN_BUDGET:
         raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
                                                     "It resets at 00:00 UTC.")
+    from backend.agents import doc_guard
     try:
+        # sentences addressed to an AI are taken out first (K2, lawyer test 2026-12-15); quotes and dates
+        # are then checked against the cleaned pages, so nothing can come from such a sentence
+        pages, warnings, guard_usage = doc_guard.screen_pages(pages) if pages else (pages, [], None)
         proposals, dropped, usage = check_contradictions(case.contradictions, case.facts, pages)
+        if guard_usage is not None:
+            usage = usage + guard_usage
     except Exception as e:
         logger.warning("Contradiction check for case %s unavailable: %s", case_id, type(e).__name__)
         raise HTTPException(status_code=502, detail="The check could not be run. Try again.")
     record_tokens(db, current_user, CASE_CONTRADICTIONS, usage.total, chars)
     audit(db_factory, "case.contradictions_check", user_id=current_user.id, resource=f"case:{case_id}",
           ip=client_ip(http), details={"files": len(used), "skipped": len(skipped), "found": len(proposals),
-                                       "dropped": dropped, "tokens": usage.total})
+                                       "dropped": dropped, "tokens": usage.total, "ai_text_removed": len(warnings)})
     return {"proposals": proposals, "dropped": dropped, "files_used": used, "files_skipped": skipped,
-            "tokens_used": usage.total}
+            "tokens_used": usage.total, "warnings": warnings}
