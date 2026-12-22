@@ -6,6 +6,11 @@ Two deterministic checks against the retrieved legal context:
   in the context. Numbers only, not which Act they belong to: catches invented
   provisions, not a real number attributed to the wrong Act. CPC citations
   ("Order XXXIX Rule 1", "O. 39 r. 1") are checked as (order, rule) pairs.
+  A number glued to an Act's short form ("BNS 483", "CrPC s. 438") is checked
+  against that Act: flagged when the short form is a source Act's initials
+  and that Act's sources lack the number, or when it is no source Act's
+  initials but the number belongs to another source Act (BNSS 483 written
+  as "BNS 483").
 - Act names ("Shops and Establishments Act, 1953", "RTI Act, 2005", "उपभोक्ता
   संरक्षण अधिनियम, 2019") that match no Act in the context. English names must
   share the year (when given) and most of their words, or be its abbreviation;
@@ -39,7 +44,54 @@ def find_unverified_citations(texts: Iterable[str], allowed_context: str) -> Lis
     cited: Set[str] = set()
     for t in texts:
         cited |= cited_numbers(t)
-    return sorted(cited - allowed) + find_unverified_order_rules(texts, allowed_context)
+    return (sorted(cited - allowed) + find_unverified_order_rules(texts, allowed_context)
+            + find_unverified_short_forms(texts, allowed_context))
+
+
+# ── "BNS 483": a number glued to an Act's short form ───────────────────────────
+# Short form = 2-10 letters with at least two capitals ("BNS", "B.N.S.S.", "CrPC", "SC/ST"), then
+# the number (at most 3 digits, so "BNS 2023" is a year, not a section).
+_SHORT_CITE_RE = re.compile(
+    r"(?<![\w./&])((?=[A-Za-z./&]*[A-Z][A-Za-z./&]*[A-Z])[A-Za-z][A-Za-z./&]{1,9})"
+    r"[ \t]+(?:(?i:section|sec\.|s\.)[ \t]*)?(\d{1,3}[A-Z]?)(?![\d\w])")
+_SOURCE_LINE_RE = re.compile(r"^Source: (.+?)\.$", re.MULTILINE)
+
+
+def _short_letters(form: str) -> str:
+    return re.sub(r"[^a-z]", "", form.lower())
+
+
+def _act_short_forms(act: str) -> Set[str]:
+    """"The Bharatiya Nyaya Sanhita, 2023" -> {"bns"}; "The Indian Penal Code, 1860" -> {"ip", "ipc"}."""
+    with_code = [w for w in _words(act) if not w.isdigit() and w not in {"act", "the"}]
+    return _initials(act) | {"".join(w[0] for w in with_code)} - {""}
+
+
+def _numbers_by_act(allowed_context: str) -> dict:
+    """Section numbers in the context, per source Act (the text after each "Source: <Act>." line)."""
+    out: dict = {}
+    marks = list(_SOURCE_LINE_RE.finditer(allowed_context or ""))
+    for i, m in enumerate(marks):
+        end = marks[i + 1].start() if i + 1 < len(marks) else len(allowed_context)
+        out.setdefault(m.group(1), set()).update(cited_numbers(allowed_context[m.end():end]))
+    return out
+
+
+def find_unverified_short_forms(texts: Iterable[str], allowed_context: str) -> List[str]:
+    by_act = _numbers_by_act(allowed_context)
+    out: List[str] = []
+    for t in texts:
+        for m in _SHORT_CITE_RE.finditer(t or ""):
+            short, number = _short_letters(m.group(1)), m.group(2).upper()
+            acts = [a for a in by_act if short in _act_short_forms(a)]
+            if acts:
+                wrong = not any(number in by_act[a] for a in acts)
+            else:          # not a source Act: flagged only if the number is another source Act's
+                wrong = any(number in nums for nums in by_act.values())
+            label = f"{m.group(1)} {number}"
+            if wrong and label not in out:
+                out.append(label)
+    return out
 
 
 # ── CPC Order / Rule ───────────────────────────────────────────────────────────

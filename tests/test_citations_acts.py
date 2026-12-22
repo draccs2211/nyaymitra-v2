@@ -222,3 +222,30 @@ def test_sc_st_title_does_not_open_other_acts():
     assert find_unverified_acts(["Under the Arms Act, 1959."], SCST) == ["Arms Act, 1959"]
     # a capitalised sentence start before "and the" is not part of a title
     assert [m.name for m in find_act_mentions("Read Rules and the Limitation Act")] == ["Limitation Act"]
+
+
+# "BNS 483": a number glued to an Act's short form is checked against that Act (live run 2026-12-22 wrote
+# "BNS 483" for BNSS 483, and the guard, which only read "section N", let it through)
+SHORT_CTX = ("Source: The Bharatiya Nyaya Sanhita, 2023.\nThe Bharatiya Nyaya Sanhita, 2023 — Section 303: Theft\n"
+             "Source: The Bharatiya Nagarik Suraksha Sanhita, 2023.\n"
+             "The Bharatiya Nagarik Suraksha Sanhita, 2023 — Section 483: Special powers of High Court regarding bail\n"
+             "Source: The Indian Penal Code, 1860.\nThe Indian Penal Code, 1860 — Section 379: Punishment for theft")
+
+
+@pytest.mark.parametrize("answer,flagged", [
+    ("The High Court may grant bail under BNS 483.", ["BNS 483"]),      # BNSS section under the BNS
+    ("Theft is BNS 303; see also BNS 304.", ["BNS 304"]),               # BNS in the sources, 304 is not
+    ("IPC 420 no longer applies.", ["IPC 420"]),
+    ("CrPC 483 gave the same power.", ["CrPC 483"]),                    # not a source Act, number is BNSS's
+    ("Bail under BNSS 483 or B.N.S.S. section 483.", []),
+    ("BNS s. 303(2) and IPC 379 punish theft.", []),
+    ("The BNS 2023 replaced the IPC; dial 112 or pay INR 500.", []),    # a year, a phone number, an amount
+])
+def test_short_form_citations(answer, flagged):
+    from backend.utils.citations import find_unverified_citations
+    assert find_unverified_citations([answer], SHORT_CTX) == flagged
+
+
+def test_short_forms_without_source_acts_are_not_checked():
+    from backend.utils.citations import find_unverified_citations
+    assert find_unverified_citations(["Under BNS 483 ..."], "Section 483 of some text") == []
