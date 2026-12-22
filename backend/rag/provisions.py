@@ -80,6 +80,9 @@ def normalize_section(section: str) -> str:
     am = re.match(r"(?i)^\s*(?:article|art\.?|अनुच्छेद)\s*(\d{1,3}[a-z]{0,3})\s*$", raw)
     if am:
         return f"ARTICLE{am.group(1).upper()}"
+    # the Act's short form glued to the number: "BNS 303", "IPC 420", "B.N.S.S. 483", "CrPC s. 438" (lawyer test 2026-12-15:
+    # the orchestrator gave section "BNS 303", the lookup found nothing and the answer took 303 for murder)
+    raw = re.sub(r"^\s*(?=\S*[A-Z]\S*[A-Z])[A-Za-z./&]{2,10}\s+(?=(?:section\b|sec\b\.?|s\.|धारा)?\s*\d)", "", raw)
     # word boundaries: "Second Schedule" must not lose its "Sec"
     s = re.sub(r"(?i)^\s*(section\b|sec\b\.?|s\.|धारा)\s*", "", raw).strip()
     return s.upper().replace(" ", "")

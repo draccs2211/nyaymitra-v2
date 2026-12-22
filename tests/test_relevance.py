@@ -307,3 +307,65 @@ class TestYearOnlyDates:
         llm(analysis, {"answer": "File by 2027.", "working": ["Loan given in 2024."], "missing_facts": ["Proof of payment"]})
         out = analysis.analysis_agent(initial_state(user_query=self.LOAN))
         assert out["case_analysis"]["missing_facts"][0].startswith("The exact date in 2024")
+
+
+class TestCitedProvisionAnswered:
+    """'What is the punishment under BNS 303?' was answered with BNS 103 (murder) with s.303 in the prompt."""
+    S303 = {"id": "bns:303:1", "content": "The Bharatiya Nyaya Sanhita, 2023 — Section 303: Theft\n(2) Whoever "
+            "commits theft shall be punished with imprisonment ... three years",
+            "metadata": {"act": "The Bharatiya Nyaya Sanhita, 2023", "section": "303", "topic": "Theft",
+                         "doc_type": "statute_section"}}
+    MURDER = {"answer": "The punishment for murder under BNS Section 103 is death or imprisonment for life.",
+              "applicable_law": ["Bharatiya Nyaya Sanhita, 2023 — Section 103: Punishment for murder"]}
+    THEFT = {"answer": "Section 303 (theft) is not murder: theft is punishable with up to three years, fine or both.",
+             "applicable_law": ["Bharatiya Nyaya Sanhita, 2023 — Section 303: Theft"]}
+
+    def state(self):
+        st = initial_state(user_query="What is the punishment under BNS 303?")
+        st["cited_sections"] = [self.S303]
+        return st
+
+    def test_found_in_the_answer_or_the_law_list(self):
+        assert analysis.cited_not_answered(AnalysisLLMOutput(**self.THEFT), [self.S303]) == []
+        assert analysis.cited_not_answered(AnalysisLLMOutput(answer="धारा ३०३ चोरी है"), [self.S303]) == []
+        assert analysis.cited_not_answered(AnalysisLLMOutput(**self.MURDER), [self.S303]) == [self.S303]
+        # "1303" or "303A" is not s.303
+        assert analysis.cited_not_answered(AnalysisLLMOutput(answer="s.1303 and s.303A"), [self.S303]) == [self.S303]
+
+    def test_one_retry_names_the_provision_and_its_title(self, llm):
+        prompts = llm(analysis, self.MURDER, self.THEFT)
+        out = analysis.analysis_agent(self.state())
+        assert out["case_analysis"]["answer"].startswith("Section 303 (theft) is not murder")
+        assert "The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft)" in prompts[1]
+        assert out["analysis_unverified_citations"] == []
+
+    def test_still_not_answered_goes_to_review(self, llm):
+        llm(analysis, self.MURDER, self.MURDER)
+        out = analysis.analysis_agent(self.state())
+        assert "cited provision not answered: The Bharatiya Nyaya Sanhita, 2023, section 303" in \
+            out["analysis_unverified_citations"]
+
+    def test_no_retry_when_answered(self, llm):
+        prompts = llm(analysis, {**self.THEFT, "missing_facts": ["Value of the stolen property"]})
+        analysis.analysis_agent(self.state())
+        assert len(prompts) == 1 and "did not answer about the provision" not in prompts[0]
+
+    def test_cited_provisions_come_first_in_the_prompt(self):
+        st = self.state()
+        st["research_results"] = [{"id": "bns:103:1", "content": "Section 103: Punishment for murder",
+                                   "metadata": {"act": "The Bharatiya Nyaya Sanhita, 2023", "section": "103",
+                                                "doc_type": "statute_section"}}]
+        prompt = analysis._build_prompt(st)
+        assert prompt.index("Provisions cited by the user") < prompt.index("Punishment for murder")
+
+
+def test_relevance_check_is_told_the_title_of_what_the_user_names(monkeypatch):
+    # the English rewrite said "murder"; the check kept BNS 103 for "BNS 303" (live check 2026-12-22)
+    seen = []
+    monkeypatch.setattr(relevance, "choose", lambda question, matter, pool: seen.append(question) or relevance.Choice(pool, 0))
+    cited = [TestCitedProvisionAnswered.S303, TestCitedProvisionAnswered.S303]
+    research.keep_relevant("What is the punishment under BNS 303?", "punishment for murder under BNS 303", "",
+                           [sec("BNS", "103")], cited)
+    assert seen[0].endswith("(The user names: The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft))")
+    research.keep_relevant("q", "", "", [sec("BNS", "103")])
+    assert "user names" not in seen[1]

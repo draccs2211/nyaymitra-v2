@@ -344,6 +344,20 @@ def _build_prompt(state: NyayMitraState) -> str:
     # headline, not what the judgment held, so the answer could only guess at it. The lawyer
     # gets the judgments as links (case_law, under the IKanoon logo).
     context_parts = []
+    # first: the provisions the user names. The lawyer test asked "punishment under BNS 303?" and got the
+    # punishment for murder (BNS 103 / IPC 302) although s.303 (theft) was in the prompt further down.
+    cited = prompt_cited_docs(state)
+    unresolved = state.get("unresolved_provisions", [])
+    if cited or unresolved:
+        context_parts.append("\nProvisions cited by the user (official text from the corpus). Answer about these. "
+                             "If the question describes one of them as something its text does not say, say so first "
+                             "in the Answer; otherwise do not mention what the provision is not. Answer from the "
+                             "text, not from the question's description:")
+        for s in cited:
+            context_parts.append(f"- {source_tags(s.get('metadata'))}{s.get('content', '')}")
+        if unresolved:
+            context_parts.append("Cited but NOT in the corpus (text not verified; do not state their content): "
+                                 + "; ".join(unresolved))
     retrieved = prompt_research_docs(state)
     if retrieved:
         context_parts.append("\nRelevant Legal Information:")
@@ -355,15 +369,6 @@ def _build_prompt(state: NyayMitraState) -> str:
         for d in referenced:
             context_parts.append(f"- (referred to by {d.get('referenced_by', 'a provision above')}) "
                                  f"{source_tags(d.get('metadata'))}{d.get('content', '')}")
-    cited = prompt_cited_docs(state)
-    unresolved = state.get("unresolved_provisions", [])
-    if cited or unresolved:
-        context_parts.append("\nProvisions cited by the user (official text from the corpus):")
-        for s in cited:
-            context_parts.append(f"- {source_tags(s.get('metadata'))}{s.get('content', '')}")
-        if unresolved:
-            context_parts.append("Cited but NOT in the corpus (text not verified; do not state their content): "
-                                 + "; ".join(unresolved))
     mcp_sections = [s for s in state.get("ipc_sections", []) if s.get("source") == "mcp"]
     if mcp_sections:
         context_parts.append("\nIPC -> BNS references (quick reference, verify official text):")
@@ -490,6 +495,53 @@ def with_document_warnings(result: AnalysisLLMOutput, warnings: Sequence[dict], 
     return result.model_copy(update=update)
 
 
+def _cited_label(doc: dict) -> tuple:
+    """(Act, section, number to look for in the answer, title) of a user-cited provision."""
+    m = doc.get("metadata") or {}
+    section = str(m.get("section") or "")
+    number = re.sub(r"(?i)^(article|art\.?)\s*", "", section).strip()
+    return m.get("act", ""), section, number, m.get("topic", "")
+
+
+def cited_not_answered(result: AnalysisLLMOutput, cited: Sequence[dict]) -> list:
+    """The user-cited provisions (found in the corpus) whose number appears nowhere in the reply."""
+    text = "\n".join([result.answer, result.summary, *result.working, *result.applicable_law, result.timeline])
+    text = text.translate(str.maketrans("०१२३४५६७८९", "0123456789"))       # "धारा ३०३"
+    missed = []
+    for doc in cited:
+        act, section, number, _ = _cited_label(doc)
+        if not number or not re.fullmatch(r"\d{1,4}[A-Z]{0,3}(\(\w+\))*", number, re.I):
+            continue                     # CPC Orders/Rules, Schedules: not checked by number
+        if not re.search(rf"(?<![\w/.]){re.escape(number)}(?![\w])", text, re.I):
+            missed.append(doc)
+    return missed
+
+
+def answer_cited(prompt: str, result: AnalysisLLMOutput, cited: Sequence[dict]):
+    """
+    (result, usage or None, provisions still not answered). One retry when the reply does not mention a
+    provision the user named: lawyer test 2026-12-15 and the live check of 2026-12-22 ("What is the punishment
+    under BNS 303?" answered with BNS 103, murder, twice in four runs, with s.303 in the prompt).
+    """
+    missed = cited_not_answered(result, cited)
+    if not missed:
+        return result, None, []
+    ask = prompt + "\n\nYour previous reply did not answer about the provision(s) the user named:\n"
+    for doc in missed:
+        act, section, _, topic = _cited_label(doc)
+        ask += f"- {act}, section {section}" + (f" ({topic})" if topic else "") + "\n"
+    ask += ("Their official text is under 'Provisions cited by the user' in the LEGAL CONTEXT. Return the whole "
+            "JSON again, answering what the question asks about that provision from its text. Only if the question "
+            "itself describes the provision as something its text does not say, first say what it is about.")
+    try:
+        data, usage = chat_json(OpenAI, SYSTEM_PROMPT, ask, max_tokens=1800, temperature=0.0)
+        again = AnalysisLLMOutput.model_validate(data)
+        return again, usage, cited_not_answered(again, cited)
+    except Exception as e:
+        logger.warning("retry for a cited provision failed: %s", e)
+        return result, None, missed
+
+
 def correct_sums(prompt: str, result: AnalysisLLMOutput):
     """(result, usage or None, sums still wrong). One retry with the right figures when a sum in the reply is wrong."""
     def wrong(r):
@@ -535,6 +587,9 @@ def analysis_agent(state: NyayMitraState) -> dict:
                     usage = usage + usage2
                 except Exception as e:   # keep the first answer rather than fail
                     logger.warning("Hindi retry failed: %s", e)
+        result, usage_cited, unanswered = answer_cited(prompt, result, prompt_cited_docs(state))
+        if usage_cited is not None:
+            usage = usage + usage_cited
         result, usage_sums, wrong_sums = correct_sums(prompt, result)
         if usage_sums is not None:
             usage = usage + usage_sums
@@ -561,7 +616,9 @@ def analysis_agent(state: NyayMitraState) -> dict:
         result = with_past_dates(result, context + "\n" + told, language, date.today())
         result = with_year_only_dates(result, told, language)
         # checked before the note is added: the Acts it names are given as ones to check, not as sources
-        unverified = unverified_in(render(result, language)) + [f"calculation: {w}" for w in wrong_sums]
+        unverified = (unverified_in(render(result, language)) + [f"calculation: {w}" for w in wrong_sums]
+                      + ["cited provision not answered: {0}, section {1}".format(*_cited_label(d)[:2])
+                         for d in unanswered])
         result = with_law_match(result, law_match, language, expected_acts, state.get("library_acts") or [])
         result = with_document_warnings(result, state.get("document_warnings") or [], language)
         text = render(result, language)

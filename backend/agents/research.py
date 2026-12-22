@@ -216,12 +216,28 @@ def search_case_documents(state: NyayMitraState, queries: List[str]) -> List[dic
         return []
 
 
-def keep_relevant(query: str, query_en: str, matter: str, pool: List[dict]) -> Tuple[relevance.Choice, bool]:
+def cited_titles(cited: List[dict]) -> str:
+    """'The Bharatiya Nyaya Sanhita, 2023, section 303 (Theft)'; ... for the provisions the user names."""
+    labels = []
+    for doc in cited:
+        m = doc.get("metadata") or {}
+        label = f"{m.get('act', '')}, section {m.get('section', '')}" + (f" ({m['topic']})" if m.get("topic") else "")
+        if label not in labels:
+            labels.append(label)
+    return "; ".join(labels)
+
+
+def keep_relevant(query: str, query_en: str, matter: str, pool: List[dict],
+                  cited: List[dict] = ()) -> Tuple[relevance.Choice, bool]:
     """(the choice of documents that bear on the question, whether it was made). Without the check (call
     failed) the first RERANK_TOP_K as before, so a search never ends empty because of an outage."""
     if not pool:
         return relevance.Choice([], 0), True
     question = query + (f"\n(In English: {query_en})" if query_en and query_en != query else "")
+    if cited:
+        # the corpus title of what the user names: the English rewrite can carry the model's own guess
+        # ("punishment for murder under BNS 303"; live check 2026-12-22 kept BNS 103 for "BNS 303")
+        question += f"\n(The user names: {cited_titles(cited)})"
     try:
         return relevance.choose(question, matter, pool), True
     except Exception as e:
@@ -253,12 +269,13 @@ def research_agent(state: NyayMitraState) -> dict:
     pool = hybrid_rag.search(query, domain, extra_queries=extra or None, rerank_top_k=relevance.CANDIDATE_CHUNKS,
                              unranked_top_k=relevance.UNRANKED_CHUNKS, acts=library_acts,
                              jurisdiction=state.get("jurisdiction") or "IN", rerank_query=rerank_query)
-    (rag_results, tokens), checked = keep_relevant(query, state.get("search_query_en", ""), facts_summary, pool)
+    # Provisions the user cites by number: exact corpus text, or reported as not in corpus
+    cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
+    (rag_results, tokens), checked = keep_relevant(query, state.get("search_query_en", ""), facts_summary, pool,
+                                                   cited)
     case_documents = search_case_documents(state, [query] + extra)
     # sentences in them addressed to an AI are taken out before analysis reads them (K2, lawyer test 2026-12-15)
     case_documents, document_warnings, guard_tokens = doc_guard.screen_excerpts(case_documents)
-    # Provisions the user cites by number: exact corpus text, or reported as not in corpus
-    cited, unresolved = lookup_cited(state.get("cited_provisions") or [], hybrid_rag.corpus_docs())
     # Full text of the retrieved sections: search finds single chunks of them
     whole = whole_sections(rag_results, hybrid_rag.corpus_docs())
     # Sections of the same Act that the provisions analysis will be shown refer to by number

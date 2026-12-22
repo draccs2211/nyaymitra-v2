@@ -53,7 +53,11 @@ class TestResolveAct:
                                               ("Order XLIV Rule 1", "ORDERXLIVRULE1"),
                                               # Constitution articles
                                               ("Article 21", "ARTICLE21"), ("Art. 21a", "ARTICLE21A"),
-                                              ("अनुच्छेद 226", "ARTICLE226"), ("article 243ZH", "ARTICLE243ZH")])
+                                              ("अनुच्छेद 226", "ARTICLE226"), ("article 243ZH", "ARTICLE243ZH"),
+                                              # the Act's short form glued to the number (lawyer test K1)
+                                              ("BNS 303", "303"), ("IPC 420", "420"), ("B.N.S.S. 483", "483"),
+                                              ("BNSS section 483", "483"), ("CrPC s. 438", "438"),
+                                              ("SC/ST 3", "3"), ("IT 66D", "66D"), ("Sec. 303", "303")])
     def test_normalize_section(self, raw, expected):
         assert pv.normalize_section(raw) == expected
 
