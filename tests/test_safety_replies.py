@@ -89,6 +89,7 @@ def test_api_keeps_the_facts_sheet_as_it_was(client, monkeypatch):  # noqa: F811
     assert r.status_code == 200, r.text
     body = r.json()
     assert body["response"] == conversation.SUPPORT["en"]
+    assert body["support_reply"] is True and body["is_emergency"] is True     # still an emergency: never cached
     assert "end his life" not in str(body["case_facts"]) and body["facts_changes"] == []
     saved = client.get(f"/api/cases/{case}/facts", headers=h).json()
     assert "end his life" not in str(saved) and saved["items"][0]["text"] == "Client Savita Devi"

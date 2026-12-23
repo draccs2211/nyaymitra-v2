@@ -56,6 +56,8 @@ export interface QueryResponse {
   document_english: string | null;
   is_emergency: boolean;
   urgency_level: string;
+  /** the writer may harm themselves: the reply is the support text with the helpline, shown without the urgent banner */
+  support_reply?: boolean;
   human_approval_needed: boolean;
   source_status: Record<string, string>;
   missing_fields: string[];

@@ -33,7 +33,7 @@ export function AnswerView({ result, question }: { result: QueryResponse; questi
         {result.approval_status === "approved" && <span className="chip chip-ok">{t.statuses.approved}</span>}
       </div>
 
-      {result.is_emergency && (
+      {result.is_emergency && !result.support_reply && (
         <div className="alert alert-danger" role="alert">
           <strong>{t.emergency}{result.urgency_level ? ` (${result.urgency_level})` : ""}</strong>
         </div>

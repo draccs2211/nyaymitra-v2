@@ -214,6 +214,7 @@ class QueryResponse(BaseModel):
     document_english: Optional[str] = None
     is_emergency: bool
     urgency_level: str = ""                 # CRITICAL / HIGH / MEDIUM when is_emergency
+    support_reply: bool = False             # the writer may harm themselves: the reply is the support text only
     human_approval_needed: bool
     source_status: dict = {}                # per external source: ok / not_configured / unavailable / error
     missing_fields: List[str] = []          # facts the lawyer must fill into the draft
@@ -283,6 +284,7 @@ def _to_response(result: dict, session_id: str, response_time_ms: int) -> QueryR
         document_english=result.get("document_english"),
         is_emergency=result.get("is_emergency", False),
         urgency_level=result.get("urgency_level", ""),
+        support_reply=result.get("emergency_type") == "self_harm" and bool(result.get("writer_at_risk")),
         human_approval_needed=result.get("human_approval_needed", False),
         source_status=result.get("source_status", {}),
         missing_fields=result.get("draft_missing_fields", []),
