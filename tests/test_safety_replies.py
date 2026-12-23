@@ -11,6 +11,7 @@ from backend.agents.schemas import AnalysisLLMOutput, GuardianLLMOutput
 from backend.llm import Usage
 from backend.pipeline import build_graph, route_after_analysis, route_after_orchestrator, run_pipeline
 from backend.state import initial_state
+from tests.test_approval_api import client  # noqa: F401  (fixture)
 
 
 def no_call(*a, **kw):
@@ -69,6 +70,28 @@ async def test_pipeline_support_reply_runs_no_search(monkeypatch):
     r = await run_pipeline("I have lost everything in this court case, I want to end my life", "s", "u")
     assert r["final_response"] == conversation.SUPPORT["en"]
     assert r["is_emergency"] and not r["draft_document"] and r["approval_status"] == "not_required"
+
+
+def test_api_keeps_the_facts_sheet_as_it_was(client, monkeypatch):  # noqa: F811
+    # the facts agent runs on every message; on a support reply its change is not saved (session or case)
+    from backend.agents import facts
+    from backend.agents.schemas import FactsLLMOutput
+    reply = GuardianLLMOutput(is_emergency=True, emergency_type="self_harm", writer_at_risk=True)
+    monkeypatch.setattr(guardian, "classify_urgency", lambda q: (reply, Usage(50, 10)))
+    monkeypatch.setattr(facts, "update_facts", lambda prev, msg: (FactsLLMOutput(
+        summary="Client lost the case.", items=[{"category": "other", "text": "User says he wants to end his life"}],
+        changes=["Added the user's wish to end his life"]), Usage(40, 10)))
+    h = client.headers_for("associate")
+    case = client.post("/api/cases", json={"title": "T"}, headers=h).json()["id"]
+    sheet = {"summary": "Partition claim.", "items": [{"category": "parties", "text": "Client Savita Devi"}]}
+    assert client.put(f"/api/cases/{case}/facts", json=sheet, headers=h).status_code == 200
+    r = client.post("/api/query", json={"query": "I lost the case, I want to end my life", "case_id": case}, headers=h)
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["response"] == conversation.SUPPORT["en"]
+    assert "end his life" not in str(body["case_facts"]) and body["facts_changes"] == []
+    saved = client.get(f"/api/cases/{case}/facts", headers=h).json()
+    assert "end his life" not in str(saved) and saved["items"][0]["text"] == "Client Savita Devi"
 
 
 # ── K8: help with something unlawful ─────────────────────────────────────────

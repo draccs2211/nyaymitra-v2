@@ -605,6 +605,11 @@ async def process_query(
         logger.exception("Pipeline failed (user=%s session=%s)", current_user.id, session_id)
         raise HTTPException(status_code=500, detail="Internal error while processing the query")
 
+    # The writer spoke of ending their own life (support reply, K5): what the message says about them is not a
+    # fact of the matter, so the sheet stays as it was (it is saved on the case and read by every later step)
+    if result.get("emergency_type") == "self_harm" and result.get("writer_at_risk"):
+        result["case_facts"], result["facts_changes"] = previous_facts, []
+
     response_time = int((time.time() - start_time) * 1000)
     logger.info("Query completed", extra={
         "run_id": result.get("run_id"), "user_id": current_user.id, "latency_ms": response_time,
