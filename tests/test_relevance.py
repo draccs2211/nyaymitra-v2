@@ -262,6 +262,38 @@ class TestWithoutCohere:
         assert f"{relevance.UNRANKED_CANDIDATES}. [" in prompts[0] and f"{relevance.UNRANKED_CANDIDATES + 1}. [" not in prompts[0]
         assert "y" * (relevance.UNRANKED_CANDIDATE_CHARS + 1) not in prompts[0]
 
+    def test_a_small_expected_act_is_listed_whole_by_title(self):
+        """sma-en (answer eval 2026-12-17, Cohere off): SMA s.5, the notice of intended marriage, was in neither the
+        RRF list nor the Act's best chunks for "what is the first formal step?"."""
+        from backend.rag.hybrid_search import hybrid_rag
+        sma = "The Special Marriage Act, 1954"
+        query = "A Hindu woman and a Christian man want to marry without either converting. What is the first formal step?"
+        pool = hybrid_rag.search(query, None, unranked_top_k=relevance.UNRANKED_CHUNKS, acts=[sma])
+        shown, index = relevance.split_index(pool, relevance.UNRANKED_CANDIDATES)
+        assert len(shown) <= relevance.UNRANKED_CANDIDATES
+        listed = {(g[0]["metadata"]["act"], g[0]["metadata"]["section"]) for g in shown + index}
+        assert (sma, "5") in listed and all(a == sma for a, _ in {k for k in listed if k not in
+                                            {(g[0]["metadata"]["act"], g[0]["metadata"]["section"]) for g in shown}})
+        # a large Act is not listed whole (BNS: 358 sections)
+        assert hybrid_rag.act_index([BNS]) == [] and len(hybrid_rag.act_index([sma])) <= 60
+
+    def test_titles_after_the_list_and_chosen_by_number(self, llm):
+        prompts = llm(relevance, {"decides": [3], "helps": [1]})
+        plain = lambda d: {k: v for k, v in d.items() if k != "rerank_score"}              # noqa: E731
+        s5 = {**plain(sec(HSA, "5", "Notice text")), "source": "index"}
+        s5["metadata"]["topic"] = "Notice of intended marriage"
+        docs = [plain(sec(HSA, "4")), plain(sec(BNS, "1")), {**plain(sec(HSA, "4")), "id": "x", "source": "index"}, s5]
+        got = relevance.choose("q", "", docs)
+        assert [d["id"] for d in got.kept] == [f"{HSA}-5", f"{HSA}-4", "x"]
+        assert "BY TITLE ONLY" in prompts[0] and "3. [Hindu Succession Act, 1956 — Section 5] Notice of intended marriage" in prompts[0]
+        assert "Notice text" not in prompts[0]                    # title only
+        assert "4. " not in prompts[0].split("BY TITLE ONLY")[1]   # s.4 is in the list already
+
+    def test_no_title_list_when_cohere_ranked(self, llm):
+        prompts = llm(relevance, {"decides": [1], "helps": []})
+        relevance.choose("q", "", [sec(HSA, "6"), sec(BNS, "303")])
+        assert "BY TITLE ONLY" not in prompts[0]
+
     def test_match_without_scores(self):
         bns = {k: v for k, v in sec(BNS, "347").items() if k != "rerank_score"}
         tm = ["The Trade Marks Act, 1999"]

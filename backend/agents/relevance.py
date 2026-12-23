@@ -15,7 +15,7 @@ questions outside the library (best score 0.02-0.20) from the others (0.21-0.82)
 """
 import logging
 import re
-from typing import Dict, List, NamedTuple, Sequence
+from typing import Dict, List, NamedTuple, Sequence, Tuple
 
 from langsmith import traceable
 from openai import OpenAI
@@ -82,6 +82,23 @@ def _shown(group: List[dict], chars: int = MAX_CANDIDATE_CHARS) -> str:
             f"{' '.join((group[0].get('content') or '').split())[:chars]}")
 
 
+def _titled(group: List[dict]) -> str:
+    m = group[0].get("metadata") or {}
+    return f"[{source_label(m)}] {(m.get('topic') or '').strip()}"
+
+
+def split_index(docs: List[dict], cap: int) -> Tuple[List[List[dict]], List[List[dict]]]:
+    """(the first `cap` provisions of the list, the sections of a small expected Act that are not among them).
+    The second are shown by title only; only search without Cohere adds such an Act's sections (source "index"),
+    after the list and without the ones already in it, so a section of it past `cap` is shown by title too."""
+    groups = group_provisions(docs)
+    shown = [g for g in groups if any(d.get("source") != "index" for d in g)][:cap]
+    taken = {id(g) for g in shown}
+    whole = {(d.get("metadata") or {}).get("act") for d in docs if d.get("source") == "index"}
+    return shown, [g for g in groups if id(g) not in taken and _is_law(g[0])
+                   and (g[0].get("metadata") or {}).get("act") in whole]
+
+
 def is_ranked(docs: List[dict]) -> bool:
     return any(d.get("rerank_score") is not None for d in docs)
 
@@ -143,13 +160,17 @@ def choose(question: str, matter: str, docs: List[dict], named: Sequence[str] = 
     question describes as something else (lawyer test K1: "As BNS 303 is the section for murder ..."; s.303 is
     theft). `user_words`: the user's own question, the only text such a description may come from (the English
     rewrite can carry the model's guess). Without `named` the prompt is as before. Raises if the call fails."""
-    ranked = group_provisions(docs)[:MAX_CANDIDATES if is_ranked(docs) else UNRANKED_CANDIDATES]
+    ranked, index = split_index(docs, MAX_CANDIDATES if is_ranked(docs) else UNRANKED_CANDIDATES)
     chars = MAX_CANDIDATE_CHARS if is_ranked(docs) else UNRANKED_CANDIDATE_CHARS
     groups = [g for g in ranked if _is_law(g[0])]
     notes = dict(zip("ABCDEFGHIJKL", (g for g in ranked if not _is_law(g[0]))))
     user = (f"QUESTION:\n{question}\n\n" + (f"FACTS OF THE MATTER:\n{matter}\n\n" if matter else "")
-            + f"PROVISIONS FOUND:\n{candidates_text(groups, chars) or '(none)'}"
-            + ("\n\nBACKGROUND NOTES:\n" + "\n\n".join(f"{k}. {_shown(g, chars)}" for k, g in notes.items()) if notes else ""))
+            + f"PROVISIONS FOUND:\n{candidates_text(groups, chars) or '(none)'}")
+    if index:
+        user += ("\n\nTHE OTHER SECTIONS OF THESE ACTS, BY TITLE ONLY (choose by number like the provisions above):\n"
+                 + "\n".join(f"{i}. {_titled(g)}" for i, g in enumerate(index, len(groups) + 1)))
+        groups = groups + index
+    user += ("\n\nBACKGROUND NOTES:\n" + "\n\n".join(f"{k}. {_shown(g, chars)}" for k, g in notes.items()) if notes else "")
     if named:
         user += "\n\nPROVISIONS THE USER NAMES:\n" + "\n".join(f"{i}. {label}" for i, label in enumerate(named, 1))
     data, usage = chat_json(OpenAI, RELEVANCE_PROMPT + (NAMED_RULE if named else ""), user,

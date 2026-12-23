@@ -30,6 +30,10 @@ _TOKEN_RE = re.compile(r"[0-9a-z\u0900-\u097F]+")
 
 
 WITHIN_ACT_CHUNKS = 25      # chunks per expected Act added to the list when Cohere did not rank (search)
+# An expected Act with at most this many sections is also listed whole, by section title, when Cohere did not rank:
+# SMA s.5 (notice of intended marriage) was in neither the RRF list nor the Act's best 25 chunks for "what is the
+# first formal step?" (answer eval 2026-12-17); 16 of the 33 Acts have 60 sections or fewer
+INDEX_MAX_SECTIONS = 60
 
 
 def tokenize(text: str) -> List[str]:
@@ -255,6 +259,24 @@ class HybridRAG:
                     order[(act, s)] = (labels, i)
             self._neighbours = (first, order)
         return self._neighbours
+
+    def act_index(self, acts: List[str], max_sections: int = INDEX_MAX_SECTIONS) -> List[Dict]:
+        """
+        The first part of every section of each of `acts` that has at most `max_sections` sections, in Act order,
+        with source "index": the relevance check sees them by title only (schedules are left out).
+        """
+        first, order = self._section_order()
+        out: List[Dict] = []
+        for act in acts:
+            lists = list({id(labels): labels for (a, _), (labels, _) in order.items() if a == act}.values())
+            if not lists or sum(len(x) for x in lists) > max_sections:
+                continue
+            for labels in lists:
+                for label in labels:
+                    n = first[(act, label)]
+                    out.append({"id": n["id"], "content": n["content"], "metadata": dict(n["metadata"]),
+                                "source": "index"})
+        return out
 
     def neighbour_sections(self, docs: List[Dict], width: int = NEIGHBOUR_SECTIONS,
                            span: int = NEIGHBOUR_SPAN, span_top: int = NEIGHBOUR_SPAN_TOP) -> List[Dict]:
@@ -543,7 +565,11 @@ class HybridRAG:
             wide = fused[:unranked_top_k]
             seen = {d["id"] for d in wide}
             within = self.retrieve_within([query] + list(extra_queries or []), acts or [], WITHIN_ACT_CHUNKS)
-            return wide + [d for d in filter_by_jurisdiction(within, jurisdiction) if d["id"] not in seen]
+            listed = wide + [d for d in filter_by_jurisdiction(within, jurisdiction) if d["id"] not in seen]
+            # every section of a small expected Act, by title, after the list (relevance.choose shows those not in it)
+            ids = {d["id"] for d in listed}
+            return listed + [d for d in filter_by_jurisdiction(self.act_index(acts or []), jurisdiction)
+                             if d["id"] not in ids]
 
         if legal_domain and not was_reranked:
             filtered = [
