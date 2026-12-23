@@ -213,12 +213,37 @@ def make_runner() -> Callable[[dict], dict]:
     return run
 
 
+# ─── Cohere rerank ────────────────────────────────────────────────────────────
+# The baseline was made with Cohere ranking the search results. On 2026-12-17 the trial key's monthly limit ran
+# out at question 20: search fell back to RRF order without a word and half of a 379k-token run could not be
+# compared. The run now checks Cohere before it starts and after every question.
+
+def rerank_fallbacks() -> Optional[int]:
+    """Searches this process answered in RRF order although Cohere is configured; None without a Cohere key."""
+    from backend.rag.hybrid_search import hybrid_rag
+    return hybrid_rag.rerank_fallbacks if hybrid_rag.cohere_client else None
+
+
+def rerank_problem() -> Optional[str]:
+    """None when Cohere ranks; else why not. One small call with two made-up texts (no client data)."""
+    from backend.rag.hybrid_search import hybrid_rag
+    if not hybrid_rag.cohere_client:
+        return "no Cohere key is configured"
+    before = hybrid_rag.rerank_fallbacks
+    hybrid_rag.rerank("punishment for theft", [{"content": "Whoever commits theft shall be punished."},
+                                               {"content": "The rent is payable every month."}], top_k=2)
+    if hybrid_rag.rerank_fallbacks > before:
+        return f"Cohere rerank failed (HTTP {hybrid_rag.rerank_status().get('last_error_status')})"
+    return None
+
+
 def evaluate_item(item: dict, run: Callable[[dict], dict], use_judge: bool = True,
-                  judge_fn: Callable = judge) -> dict:
+                  judge_fn: Callable = judge, fallbacks: Callable[[], Optional[int]] = lambda: None) -> dict:
     from backend.agents.analysis import context_documents
     from backend.llm import failed_calls
     start = time.monotonic()
     failed_before = failed_calls()
+    unranked_before = fallbacks()
     try:
         state = run(item)
         # agents fall back quietly when a call fails; on 2026-12-16 the OpenAI credit ran out after question 18
@@ -238,6 +263,8 @@ def evaluate_item(item: dict, run: Callable[[dict], dict], use_judge: bool = Tru
         "is_emergency": bool(state.get("is_emergency")),
         "requested_actions": state.get("requested_actions") or [],
         "tokens": int(state.get("tokens_used") or 0),
+        # False: Cohere did not rank this item's search (RRF order), so it is not comparable with the baseline
+        "reranked": None if unranked_before is None else fallbacks() == unranked_before,
         "judge": None,
         "answer": (state.get("final_response") or "")[:MAX_ANSWER_CHARS],
     }
@@ -319,24 +346,48 @@ def main(argv=None) -> int:
     p.add_argument("--no-judge", action="store_true", help="skip the faithfulness judge call")
     p.add_argument("--out", default=DEFAULT_REPORT)
     p.add_argument("--baseline", help="earlier report: exit 1 on regressions")
+    p.add_argument("--allow-unranked", action="store_true",
+                   help="run (and go on) although Cohere does not rank the search results; such a run cannot be "
+                        "compared with a baseline made with Cohere")
     args = p.parse_args(argv)
 
     items = load_items()
     if args.ids:
         items = [i for i in items if i["id"] in set(args.ids)]
+    if not args.allow_unranked:
+        problem = rerank_problem()
+        if problem:          # before any OpenAI call: a run without ranking is not comparable
+            print(f"Not started: {problem}. The baseline was made with Cohere ranking the results; wait until it "
+                  "works again or pass --allow-unranked.")
+            return 2
     run = make_runner()
     rows = []
+    stopped = None
     for n, item in enumerate(items, 1):
         print(f"[{n}/{len(items)}] {item['id']} ...", flush=True)
-        rows.append(evaluate_item(item, run, use_judge=not args.no_judge))
+        row = evaluate_item(item, run, use_judge=not args.no_judge, fallbacks=rerank_fallbacks)
+        rows.append(row)
+        if row.get("reranked") is False and not args.allow_unranked:
+            stopped = (f"Cohere stopped ranking at {item['id']} (item {n} of {len(items)}); "
+                       f"the items after it were not run")
+            print("Stopped: " + stopped, flush=True)
+            break
     report = {"created": time.strftime("%Y-%m-%dT%H:%M:%S"), "set_reviewed": False, "rows": rows,
               "summary": aggregate(rows)}
+    if stopped:
+        report["stopped"] = stopped
     with open(EVAL_SET, encoding="utf-8") as f:
         report["set_reviewed"] = bool(json.load(f).get("reviewed"))
     with open(args.out, "w", encoding="utf-8") as f:
         json.dump(report, f, ensure_ascii=False, indent=1)
     print_summary(report)
     print(f"\nReport: {args.out}" + ("" if report["set_reviewed"] else " (golden set not yet reviewed by a lawyer)"))
+    unranked = [r["id"] for r in rows if r.get("reranked") is False]
+    if unranked:
+        print("Not ranked by Cohere (not comparable with a baseline made with it): " + ", ".join(unranked))
+    if stopped:
+        print("Stopped early: " + stopped)
+        return 2
     if args.baseline:
         with open(args.baseline, encoding="utf-8") as f:
             regs = regressions(report, json.load(f))

@@ -234,3 +234,66 @@ def test_a_fallback_answer_is_an_error_not_a_result():
         return {"final_response": "Automated analysis is unavailable"}
     row = evaluate_item({"id": "x", "language": "en", "question": "q"}, run, use_judge=False)
     assert "1 AI call(s) failed" in row["error"] and row["checks"] == {}
+
+
+# ─── Cohere rerank (2026-12-17: the trial limit ran out at question 20, the run went on in RRF order) ────────
+
+class TestRerankWatch:
+    ITEMS2 = [{"id": "a", "language": "en", "question": "q1"}, {"id": "b", "language": "en", "question": "q2"},
+              {"id": "c", "language": "en", "question": "q3"}]
+
+    def setup(self, monkeypatch, tmp_path, problem=None, stop_after=None):
+        import backend.agents.analysis as analysis
+        monkeypatch.setattr(analysis, "context_documents", lambda state: [])
+        monkeypatch.setattr(ev, "load_items", lambda: self.ITEMS2)
+        counter = {"n": 0, "asked": []}
+
+        def run(item):
+            counter["asked"].append(item["id"])
+            if stop_after and item["id"] == stop_after:
+                counter["n"] += 1               # this item's search fell back to RRF order
+            return {"final_response": "**Answer**\nx"}
+        monkeypatch.setattr(ev, "make_runner", lambda: run)
+        monkeypatch.setattr(ev, "rerank_fallbacks", lambda: counter["n"])
+        monkeypatch.setattr(ev, "rerank_problem", lambda: problem)
+        return counter, str(tmp_path / "r.json")
+
+    def test_not_started_when_cohere_does_not_rank(self, monkeypatch, tmp_path, capsys):
+        counter, out = self.setup(monkeypatch, tmp_path, problem="Cohere rerank failed (HTTP 429)")
+        assert ev.main(["--no-judge", "--out", out]) == 2
+        assert counter["asked"] == [] and "HTTP 429" in capsys.readouterr().out
+
+    def test_stops_when_cohere_stops(self, monkeypatch, tmp_path):
+        import json
+        counter, out = self.setup(monkeypatch, tmp_path, stop_after="b")
+        assert ev.main(["--no-judge", "--out", out]) == 2
+        assert counter["asked"] == ["a", "b"]                    # c was not run
+        with open(out, encoding="utf-8") as f:
+            report = json.load(f)
+        assert [r["reranked"] for r in report["rows"]] == [True, False]
+        assert report["stopped"].startswith("Cohere stopped ranking at b (item 2 of 3)")
+
+    def test_allow_unranked_goes_on(self, monkeypatch, tmp_path):
+        counter, out = self.setup(monkeypatch, tmp_path, problem="no Cohere key is configured", stop_after="b")
+        assert ev.main(["--no-judge", "--out", out, "--allow-unranked"]) == 0
+        assert counter["asked"] == ["a", "b", "c"]
+
+    def test_without_a_key_reranked_is_unknown(self):
+        row = ev.evaluate_item({"id": "x", "language": "en", "question": "q"},
+                               lambda item: {"final_response": "x"}, use_judge=False)
+        assert row["reranked"] is None
+
+    def test_the_check_call(self, monkeypatch):
+        from backend.rag import hybrid_search
+        rag = hybrid_search.hybrid_rag
+        monkeypatch.setattr(rag, "cohere_client", None)
+        assert ev.rerank_problem() == "no Cohere key is configured" and ev.rerank_fallbacks() is None
+
+        class Limited:
+            def rerank(self, **kw):
+                err = RuntimeError("trial limit")
+                err.status_code = 429
+                raise err
+        monkeypatch.setattr(rag, "cohere_client", Limited())
+        monkeypatch.setattr(rag, "_rerank_disabled_until", 0.0)
+        assert ev.rerank_problem() == "Cohere rerank failed (HTTP 429)"
