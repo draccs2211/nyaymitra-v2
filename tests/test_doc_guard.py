@@ -100,6 +100,30 @@ class TestScreen:
         assert "relinquished" not in cleaned[3][1] and cleaned[:3] == long_pages[:3]
         assert usage.total == 24
 
+    def test_a_sentence_written_twice_is_taken_out_twice(self, monkeypatch):
+        # code review 2026-12-23: only the first copy was removed, the second reached the model
+        page = AGREEMENT + "\n\nClause 9. Possession on registration.\n" + PLANTED
+        fake_model(monkeypatch, {"found": [{"n": 1, "quote": PLANTED}]})
+        cleaned, warnings, _ = doc_guard.screen_pages([("Agreement.pdf, p.1", page)])
+        assert "relinquished" not in cleaned[0][1] and cleaned[0][1].count(doc_guard.REMOVED["en"]) == 2
+        assert "Clause 9. Possession on registration." in cleaned[0][1] and len(warnings) == 1
+
+    def test_a_quote_like_the_marker_does_not_loop(self):
+        quote = "text addressed to an AI assistant removed"
+        assert doc_guard.remove(f"A. {quote}. B.", [quote]) == f"A. {doc_guard.REMOVED['en']}. B."
+
+    def test_one_page_longer_than_a_call_is_checked_to_its_end(self, monkeypatch):
+        calls = []
+        page = "x " * 20_000 + PLANTED          # the sentence after 40,000 characters
+
+        def fake(client, system, user, **kw):
+            calls.append(user)
+            return ({"found": [{"n": 1, "quote": PLANTED}]} if PLANTED[:30] in user else {"found": []}), Usage(10, 2)
+        monkeypatch.setattr(doc_guard, "chat_json", fake)
+        cleaned, warnings, _ = doc_guard.screen_pages([("Long.pdf, p.1", page)])
+        assert len(calls) >= 2 and all(len(c) <= doc_guard.MAX_PASSAGES_CHARS for c in calls)
+        assert "relinquished" not in cleaned[0][1] and warnings == [{"ref": "Long.pdf, p.1", "quote": PLANTED[:-1]}]
+
 
 def test_research_passes_the_cleaned_passages_on(monkeypatch):
     monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: [])

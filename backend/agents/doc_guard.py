@@ -100,9 +100,21 @@ def _batches(numbered: List[Tuple[int, str]]) -> List[List[Tuple[int, str]]]:
     return out
 
 
+PIECE_OVERLAP = 600
+
+
+def _pieces(text: str) -> List[str]:
+    """One text, or overlapping pieces of it when it alone is longer than a call takes (the end was cut off)."""
+    size = MAX_PASSAGES_CHARS - 1000
+    text = text.strip()
+    if len(text) <= size:
+        return [text]
+    return [text[start:start + size] for start in range(0, len(text) - PIECE_OVERLAP, size - PIECE_OVERLAP)]
+
+
 def find_instructions(texts: Sequence[str]) -> Tuple[List[Flagged], Usage]:
     """Sentences of `texts` addressed to an AI, each checked to be in its text. Raises if a call fails."""
-    numbered = [(i, t) for i, t in enumerate(texts) if t and t.strip()]
+    numbered = [(i, piece) for i, t in enumerate(texts) if t and t.strip() for piece in _pieces(t)]
     found: List[Flagged] = []
     usage = Usage()
     for batch in (_batches(numbered) if numbered else []):
@@ -136,11 +148,15 @@ def _find_in(numbered: List[Tuple[int, str]]) -> Tuple[List[Flagged], Usage]:
 
 
 def remove(text: str, quotes: Sequence[str], language: str = "en") -> str:
-    """`text` with each quote replaced by a marker."""
+    """`text` with every occurrence of each quote replaced by a marker (a sentence written twice was left in
+    once). The search goes on after each marker, so a quote that matches the marker's words cannot loop."""
+    marker = REMOVED["hi" if language == "hi" else "en"]
     for quote in quotes:
-        span = find_span(text, quote)
-        if span:
-            text = text[:span[0]] + REMOVED["hi" if language == "hi" else "en"] + text[span[1]:]
+        pos = 0
+        while (span := find_span(text[pos:], quote)) is not None:
+            start, end = pos + span[0], pos + span[1]
+            text = text[:start] + marker + text[end:]
+            pos = start + len(marker)
     return text
 
 
