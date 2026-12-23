@@ -363,6 +363,10 @@ class TestCitedProvisionAnswered:
         assert analysis.cited_not_answered(AnalysisLLMOutput(**self.MURDER), [self.S303]) == [self.S303]
         # "1303" or "303A" is not s.303
         assert analysis.cited_not_answered(AnalysisLLMOutput(answer="s.1303 and s.303A"), [self.S303]) == [self.S303]
+        # "s.303", "Sec.303", "S.303(2)" name it (they got a retry and a review flag before)
+        for written in ("Under BNS s.303, theft ...", "Sec.303 of BNS", "S.303(2): up to three years"):
+            assert analysis.cited_not_answered(AnalysisLLMOutput(answer=written), [self.S303]) == [], written
+        assert analysis.cited_not_answered(AnalysisLLMOutput(answer="a rate of 1.303 per cent"), [self.S303]) == [self.S303]
 
     def test_one_retry_names_the_provision_and_its_title(self, llm):
         prompts = llm(analysis, self.MURDER, self.THEFT)

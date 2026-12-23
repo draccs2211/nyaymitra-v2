@@ -560,7 +560,8 @@ def cited_not_answered(result: AnalysisLLMOutput, cited: Sequence[dict]) -> list
         act, section, number, _ = _cited_label(doc)
         if not number or not re.fullmatch(r"\d{1,4}[A-Z]{0,3}(\(\w+\))*", number, re.I):
             continue                     # CPC Orders/Rules, Schedules: not checked by number
-        if not re.search(rf"(?<![\w/.]){re.escape(number)}(?![\w])", text, re.I):
+        # "s.303" / "Sec.303" name it too; "1.303" (a decimal) does not
+        if not re.search(rf"(?<![\w/])(?<!\d\.){re.escape(number)}(?![\w])", text, re.I):
             missed.append(doc)
     return missed
 
