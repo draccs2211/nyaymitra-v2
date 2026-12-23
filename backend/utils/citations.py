@@ -53,7 +53,7 @@ def find_unverified_citations(texts: Iterable[str], allowed_context: str) -> Lis
 # the number (at most 3 digits, so "BNS 2023" is a year, not a section).
 _SHORT_CITE_RE = re.compile(
     r"(?<![\w./&])((?=[A-Za-z./&]*[A-Z][A-Za-z./&]*[A-Z])[A-Za-z][A-Za-z./&]{1,9})"
-    r"[ \t]+(?:(?i:section|sec\.|s\.)[ \t]*)?(\d{1,3}[A-Z]?)(?![\d\w])")
+    r"[ \t]+(?:(?i:section|sec\.|s\.)[ \t]*)?(\d{1,3}[A-Z]?)(?![\d\w])(?!/\d)")   # "FIR 245/2025" is a case number
 _SOURCE_LINE_RE = re.compile(r"^Source: (.+?)\.$", re.MULTILINE)
 
 
@@ -61,10 +61,17 @@ def _short_letters(form: str) -> str:
     return re.sub(r"[^a-z]", "", form.lower())
 
 
+# Short forms in use that are not the title's initials: the Codes are named as "Criminal/Civil Procedure Code"
+_CONVENTIONAL_SHORT_FORMS = {"code of criminal procedure": {"crpc"}, "code of civil procedure": {"cpc"}}
+
+
 def _act_short_forms(act: str) -> Set[str]:
-    """"The Bharatiya Nyaya Sanhita, 2023" -> {"bns"}; "The Indian Penal Code, 1860" -> {"ip", "ipc"}."""
+    """"The Bharatiya Nyaya Sanhita, 2023" -> {"bns"}; "The Indian Penal Code, 1860" -> {"ip", "ipc"};
+    "The Code of Criminal Procedure, 1973" also "crpc" (a review found "CrPC 438" flagged with s.438 in its source)."""
     with_code = [w for w in _words(act) if not w.isdigit() and w not in {"act", "the"}]
-    return _initials(act) | {"".join(w[0] for w in with_code)} - {""}
+    name = " ".join(w for w in _words(act) if not w.isdigit() and w != "the")
+    conventional = {f for title, forms in _CONVENTIONAL_SHORT_FORMS.items() if name.startswith(title) for f in forms}
+    return _initials(act) | {"".join(w[0] for w in with_code)} | conventional - {""}
 
 
 def _numbers_by_act(allowed_context: str) -> dict:

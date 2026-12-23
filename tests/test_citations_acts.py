@@ -246,6 +246,23 @@ def test_short_form_citations(answer, flagged):
     assert find_unverified_citations([answer], SHORT_CTX) == flagged
 
 
+CRPC_CTX = ("Source: The Code of Criminal Procedure, 1973.\nThe Code of Criminal Procedure, 1973 — Section 438: "
+            "Direction for grant of bail to person apprehending arrest\n" + SHORT_CTX +
+            "\nSource: The Code of Civil Procedure, 1908.\nThe Code of Civil Procedure, 1908 — Section 9: Courts to try all civil suits")
+
+
+@pytest.mark.parametrize("answer,flagged", [
+    # code review 2026-12-23: "CrPC 438" was flagged with s.438 in its own source (CrPC is not the title's initials)
+    ("Under CrPC 438 (now BNSS 483) ...", []),
+    ("Cr.P.C. 438 and CPC 9 ...", []),
+    ("CrPC 439 gave the same power.", ["CrPC 439"]),                   # the CrPC source has no s.439
+    ("FIR 303/2025 was lodged at Kotwali.", []),                         # a case number, not BNS 303
+])
+def test_conventional_short_forms(answer, flagged):
+    from backend.utils.citations import find_unverified_short_forms
+    assert find_unverified_short_forms([answer], CRPC_CTX) == flagged
+
+
 def test_short_forms_without_source_acts_are_not_checked():
     from backend.utils.citations import find_unverified_citations
     assert find_unverified_citations(["Under BNS 483 ..."], "Section 483 of some text") == []
