@@ -141,6 +141,39 @@ version of the code does not run on a newer schema.
 Drafts awaiting review survive restarts (`CHECKPOINTER=postgres`). Questions running during a restart
 fail and must be asked again; update outside office hours.
 
+### Moving to another server
+
+For example from a trial server to an Always Free ARM one. The data moves as one backup; the search
+index is rebuilt. Users see a short outage (from step 1 until DNS points at the new server).
+
+1. **New server:** sections 1 and 4's first command only. Use the same commit as the old server
+   (`git checkout <commit>`) and the **old server's `.env`**, unchanged: the backups need
+   `BACKUP_PASSPHRASE`, the case files `FILE_ENCRYPTION_KEY`, and the same `SECRET_KEY` keeps users
+   signed in. On Oracle Cloud open 80 and 443 in the subnet's security list and in the server's own
+   firewall (`iptables`), as for the first server. The first build on a 1-CPU ARM server is slower
+   than on a laptop. Then `docker compose stop api scheduler`.
+2. **Old server, final backup** (no one can write after it):
+   ```bash
+   docker compose stop api scheduler
+   docker compose exec backup backup.sh                 # prints: backup <stamp> OK
+   sudo chown "$USER" backups/*-<stamp>.*              # the backup files are root's, mode 600
+   ```
+3. **Copy both files of that stamp** to the new server's `nyaymitra/backups/` (e.g. `scp` to your
+   computer, then to the new server). They are encrypted; keep them off shared folders anyway.
+4. **New server, restore that stamp by name, not `latest`:** the backup service made a backup of the
+   new, empty database when it started, and `latest` would restore that one.
+   ```bash
+   docker compose run --rm backup restore.sh <stamp>
+   docker compose start api scheduler
+   docker compose exec api python -m backend.data_loader     # search index (~15 min; not in backups)
+   docker compose restart api
+   docker compose exec api python -m backend.maintenance preflight
+   ```
+5. **DNS:** point the domain at the new server's IP (DuckDNS: update the IP on duckdns.org). Caddy gets
+   the certificate once the name resolves to the new server. Then `smoke_check` from your computer,
+   sign in and open a case with files.
+6. Keep the old server (stopped) until the new one has run for a few days, then delete it.
+
 ## 7. Monitoring
 
 - **Uptime:** point an external uptime monitor at `https://app.example.in/health` (any service;
@@ -162,7 +195,7 @@ fail and must be asked again; update outside office hours.
 | `SECRET_KEY` may have leaked | Put a new one in `.env`, `docker compose up -d api`: every session ends and everyone signs in again. |
 | `OPENAI_API_KEY` leaked | Revoke it at OpenAI, put the new key in `.env`, `docker compose up -d api`. |
 | `FILE_ENCRYPTION_KEY` leaked | Put a new key first and the old one after a comma (`new,old`) and restart; new files use the new key, older files stay readable with the old one. Keep the old key until those files are deleted. |
-| Server lost | New server (sections 1-4 with the saved `.env`), copy the latest backups into `./backups`, restore (section 5), point DNS at the new server. |
+| Server lost | New server (sections 1-4 with the saved `.env`), copy the latest backups into `./backups`, restore them by their stamp, not `latest` (see "Moving to another server"), point DNS at the new server. |
 | Personal-data breach | As the privacy policy (section 7) promises: inform the affected firms without delay and help them notify the Data Protection Board of India and the people affected. The lawyer reviewing the policy should confirm these steps before go-live. |
 
 ## 9. Before the first real client
