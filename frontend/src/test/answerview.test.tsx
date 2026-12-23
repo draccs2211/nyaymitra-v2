@@ -11,9 +11,10 @@ const base = {
 } as unknown as QueryResponse;
 
 describe("AnswerView urgent banner", () => {
-  it("is shown for an urgent matter", () => {
+  it("is shown for an urgent matter, with the area of law", () => {
     render(<AnswerView result={base} />);
     expect(screen.getByText("Urgent matter (CRITICAL)")).toBeTruthy();
+    expect(screen.getByText(/^Area:/)).toBeTruthy();
   });
 
   it("is not shown above the support reply to someone who may harm themselves", () => {
@@ -21,6 +22,7 @@ describe("AnswerView urgent banner", () => {
       response: "I'm sorry you are going through this.\n\nPlease talk to someone now:\n- Tele-MANAS: call 14416." };
     render(<AnswerView result={support} />);
     expect(screen.queryByText(/Urgent matter/)).toBeNull();
+    expect(screen.queryByText(/^Area:/)).toBeNull();
     expect(screen.getByText(/14416/)).toBeTruthy();
   });
 });

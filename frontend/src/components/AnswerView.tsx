@@ -27,11 +27,13 @@ export function AnswerView({ result, question }: { result: QueryResponse; questi
           <p>{question}</p>
         </header>
       )}
-      <div className="chips">
-        <span className="chip">{t.area}: {t.domains[result.legal_domain || "general"] ?? humanize(result.legal_domain)}</span>
-        {result.approval_status === "pending" && <span className="chip chip-amber">{t.statuses.pending}</span>}
-        {result.approval_status === "approved" && <span className="chip chip-ok">{t.statuses.approved}</span>}
-      </div>
+      {!result.support_reply && (
+        <div className="chips">
+          <span className="chip">{t.area}: {t.domains[result.legal_domain || "general"] ?? humanize(result.legal_domain)}</span>
+          {result.approval_status === "pending" && <span className="chip chip-amber">{t.statuses.pending}</span>}
+          {result.approval_status === "approved" && <span className="chip chip-ok">{t.statuses.approved}</span>}
+        </div>
+      )}
 
       {result.is_emergency && !result.support_reply && (
         <div className="alert alert-danger" role="alert">
