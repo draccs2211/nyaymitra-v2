@@ -66,6 +66,8 @@ def test_required_secrets_have_no_defaults():
 @pytest.mark.parametrize("needle", [
     "Strict-Transport-Security", "default-src 'self'", "frame-ancestors 'none'", "object-src 'none'",
     'X-Content-Type-Options "nosniff"', 'X-Frame-Options "DENY"', "-Server", "try_files {path} /index.html",
+    # the "Speak" button needs the microphone on this site only; camera and others stay off
+    "camera=()", "microphone=(self)", "geolocation=()",
 ])
 def test_caddy_security_headers_and_spa(needle):
     assert needle in CADDY

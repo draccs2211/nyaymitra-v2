@@ -3,6 +3,7 @@ import { Link, useSearchParams } from "react-router-dom";
 import { AnswerView, SourcesPanel } from "../components/AnswerView";
 import { AttachmentList, FILE_ACCEPT, useAttachments } from "../components/Attachments";
 import { DraftPanel } from "../components/DraftPanel";
+import { VoiceInput } from "../components/VoiceInput";
 import { EMPTY_FACTS, FactsPanel, toFacts } from "../components/FactsPanel";
 import { Progress } from "../components/Progress";
 import { api, ApiError, type CaseFacts, type CaseRow, type QueryResponse } from "../lib/api";
@@ -265,6 +266,7 @@ export function Workspace() {
                 onChange={(e) => { void files.add(Array.from(e.target.files ?? [])); e.target.value = ""; }} />
               <button type="button" className="btn-secondary btn-compact btn-attach" title={t.attachHint}
                 disabled={busy} onClick={() => fileRef.current?.click()}><ClipIcon />{t.attach}</button>
+              <VoiceInput onText={setQuery} disabled={busy} maxLength={4000} />
               <label className="pill-select">
                 <span>{t.state}</span>
                 <select value={jurisdiction} onChange={(e) => setJurisdiction(e.target.value)}>
