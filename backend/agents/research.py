@@ -69,9 +69,33 @@ def _kanoon_words(text: str) -> str:
     return " ".join(_KANOON_SYNTAX.sub(" ", text or "").split())
 
 
-# Judgments (SC, HCs, district courts) and tribunals only: without it Indian Kanoon also returns
-# sections of Acts and Constitution articles, which are not case law (live check 2026-12-09)
-KANOON_DOCTYPES = "judgments,tribunals"
+# Courts searched (Indian Kanoon `doctypes:` values, API documentation read 2026-12-24; comma-separated
+# values are allowed). Without a filter Indian Kanoon also returns sections of Acts and Constitution
+# articles, which are not case law (live check 2026-12-09). Owner's choice 2026-12-24: the Supreme
+# Court, the High Court of the state the lawyer chose (all High Courts for central law only) and the
+# tribunals (consumer commissions are tribunals there); district courts are left out.
+KANOON_DOCTYPES = "supremecourt,highcourts,tribunals"
+HIGH_COURT_DOCTYPES = {
+    "IN-UP": "allahabad,lucknow",            # Allahabad High Court and its Lucknow bench
+    "IN-DL": "delhi",
+    "IN-MH": "bombay",
+    "IN-KA": "karnataka",
+    "IN-TN": "chennai",                      # Madras High Court
+    "IN-WB": "kolkata,kolkata_app",          # Calcutta High Court (original and appellate side)
+    "IN-GJ": "gujarat",
+    "IN-RJ": "rajasthan,jodhpur",            # Rajasthan High Court (Jaipur bench, Jodhpur seat)
+    "IN-MP": "madhyapradesh",
+    "IN-BR": "patna",
+    "IN-HR": "punjab",                       # Punjab and Haryana High Court
+    "IN-PB": "punjab",
+    "IN-KL": "kerala",
+}
+
+
+def case_law_doctypes(jurisdiction: str) -> str:
+    """The courts searched for a question: the state's High Court when the lawyer chose a state."""
+    high_court = HIGH_COURT_DOCTYPES.get((jurisdiction or "").upper())
+    return f"supremecourt,{high_court},tribunals" if high_court else KANOON_DOCTYPES
 
 
 def case_law_query(state: NyayMitraState) -> str:
@@ -116,19 +140,19 @@ def case_law_status() -> Dict[str, str]:
     return {"state": state, **{k: v for k, v in _case_law_last.items() if k != "last_error"}}
 
 
-async def _search_case_law(query: str) -> Tuple[List[dict], str]:
-    cases, status = await _search_case_law_once(query)
+async def _search_case_law(query: str, doctypes: str = KANOON_DOCTYPES) -> Tuple[List[dict], str]:
+    cases, status = await _search_case_law_once(query, doctypes)
     _note_case_law(status)
     return cases, status
 
 
-async def _search_case_law_once(query: str) -> Tuple[List[dict], str]:
+async def _search_case_law_once(query: str, doctypes: str = KANOON_DOCTYPES) -> Tuple[List[dict], str]:
     if not query:
         return [], "skipped"
     try:
         # no retry: every Indian Kanoon search is billed, and a timed-out search may still be charged
         data = await call_tool("indiankanoon", "search_case_laws",
-                               {"query": query, "court": KANOON_DOCTYPES, "max_results": MAX_KANOON_RESULTS},
+                               {"query": query, "court": doctypes, "max_results": MAX_KANOON_RESULTS},
                                retries=0)
     except MCPCallError as e:
         logger.warning(f"Indian Kanoon unavailable: {e}")
@@ -183,9 +207,9 @@ def _combine(statuses: List[str]) -> str:
     return "ok"
 
 
-async def _gather_mcp(kanoon_query: str, sections: List[str]):
+async def _gather_mcp(kanoon_query: str, sections: List[str], doctypes: str = KANOON_DOCTYPES):
     return await asyncio.gather(
-        _search_case_law(kanoon_query),
+        _search_case_law(kanoon_query, doctypes),
         *[_lookup_ipc(s) for s in sections],
     )
 
@@ -300,7 +324,8 @@ def research_agent(state: NyayMitraState) -> dict:
                                      hybrid_rag.corpus_docs(), exclude=cited)
     sections = ipc_sections_to_lookup(query, rag_results)
 
-    (kanoon_cases, kanoon_status), *ipc_lookups = run_sync(_gather_mcp(case_law_query(state), sections))
+    (kanoon_cases, kanoon_status), *ipc_lookups = run_sync(_gather_mcp(
+        case_law_query(state), sections, case_law_doctypes(state.get("jurisdiction") or "IN")))
     mcp_sections = [doc for doc, _ in ipc_lookups if doc]
 
     # Statutory references: corpus IPC docs from this search + MCP IPC->BNS mappings

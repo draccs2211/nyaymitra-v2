@@ -66,7 +66,15 @@ class TestCaseLaw:
                                            for i in range(5)]
         out = case_law_links(cases)
         assert [c["title"] for c in out] == ["C0", "C1", "C2"]
-        assert set(out[0]) == {"title", "court", "date", "url"}
+        assert set(out[0]) == {"title", "court", "date", "url", "snippet"}
+
+    def test_snippet_whitespace_and_length(self):
+        from backend.agents.verification import MAX_SNIPPET_CHARS
+        long = {"title": "A v B", "url": "https://indiankanoon.org/doc/1/", "snippet": "  refund   of\n deposit " + "word " * 200}
+        out = case_law_links([long, {"title": "C v D", "url": "https://indiankanoon.org/doc/2/"}])
+        assert out[0]["snippet"].startswith("refund of deposit word") and out[0]["snippet"].endswith(" …")
+        assert len(out[0]["snippet"]) <= MAX_SNIPPET_CHARS + 2
+        assert out[1]["snippet"] == ""
 
     def test_not_in_sources_or_answer_text(self):
         from backend.agents.verification import verification_agent
@@ -133,4 +141,4 @@ def test_api_response_carries_case_law():
         {"title": "A v B", "court": "Supreme Court", "date": "2020-01-01",
          "url": "https://indiankanoon.org/doc/1/", "snippet": "headline"}]}, "s", 0)
     assert res.case_law == [{"title": "A v B", "court": "Supreme Court", "date": "2020-01-01",
-                             "url": "https://indiankanoon.org/doc/1/"}]
+                             "url": "https://indiankanoon.org/doc/1/", "snippet": "headline"}]

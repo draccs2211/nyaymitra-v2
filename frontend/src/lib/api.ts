@@ -97,6 +97,8 @@ export interface CaseLaw {
   court: string;
   date: string;
   url: string;
+  /** Indian Kanoon's search headline: the words that matched, not what the court held */
+  snippet?: string;
 }
 
 export interface QueryRequest {

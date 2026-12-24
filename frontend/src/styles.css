@@ -385,6 +385,7 @@ html[lang="hi"] .answer-h { letter-spacing: 0; font-size: 14px; }
 .source-excerpt { margin: 2px 0; padding-left: 10px; border-left: 3px solid var(--gold); font-size: 13px; color: inherit; }
 
 .case-law { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
+.case-law-snippet { margin: 4px 0 0; padding-left: 10px; border-left: 3px solid var(--line); }
 /* Indian Kanoon logo: never scaled (API terms) */
 .ik-logo img { display: block; max-width: none; width: auto; height: auto; }
 

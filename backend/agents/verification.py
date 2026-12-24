@@ -77,6 +77,7 @@ MAX_SOURCES = 8
 
 
 MAX_CASE_LAW = 3
+MAX_SNIPPET_CHARS = 300
 
 
 def case_law_links(kanoon_cases: List[Dict]) -> List[Dict[str, str]]:
@@ -86,7 +87,12 @@ def case_law_links(kanoon_cases: List[Dict]) -> List[Dict[str, str]]:
     links = []
     for case in kanoon_cases:
         if case.get("url") and len(links) < MAX_CASE_LAW:
-            links.append({k: str(case.get(k) or "") for k in ("title", "court", "date", "url")})
+            link = {k: str(case.get(k) or "") for k in ("title", "court", "date", "url")}
+            # Indian Kanoon's search headline: the words that matched, shown as such (not what the court held)
+            snippet = " ".join(str(case.get("snippet") or "").split())
+            link["snippet"] = snippet if len(snippet) <= MAX_SNIPPET_CHARS else \
+                snippet[:MAX_SNIPPET_CHARS].rsplit(" ", 1)[0] + " …"
+            links.append(link)
     return links
 
 

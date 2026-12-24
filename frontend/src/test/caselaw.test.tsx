@@ -20,6 +20,13 @@ describe("Indian Kanoon case law (API terms: their logo on top of their results)
     expect(section.firstElementChild?.className).toBe("ik-logo");
   });
 
+  it("shows the court, date and the search's matched words, marked as not the holding", () => {
+    render(<CaseLawList cases={[{ ...CASES[0], snippet: "refund of the security deposit" }]} />);
+    expect(screen.getByText(/Supreme Court of India, 2020-01-01/)).toBeTruthy();
+    const snippet = screen.getByText("refund of the security deposit", { exact: false });
+    expect(snippet.textContent).toBe("Matched in the search (not what the court held): refund of the security deposit");
+  });
+
   it("shows nothing (and no logo) without case law", () => {
     const { container } = render(<CaseLawList cases={[]} />);
     expect(container.innerHTML).toBe("");

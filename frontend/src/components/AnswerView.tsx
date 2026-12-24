@@ -92,9 +92,14 @@ export function CaseLawList({ cases }: { cases: CaseLaw[] }) {
       <p className="label-strong">{t.caseLaw}</p>
       <ul className="source-list">
         {cases.map((c) => (
-          <li key={c.url}>
+          <li key={c.url} className="case-law-item">
             <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title || c.url}</a>
             {(c.court || c.date) && <span className="muted small"> · {[c.court, c.date].filter(Boolean).join(", ")}</span>}
+            {c.snippet && (
+              <p className="case-law-snippet small">
+                <span className="muted">{t.caseLawSnippet}: </span>{c.snippet}
+              </p>
+            )}
           </li>
         ))}
       </ul>

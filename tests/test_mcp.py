@@ -184,6 +184,40 @@ class TestResearchAgent:
         assert out["source_status"]["legal_reference"] == "skipped"
 
 
+class TestCaseLawCourts:
+    """Supreme Court + the chosen state's High Court + tribunals (owner's choice 2026-12-24)."""
+
+    def _courts(self, research, monkeypatch, jurisdiction):
+        sent = []
+
+        async def fake(server, tool, args=None, **kw):
+            if server == "indiankanoon":
+                sent.append(args["court"])
+                return {"status": "success", "results": []}
+            return {"status": "not_found"}
+        monkeypatch.setattr(research, "call_tool", fake)
+        research.research_agent(make_state(user_query="deposit", search_terms_en="security deposit",
+                                           jurisdiction=jurisdiction))
+        return sent
+
+    def test_state_high_court(self, research, monkeypatch):
+        assert self._courts(research, monkeypatch, "IN-UP") == ["supremecourt,allahabad,lucknow,tribunals"]
+        assert self._courts(research, monkeypatch, "IN-TN") == ["supremecourt,chennai,tribunals"]
+
+    def test_central_law_all_high_courts(self, research, monkeypatch):
+        assert self._courts(research, monkeypatch, "IN") == ["supremecourt,highcourts,tribunals"]
+
+    def test_every_state_offered_has_its_high_court(self, research):
+        import re
+        offered = re.findall(r'code: "(IN-[A-Z]{2})"', open("frontend/src/lib/jurisdictions.ts", encoding="utf-8").read())
+        assert offered and set(offered) == set(research.HIGH_COURT_DOCTYPES)
+        # only values the Indian Kanoon API documentation lists (read 2026-12-24)
+        documented = {"allahabad", "lucknow", "delhi", "bombay", "karnataka", "chennai", "kolkata", "kolkata_app",
+                      "gujarat", "rajasthan", "jodhpur", "madhyapradesh", "patna", "punjab", "kerala"}
+        used = {v for courts in research.HIGH_COURT_DOCTYPES.values() for v in courts.split(",")}
+        assert used <= documented
+
+
 class TestCaseLawQueryMinimisation:
     """Indian Kanoon gets the statutory terms / English rewrite, never the client's own words."""
 
@@ -226,7 +260,7 @@ class TestCaseLawQueryMinimisation:
             return {"status": "not_found"}
         monkeypatch.setattr(research, "call_tool", fake)
         out = research.research_agent(make_state(user_query="x", search_terms_en="security deposit"))
-        assert seen["args"]["court"] == "judgments,tribunals"    # no Act sections / Constitution articles
+        assert seen["args"]["court"] == "supremecourt,highcourts,tribunals"   # no Act sections / Constitution articles
         assert seen["kw"]["retries"] == 0                         # every search is billed
         assert [c["tid"] for c in out["kanoon_cases"]] == ["1", "3"]
 
