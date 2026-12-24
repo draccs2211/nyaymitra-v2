@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
-import { LimitationCard } from "../components/LimitationCard";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { LimitationCard, resetLimitationInfoCache } from "../components/LimitationCard";
 import { api, type LimitationArticle, type LimitationDeadline, type LimitationInfo } from "../lib/api";
 import { daysUntil } from "../lib/format";
 
@@ -22,7 +22,7 @@ const DEADLINE: LimitationDeadline = {
   created_at: "2026-12-06T10:00:00",
 };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); resetLimitationInfoCache(); });
 
 describe("daysUntil", () => {
   it("counts whole days, negative once passed", () => {
@@ -89,5 +89,39 @@ describe("LimitationCard", () => {
     await waitFor(() => expect(add).toHaveBeenCalledWith("c1", expect.objectContaining(
       { article: "116", period_index: 1, start_date: "2026-12-01" })));
     expect(suggest).not.toHaveBeenCalled();
+  });
+});
+
+describe("LimitationCard: shared Articles list and busy delete", () => {
+  it("fetches the fixed list of Articles once per page load, and again after a failure", async () => {
+    vi.spyOn(api, "limitation").mockResolvedValue({ deadlines: [DEADLINE] });
+    const info = vi.spyOn(api, "limitationInfo").mockRejectedValueOnce(new Error("offline")).mockResolvedValue(INFO);
+    const first = render(<LimitationCard caseId="c1" />);
+    expect(await screen.findByText("offline")).toBeTruthy();
+    first.unmount();
+    const second = render(<LimitationCard caseId="c1" />);                  // failed: tried again
+    expect(await screen.findByRole("button", { name: "Add deadline" })).toBeTruthy();
+    second.unmount();
+    render(<LimitationCard caseId="c2" />);                                  // another case: from the cache
+    expect(await screen.findByRole("button", { name: "Add deadline" })).toBeTruthy();
+    expect(info).toHaveBeenCalledTimes(2);
+  });
+
+  it("deletes a deadline once while the delete is running", async () => {
+    vi.spyOn(api, "limitation").mockResolvedValue({ deadlines: [DEADLINE] });
+    vi.spyOn(api, "limitationInfo").mockResolvedValue(INFO);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    let done: () => void = () => {};
+    const del = vi.spyOn(api, "deleteDeadline").mockImplementation(
+      () => new Promise((resolve) => { done = () => resolve({ deadlines: [] }); }));
+    render(<LimitationCard caseId="c1" />);
+    await screen.findByText("Suit to recover the loan");
+    const button = screen.getByRole("button", { name: "Delete" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    await waitFor(() => expect(button.disabled).toBe(true));
+    fireEvent.click(button);
+    await act(async () => { done(); });
+    expect(del).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText("Suit to recover the loan")).toBeNull();
   });
 });

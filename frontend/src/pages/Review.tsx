@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AnswerView, CaseLawList } from "../components/AnswerView";
 import { DraftPanel } from "../components/DraftPanel";
 import { FactsPanel, toFacts } from "../components/FactsPanel";
@@ -15,7 +15,8 @@ export function Review() {
   const [filter, setFilter] = useState<ApprovalStatus | "all">("pending");
   const [rows, setRows] = useState<ApprovalRow[] | null>(null);
   const [selected, setSelected] = useState<ApprovalRow | null>(null);
-  const [detail, setDetail] = useState<QueryResponse | null>(null);
+  // the detail on screen, with the run it belongs to: approve/reject post this run_id, never another row's
+  const [shown, setShown] = useState<{ runId: string; data: QueryResponse } | null>(null);
   const [text, setText] = useState("");
   const [editing, setEditing] = useState(false);      // formatted answer by default; raw text only to edit
   const [docs, setDocs] = useState<{ en: string | null; hi: string | null }>({ en: null, hi: null });
@@ -23,6 +24,8 @@ export function Review() {
   const [error, setError] = useState("");
   const [info, setInfo] = useState("");
   const [busy, setBusy] = useState(false);
+  const request = useRef(0);   // only the reply to the latest click is applied
+  const detail = shown && selected && shown.runId === selected.run_id ? shown.data : null;
 
   const load = useCallback(() => {
     setRows(null);
@@ -31,29 +34,41 @@ export function Review() {
 
   useEffect(load, [load]);
 
+  const clearSelection = () => {
+    request.current += 1;
+    setSelected(null);
+    setShown(null);
+  };
+
   const open = async (row: ApprovalRow) => {
+    const req = ++request.current;
     setSelected(row);
-    setDetail(null);
+    setShown(null);
     setError("");
     setInfo("");
     setNotes("");
     setEditing(false);
+    setDocs({ en: null, hi: null });   // the last row's draft edits must not go out with this one
     try {
       const d = await api.approval(row.run_id);
-      setDetail(d);
+      if (req !== request.current) return;   // another row was clicked meanwhile
       setText(d.response);
+      setShown({ runId: row.run_id, data: d });
     } catch (e) {
+      if (req !== request.current) return;
       setError((e as Error).message);
       if (e instanceof ApiError && e.status === 410) load();   // expired: list status changed
     }
   };
 
   const decide = async (decision: "approved" | "rejected") => {
-    if (!selected || !detail) return;
+    if (!shown || !detail || busy) return;
+    const runId = shown.runId;
+    const req = request.current;
     setBusy(true);
     setError("");
     try {
-      await api.decide(selected.run_id, {
+      await api.decide(runId, {
         decision,
         notes: notes.trim(),
         edited_response: decision === "approved" && text !== detail.response ? text : undefined,
@@ -64,8 +79,7 @@ export function Review() {
           ? docs.hi : undefined,
       });
       setInfo(t.decided);
-      setSelected(null);
-      setDetail(null);
+      if (req === request.current) clearSelection();   // the reviewer may have opened another row meanwhile
       load();
     } catch (e) {
       setError((e as Error).message);
@@ -88,7 +102,7 @@ export function Review() {
         </div>
         <div className="pills" role="group" aria-label={t.filter}>
           {FILTERS.map((f) => (
-            <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); setSelected(null); setDetail(null); }}>
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => { setFilter(f); clearSelection(); }}>
               {t.statuses[f]}
             </button>
           ))}
@@ -105,7 +119,7 @@ export function Review() {
                 <ul className="queue">
                   {rows.map((r) => (
                     <li key={r.run_id}>
-                      <button type="button" aria-current={selected?.run_id === r.run_id ? "true" : undefined}
+                      <button type="button" disabled={busy} aria-current={selected?.run_id === r.run_id ? "true" : undefined}
                         onClick={() => void open(r)}>
                         <span className="queue-title">{r.document_type ? humanize(r.document_type) : t.answerDoc}</span>
                         <span className="muted small">

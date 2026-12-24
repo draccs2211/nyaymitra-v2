@@ -1,9 +1,27 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import {
   api, type LimitationArticle, type LimitationDeadline, type LimitationInfo, type LimitationSuggestion,
 } from "../lib/api";
 import { daysUntil, fmtDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
+
+// The Schedule's Articles are the same for every case: fetched once per page load and shared by every card.
+let infoRequest: Promise<LimitationInfo> | null = null;
+
+export function limitationInfoOnce(): Promise<LimitationInfo> {
+  if (!infoRequest) {
+    infoRequest = api.limitationInfo().catch((e) => {
+      infoRequest = null;   // a failed fetch is tried again next time
+      throw e;
+    });
+  }
+  return infoRequest;
+}
+
+/** Tests only: forget the shared Articles list. */
+export function resetLimitationInfoCache() {
+  infoRequest = null;
+}
 
 /** "12 days left" / "last day today" / "date passed" */
 export function DaysLeft({ lastDate }: { lastDate: string }) {
@@ -161,10 +179,12 @@ export function LimitationCard({ caseId }: { caseId: string }) {
   const [info, setInfo] = useState<LimitationInfo | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
+  const [deleting, setDeleting] = useState<string | null>(null);
+  const deletingRef = useRef(false);
 
   const load = useCallback(async () => {
     try {
-      const [d, i] = await Promise.all([api.limitation(caseId), api.limitationInfo()]);
+      const [d, i] = await Promise.all([api.limitation(caseId), limitationInfoOnce()]);
       setDeadlines(d.deadlines);
       setInfo(i);
     } catch (e) {
@@ -176,11 +196,17 @@ export function LimitationCard({ caseId }: { caseId: string }) {
   useEffect(() => { void load(); }, [load]);
 
   const remove = async (id: string) => {
-    if (!window.confirm(t.confirmDeleteDeadline)) return;
+    if (deletingRef.current || !window.confirm(t.confirmDeleteDeadline)) return;
+    deletingRef.current = true;
+    setDeleting(id);
+    setError("");
     try {
       setDeadlines((await api.deleteDeadline(caseId, id)).deadlines);
     } catch (e) {
       setError((e as Error).message);
+    } finally {
+      deletingRef.current = false;
+      setDeleting(null);
     }
   };
 
@@ -200,7 +226,7 @@ export function LimitationCard({ caseId }: { caseId: string }) {
         <AddDeadline caseId={caseId} info={info} onCancel={() => setAdding(false)}
           onSaved={(d) => { setDeadlines(d); setAdding(false); }} />
       )}
-      {deadlines === null ? <p className="muted">{t.loading}</p> : deadlines.length === 0 ? (
+      {deadlines === null ? <p className="muted" style={{ minHeight: "4.5rem" }} aria-busy="true">{t.loading}</p> : deadlines.length === 0 ? (
         <p className="muted">{t.noDeadlines}</p>
       ) : (
         <ul className="doc-list">
@@ -222,7 +248,8 @@ export function LimitationCard({ caseId }: { caseId: string }) {
                 </details>
               )}
               <div>
-                <button type="button" className="btn-link btn-link-danger small" onClick={() => void remove(d.id)}>
+                <button type="button" className="btn-link btn-link-danger small" disabled={deleting !== null}
+                  onClick={() => void remove(d.id)}>
                   {t.deleteFile}
                 </button>
               </div>

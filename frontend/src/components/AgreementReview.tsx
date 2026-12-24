@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, type AgreementReview as Review, type AgreementReviewProposal } from "../lib/api";
 import { fmtDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
@@ -94,6 +94,7 @@ export function AgreementReviewPanel({ caseId, fileId, name, onClose, onChanged 
   const [proposal, setProposal] = useState<AgreementReviewProposal | null>(null);
   const [kept, setKept] = useState<Kept | null>(null);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);   // one action at a time, even before the disabled buttons re-render
   const [error, setError] = useState("");
 
   useEffect(() => {
@@ -105,6 +106,8 @@ export function AgreementReviewPanel({ caseId, fileId, name, onClose, onChanged 
   }, [caseId, fileId]);
 
   const act = async (fn: () => Promise<void>) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -112,6 +115,7 @@ export function AgreementReviewPanel({ caseId, fileId, name, onClose, onChanged 
     } catch (e) {
       setError((e as Error).message);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -149,7 +153,7 @@ export function AgreementReviewPanel({ caseId, fileId, name, onClose, onChanged 
       <strong>{t.agreementReview}: {name}</strong>
       <p className="muted small">{t.agreementReviewHint}</p>
       {error && <p className="alert alert-danger" role="alert">{error}</p>}
-      {saved === undefined ? <p className="muted">{t.loading}</p> : proposal && kept ? (
+      {saved === undefined ? <p className="muted" style={{ minHeight: "4.5rem" }} aria-busy="true">{t.loading}</p> : proposal && kept ? (
         <>
           <AiTextWarning warnings={proposal.warnings} message={t.aiTextRemovedReview} />
           <ReviewView r={proposal.review} kept={kept} onToggle={toggle} />
@@ -161,7 +165,7 @@ export function AgreementReviewPanel({ caseId, fileId, name, onClose, onChanged 
                 {t.saveReview}
               </button>
             )}
-            <button type="button" className="btn-link" onClick={() => setProposal(null)}>{t.discard}</button>
+            <button type="button" className="btn-link" disabled={busy} onClick={() => setProposal(null)}>{t.discard}</button>
           </div>
         </>
       ) : (

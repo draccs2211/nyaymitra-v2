@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { api, type CaseDetail as Detail, type CaseRow } from "../lib/api";
 import { CaseDetail, caseHistory } from "../pages/CaseDetail";
@@ -50,6 +50,34 @@ describe("Cases list", () => {
   });
 });
 
+describe("Cases list: busy and errors", () => {
+  it("creates one case however often Save is pressed while it is being created", async () => {
+    vi.spyOn(api, "cases").mockResolvedValue([]);
+    let done: (c: { id: string; title: string }) => void = () => {};
+    const create = vi.spyOn(api, "createCase").mockImplementation(
+      () => new Promise((resolve) => { done = resolve; }));
+    render(<MemoryRouter><Cases /></MemoryRouter>);
+    fireEvent.click(await screen.findByRole("button", { name: "+ New case" }));
+    fireEvent.change(screen.getByPlaceholderText("Case title"), { target: { value: "Deposit matter" } });
+    const form = screen.getByRole("button", { name: "Save" }).closest("form")!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);                                    // Enter twice before the reply
+    expect(create).toHaveBeenCalledTimes(1);
+    expect((screen.getByRole("button", { name: "Save" }) as HTMLButtonElement).disabled).toBe(true);
+    await act(async () => { done({ id: "c9", title: "Deposit matter" }); });
+    expect(create).toHaveBeenCalledTimes(1);
+  });
+
+  it("clears the old error when the filter changes", async () => {
+    vi.spyOn(api, "cases").mockRejectedValueOnce(new Error("Server busy")).mockResolvedValue([]);
+    render(<MemoryRouter><Cases /></MemoryRouter>);
+    expect(await screen.findByText("Server busy")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Closed" }));
+    await waitFor(() => expect(api.cases).toHaveBeenCalledWith("closed"));
+    expect(screen.queryByText("Server busy")).toBeNull();
+  });
+});
+
 describe("CaseDetail", () => {
   const renderAt = () => render(
     <MemoryRouter initialEntries={["/cases/c1"]}>
@@ -97,5 +125,27 @@ describe("CaseDetail downloads", () => {
     await waitFor(() => expect(dl).toHaveBeenCalledWith("d1", "en"));
     await waitFor(() => expect(click).toHaveBeenCalled());
     expect(screen.queryByText(/DRAFT — NOT APPROVED/)).toBeNull();     // final document: no draft note
+  });
+});
+
+describe("CaseDetail Word download busy", () => {
+  it("downloads once while a download is running", async () => {
+    vi.spyOn(api, "caseDetail").mockResolvedValue(detail);
+    let done: (r: { blob: Blob; filename: string }) => void = () => {};
+    const dl = vi.spyOn(api, "downloadDocx").mockImplementation(() => new Promise((resolve) => { done = resolve; }));
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:1"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(
+      <MemoryRouter initialEntries={["/cases/c1"]}>
+        <Routes><Route path="/cases/:id" element={<CaseDetail />} /></Routes>
+      </MemoryRouter>,
+    );
+    const button = await screen.findByRole("button", { name: "Download Word" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    await act(async () => { done({ blob: new Blob(["x"]), filename: "n.docx" }); });
+    expect(dl).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(false);
   });
 });

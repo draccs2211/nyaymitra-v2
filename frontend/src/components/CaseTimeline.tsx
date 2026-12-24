@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { api, type CaseTimeline as Timeline, type TimelineEvent, type TimelineProposal } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 import { AiTextWarning } from "./AiTextWarning";
@@ -43,6 +43,7 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
   const [proposal, setProposal] = useState<TimelineProposal | null>(null);
   const [building, setBuilding] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);   // one save at a time, even before the disabled buttons re-render
   const [error, setError] = useState("");
   const [editing, setEditing] = useState<number | null>(null);
   const [draft, setDraft] = useState({ date: "", text: "" });
@@ -60,6 +61,8 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
   useEffect(() => { void load(); }, [load]);
 
   const save = async (events: TimelineEvent[]) => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -69,6 +72,7 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
       setError((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -182,7 +186,7 @@ export function CaseTimeline({ caseId }: { caseId: string }) {
 
       {adding && form(submitAdd, () => setAdding(false), true)}
 
-      {saved === null ? <p className="muted">{t.loading}</p> : saved.events.length === 0 ? (
+      {saved === null ? <p className="muted" style={{ minHeight: "4.5rem" }} aria-busy="true">{t.loading}</p> : saved.events.length === 0 ? (
         <p className="muted">{t.noTimeline}</p>
       ) : (
         <ol className="event-timeline">

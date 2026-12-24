@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { addedFacts, CaseFiles, fmtSize } from "../components/CaseFiles";
 import { FactsPanel } from "../components/FactsPanel";
 import { SourcesPanel } from "../components/AnswerView";
@@ -203,5 +203,85 @@ describe("document facts and sources", () => {
     render(<SourcesPanel result={result} />);
     expect(screen.getByText("Case files used for this answer")).toBeTruthy();
     expect(screen.getByText("FIR.pdf, p.1")).toBeTruthy();
+  });
+});
+
+describe("CaseFiles: busy actions and page pictures", () => {
+  const PAGES = [
+    { page_no: 1, text: "Page one", method: "text" as const, confidence: null, low_confidence: false, edited: false },
+    { page_no: 2, text: "Page two", method: "text" as const, confidence: null, low_confidence: false, edited: false },
+    { page_no: 3, text: "Page three", method: "text" as const, confidence: null, low_confidence: false, edited: false },
+  ];
+
+  it("downloads a file once while the download is running", async () => {
+    vi.spyOn(api, "caseFiles").mockResolvedValue([file()]);
+    let done: (r: { blob: Blob; filename: string }) => void = () => {};
+    const dl = vi.spyOn(api, "downloadCaseFile").mockImplementation(() => new Promise((resolve) => { done = resolve; }));
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:f"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<CaseFiles caseId="c1" active facts={FACTS} onSaveFacts={vi.fn()} />);
+    const button = await screen.findByRole("button", { name: "Download" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    expect(button.disabled).toBe(true);
+    fireEvent.click(button);
+    await act(async () => { done({ blob: new Blob(["x"]), filename: "FIR.pdf" }); });
+    expect(dl).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBe(false);
+  });
+
+  it("saves a facts proposal once however often Save is pressed", async () => {
+    vi.spyOn(api, "caseFiles").mockResolvedValue([file()]);
+    vi.spyOn(api, "factsFromFile").mockResolvedValue({ changes: [], tokens_used: 1,
+      facts: { summary: "x", items: [...FACTS.items, { category: "documents", text: "FIR No. 1", source: "document" }] } });
+    let done: () => void = () => {};
+    const onSave = vi.fn(() => new Promise<void>((resolve) => { done = resolve; }));
+    render(<CaseFiles caseId="c1" active facts={FACTS} onSaveFacts={onSave} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Add to facts" }));
+    const region = await screen.findByRole("region", { name: "New facts from this file" });
+    const save = within(region).getByRole("button", { name: "Save to facts" }) as HTMLButtonElement;
+    fireEvent.click(save);
+    expect(save.disabled).toBe(true);
+    fireEvent.click(save);
+    await act(async () => { done(); });
+    expect(onSave).toHaveBeenCalledTimes(1);
+  });
+
+  it("deletes once while the delete is running", async () => {
+    vi.spyOn(api, "caseFiles").mockResolvedValue([file()]);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    let done: () => void = () => {};
+    const del = vi.spyOn(api, "deleteCaseFile").mockImplementation(() => new Promise((resolve) => { done = () => resolve(null); }));
+    render(<CaseFiles caseId="c1" active facts={FACTS} onSaveFacts={vi.fn()} />);
+    const button = await screen.findByRole("button", { name: "Delete" }) as HTMLButtonElement;
+    fireEvent.click(button);
+    await waitFor(() => expect(button.disabled).toBe(true));
+    fireEvent.click(button);
+    await act(async () => { done(); });
+    expect(del).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps page pictures while the file is open, fetches the next one ahead and revokes them on close", async () => {
+    vi.spyOn(api, "caseFiles").mockResolvedValue([file({ page_count: 3 })]);
+    vi.spyOn(api, "caseFile").mockResolvedValue({ ...file({ page_count: 3 }), pages: PAGES });
+    const picture = vi.spyOn(api, "caseFilePageImage").mockImplementation(
+      async (_c, _f, no) => ({ blob: new Blob([`p${no}`]), filename: `p${no}.png` }));
+    let n = 0;
+    const revoke = vi.fn();
+    Object.assign(URL, { createObjectURL: vi.fn(() => `blob:${++n}`), revokeObjectURL: revoke });
+    render(<CaseFiles caseId="c1" active facts={FACTS} onSaveFacts={vi.fn()} />);
+    fireEvent.click(await screen.findByRole("button", { name: "View text" }));
+    expect(await screen.findByAltText(/page 1/i)).toBeTruthy();
+    await waitFor(() => expect(picture).toHaveBeenCalledWith("c1", "f1", 2));    // next page fetched ahead
+    fireEvent.click(screen.getByRole("button", { name: /Next page/ }));
+    expect(await screen.findByAltText(/page 2/i)).toBeTruthy();
+    await waitFor(() => expect(picture).toHaveBeenCalledWith("c1", "f1", 3));
+    fireEvent.click(screen.getByRole("button", { name: /Previous page/ }));
+    expect(await screen.findByAltText(/page 1/i)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /Next page/ }));
+    expect(await screen.findByAltText(/page 2/i)).toBeTruthy();
+    expect(picture.mock.calls.map((c) => c[2])).toEqual([1, 2, 3]);             // each page fetched once
+    expect(revoke).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Hide" }));
+    expect(revoke).toHaveBeenCalledTimes(3);                                      // all three freed on close
   });
 });

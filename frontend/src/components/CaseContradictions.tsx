@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, type CaseContradictions as Saved, type Contradiction, type ContradictionCheck,
   type ContradictionSide } from "../lib/api";
 import { useI18n } from "../lib/i18n";
@@ -35,6 +35,7 @@ export function CaseContradictions({ caseId }: { caseId: string }) {
   const [keep, setKeep] = useState<Set<string>>(new Set());
   const [checking, setChecking] = useState(false);
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);   // one save at a time, even before the disabled buttons re-render
   const [error, setError] = useState("");
   const [noteFor, setNoteFor] = useState<string | null>(null);
   const [note, setNote] = useState("");
@@ -51,6 +52,8 @@ export function CaseContradictions({ caseId }: { caseId: string }) {
   useEffect(() => { void load(); }, [load]);
 
   const save = async (items: Contradiction[]) => {
+    if (busyRef.current) return false;
+    busyRef.current = true;
     setBusy(true);
     setError("");
     try {
@@ -60,6 +63,7 @@ export function CaseContradictions({ caseId }: { caseId: string }) {
       setError((e as Error).message);
       return false;
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };
@@ -145,7 +149,7 @@ export function CaseContradictions({ caseId }: { caseId: string }) {
         </div>
       )}
 
-      {saved === null ? <p className="muted">{t.loading}</p> : saved.items.length === 0 ? (
+      {saved === null ? <p className="muted" style={{ minHeight: "4.5rem" }} aria-busy="true">{t.loading}</p> : saved.items.length === 0 ? (
         <p className="muted">{t.noContradictions}</p>
       ) : (
         <ul className="doc-list">

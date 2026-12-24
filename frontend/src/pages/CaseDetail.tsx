@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { CaseFiles } from "../components/CaseFiles";
 import { CaseContradictions } from "../components/CaseContradictions";
@@ -42,6 +42,8 @@ export function CaseDetail() {
   const [info, setInfo] = useState("");
   const [openDoc, setOpenDoc] = useState<string | null>(null);
   const [docError, setDocError] = useState("");
+  const [downloading, setDownloading] = useState(false);
+  const downloadingRef = useRef(false);   // one Word download at a time
 
   useEffect(() => {
     let live = true;
@@ -88,6 +90,9 @@ export function CaseDetail() {
   const history = caseHistory(detail);
 
   const downloadWord = async (docId: string, lang: "en" | "hi") => {
+    if (downloadingRef.current) return;
+    downloadingRef.current = true;
+    setDownloading(true);
     setDocError("");
     try {
       const { blob, filename } = await api.downloadDocx(docId, lang);
@@ -99,6 +104,9 @@ export function CaseDetail() {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
       setDocError((err as Error).message);
+    } finally {
+      downloadingRef.current = false;
+      setDownloading(false);
     }
   };
 
@@ -180,7 +188,7 @@ export function CaseDetail() {
                         editable={false} copyable title={d.doc_type ? humanize(d.doc_type) : t.draft}
                         actions={(lang, text) => (
                           <>
-                            <button type="button" className="btn-secondary"
+                            <button type="button" className="btn-secondary" disabled={downloading}
                               onClick={() => void downloadWord(d.id, lang)}>{t.downloadWord}</button>
                             <button type="button" className="btn-secondary" title={t.pdfHint}
                               onClick={() => savePdf(d.doc_type ? humanize(d.doc_type) : t.draft, d.status, lang, text)}>

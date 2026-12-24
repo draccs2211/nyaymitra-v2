@@ -82,6 +82,9 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
   const [sections, setSections] = useState<{ fileId: string; data: FileProvisions } | null>(null);
   const [sectionsBusy, setSectionsBusy] = useState<string | null>(null);
   const [reviewId, setReviewId] = useState<string | null>(null);
+  // actions in flight ("delete:f1", "save-proposal"): their buttons are disabled and a second click does nothing
+  const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
+  const pendingRef = useRef(new Set<string>());
   const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
@@ -130,7 +133,21 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
     }
   };
 
-  const remove = (f: CaseFile) => run(async () => {
+  /** `run` once per key: ignored while the same action is still running. */
+  const once = async (key: string, fn: () => Promise<unknown>) => {
+    if (pendingRef.current.has(key)) return;
+    pendingRef.current.add(key);
+    setPending(new Set(pendingRef.current));
+    try {
+      await run(fn);
+    } finally {
+      pendingRef.current.delete(key);
+      setPending(new Set(pendingRef.current));
+    }
+  };
+  const isPending = (key: string) => pending.has(key);
+
+  const remove = (f: CaseFile) => once(`delete:${f.id}`, async () => {
     if (!window.confirm(t.confirmDeleteFile(f.name))) return;
     await api.deleteCaseFile(caseId, f.id);
     if (openId === f.id) setOpenId(null);
@@ -158,7 +175,7 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
     }
   });
 
-  const saveProposal = () => run(async () => {
+  const saveProposal = () => once("save-proposal", async () => {
     if (!proposal) return;
     await onSaveFacts(proposal.data.facts);
     setProposal(null);
@@ -202,13 +219,18 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
           )}
           <p className="muted small">{t.proposalHint}</p>
           <div className="inline">
-            {added.length > 0 && <button type="button" className="btn-primary" onClick={() => void saveProposal()}>{t.saveToFacts}</button>}
-            <button type="button" className="btn-link" onClick={() => setProposal(null)}>{t.discard}</button>
+            {added.length > 0 && (
+              <button type="button" className="btn-primary" disabled={isPending("save-proposal")}
+                onClick={() => void saveProposal()}>{t.saveToFacts}</button>
+            )}
+            <button type="button" className="btn-link" disabled={isPending("save-proposal")}
+              onClick={() => setProposal(null)}>{t.discard}</button>
           </div>
         </div>
       )}
 
-      {files === null ? <p className="muted">{t.loading}</p> : files.length === 0 ? (
+      {files === null ? <p className="muted" style={{ minHeight: "4.5rem" }} aria-busy="true">{t.loading}</p>
+        : files.length === 0 ? (
         <p className="muted">{t.noCaseFiles}</p>
       ) : (
         <ul className="doc-list">
@@ -255,19 +277,20 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
                   </>
                 )}
                 {f.status === "failed" && (
-                  <button type="button" className="btn-link"
-                    onClick={() => void run(async () => { await api.retryCaseFile(caseId, f.id); await load(); })}>
+                  <button type="button" className="btn-link" disabled={isPending(`retry:${f.id}`)}
+                    onClick={() => void once(`retry:${f.id}`, async () => { await api.retryCaseFile(caseId, f.id); await load(); })}>
                     {t.retry}
                   </button>
                 )}
-                <button type="button" className="btn-link"
-                  onClick={() => void run(async () => {
+                <button type="button" className="btn-link" disabled={isPending(`download:${f.id}`)}
+                  onClick={() => void once(`download:${f.id}`, async () => {
                     const { blob, filename } = await api.downloadCaseFile(caseId, f.id);
                     saveBlob(blob, filename);
                   })}>
                   {t.download}
                 </button>
-                <button type="button" className="btn-link btn-link-danger" onClick={() => void remove(f)}>{t.deleteFile}</button>
+                <button type="button" className="btn-link btn-link-danger" disabled={isPending(`delete:${f.id}`)}
+                  onClick={() => void remove(f)}>{t.deleteFile}</button>
               </div>
               {sections?.fileId === f.id && (
                 <SectionsPanel name={f.name} data={sections.data} onClose={() => setSections(null)} />
@@ -288,7 +311,9 @@ export function CaseFiles({ caseId, active, facts, onSaveFacts }: Props) {
   );
 }
 
-/** One file's pages: the page picture next to its text, which the lawyer can correct. */
+/** One file's pages: the page picture next to its text, which the lawyer can correct.
+ *  Pictures are kept as object URLs per page while the file is open (flipping back does not fetch again),
+ *  the next page's picture is fetched ahead, and all of them are revoked when the viewer closes. */
 function FileViewer({ caseId, fileId, factsBusy, onFacts, onChanged }: {
   caseId: string; fileId: string; factsBusy: boolean;
   onFacts: (pages: number[]) => void; onChanged: () => void;
@@ -299,6 +324,9 @@ function FileViewer({ caseId, fileId, factsBusy, onFacts, onChanged }: {
   const [image, setImage] = useState<string | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const [error, setError] = useState("");
+  const urls = useRef(new Map<number, string>());
+  const inflight = useRef(new Map<number, Promise<string | null>>());
+  const generation = useRef(0);   // bumped on close: a picture arriving after that is dropped, not cached
 
   useEffect(() => {
     let live = true;
@@ -310,28 +338,56 @@ function FileViewer({ caseId, fileId, factsBusy, onFacts, onChanged }: {
     return () => { live = false; };
   }, [caseId, fileId]);
 
+  useEffect(() => {
+    const cache = urls.current;
+    const loading = inflight.current;
+    return () => {
+      generation.current += 1;
+      cache.forEach((url) => URL.revokeObjectURL(url));
+      cache.clear();
+      loading.clear();
+    };
+  }, [caseId, fileId]);
+
+  /** The page's picture URL (cached, or fetched once even when asked twice); null when unavailable. */
+  const picture = useCallback((no: number): Promise<string | null> => {
+    const have = urls.current.get(no);
+    if (have) return Promise.resolve(have);
+    const running = inflight.current.get(no);
+    if (running) return running;
+    const gen = generation.current;
+    const p = api.caseFilePageImage(caseId, fileId, no).then(({ blob }) => {
+      if (gen !== generation.current) return null;
+      const url = URL.createObjectURL(blob);
+      urls.current.set(no, url);
+      return url;
+    }).catch(() => null).finally(() => {
+      if (gen === generation.current) inflight.current.delete(no);   // a failed page is tried again next time
+    });
+    inflight.current.set(no, p);
+    return p;
+  }, [caseId, fileId]);
+
   const pageNo = detail?.pages[index]?.page_no;
+  const nextNo = detail?.pages[index + 1]?.page_no;
 
   useEffect(() => {
     if (pageNo === undefined) return;
     let live = true;
-    let url: string | null = null;
-    setImage(null);
+    const cached = urls.current.get(pageNo);
+    setImage(cached ?? null);
     setImageFailed(false);
-    api.caseFilePageImage(caseId, fileId, pageNo).then(({ blob }) => {
+    void picture(pageNo).then((url) => {
       if (!live) return;
-      url = URL.createObjectURL(blob);
-      setImage(url);
-    }).catch(() => live && setImageFailed(true));
-    return () => {
-      live = false;
-      if (url) URL.revokeObjectURL(url);
-    };
-  }, [caseId, fileId, pageNo]);
+      if (url) setImage(url); else setImageFailed(true);
+      if (nextNo !== undefined) void picture(nextNo);   // ahead of the next flip, after this page's own picture
+    });
+    return () => { live = false; };
+  }, [pageNo, nextNo, picture]);
 
   if (error) return <p className="alert alert-danger" role="alert">{error}</p>;
   const page = detail?.pages[index];
-  if (!detail || !page) return <p className="muted">{t.loading}</p>;
+  if (!detail || !page) return <p className="muted" style={{ minHeight: "20rem" }} aria-busy="true">{t.loading}</p>;
   const total = detail.pages.length;
 
   return (
@@ -351,7 +407,9 @@ function FileViewer({ caseId, fileId, factsBusy, onFacts, onChanged }: {
         <div className="page-image">
           {image ? <img src={image} alt={t.pageImageAlt(page.page_no)} />
             : imageFailed ? <p className="muted small">{t.pageImageUnavailable}</p>
-              : <p className="muted small">{t.loading}</p>}
+              // an A4 page's space is kept while its picture loads, so the box does not collapse and jump
+              : <p className="muted small" aria-busy="true"
+                style={{ aspectRatio: "210 / 297", maxHeight: "calc(70vh - 16px)", margin: 0 }}>{t.loading}</p>}
         </div>
         <PageEditor key={page.page_no} caseId={caseId} fileId={fileId} page={page} factsBusy={factsBusy}
           onFacts={onFacts}

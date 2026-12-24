@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import { api, type ApprovalRow, type Me, type QueryResponse } from "../lib/api";
 import * as auth from "../lib/auth";
@@ -29,4 +29,29 @@ it("shows the answer formatted, with an edit toggle for the raw text", async () 
   fireEvent.click(screen.getByRole("button", { name: "Edit answer" }));
   const box = screen.getByRole("textbox", { name: /Answer \(you can edit/ }) as HTMLTextAreaElement;
   expect(box.value).toContain("**Summary**");
+});
+
+it("shows only the latest clicked row and approves the run that is on screen (no stale reply)", async () => {
+  vi.spyOn(auth, "useAuth").mockReturnValue({ user: admin, loading: false } as ReturnType<typeof auth.useAuth>);
+  const row2: ApprovalRow = { ...row, run_id: "r2", document_type: "legal_notice" };
+  vi.spyOn(api, "approvals").mockResolvedValue([row, row2]);
+  let answerFirst: (d: QueryResponse) => void = () => {};
+  vi.spyOn(api, "approval").mockImplementation((runId: string) => runId === "r1"
+    ? new Promise<QueryResponse>((resolve) => { answerFirst = resolve; })          // slow reply for row A
+    : Promise.resolve({ ...detail, run_id: "r2", response: "Notice for row B." }));
+  const decide = vi.spyOn(api, "decide").mockResolvedValue(detail);
+  render(<MemoryRouter><Review /></MemoryRouter>);
+  const list = await screen.findByRole("region", { name: "Pending" });
+  await within(list).findAllByRole("button");
+  const [a, b] = within(list).getAllByRole("button");
+  fireEvent.click(a);
+  fireEvent.click(b);
+  expect(await screen.findByText("Notice for row B.")).toBeTruthy();
+  await act(async () => { answerFirst({ ...detail, response: "Answer for row A." }); });
+  expect(screen.queryByText("Answer for row A.")).toBeNull();                     // A's late reply is dropped
+  expect(screen.getByText("Notice for row B.")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Approve and save to case" }));
+  await waitFor(() => expect(decide).toHaveBeenCalledTimes(1));
+  expect(decide.mock.calls[0][0]).toBe("r2");
+  expect(decide.mock.calls[0][1].edited_response).toBeUndefined();               // B's own text, unchanged
 });

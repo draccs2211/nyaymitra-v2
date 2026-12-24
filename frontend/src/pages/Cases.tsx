@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { api, type CaseRow, type CaseStatus } from "../lib/api";
 import { humanize } from "../lib/draft";
@@ -23,10 +23,13 @@ export function Cases() {
   const [creating, setCreating] = useState(false);
   const [title, setTitle] = useState("");
   const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);   // a second Enter/click before the re-render must not create a second case
 
   useEffect(() => {
     let live = true;
     setRows(null);
+    setError("");   // an old filter's error does not belong to this list
     api.cases(filter).then((r) => live && setRows(r)).catch((e) => {
       if (!live) return;
       setRows([]);
@@ -37,12 +40,18 @@ export function Cases() {
 
   const create = async (e: FormEvent) => {
     e.preventDefault();
-    if (!title.trim()) return;
+    if (!title.trim() || savingRef.current) return;
+    savingRef.current = true;
+    setSaving(true);
+    setError("");
     try {
       const c = await api.createCase(title.trim());
       navigate(`/cases/${c.id}`);
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
   };
 
@@ -65,8 +74,8 @@ export function Cases() {
           <label htmlFor="new-case" className="sr-only">{t.caseTitle}</label>
           <input id="new-case" placeholder={t.caseTitle} maxLength={300} value={title} autoFocus
             onChange={(e) => setTitle(e.target.value)} />
-          <button type="submit" className="btn-primary" disabled={!title.trim()}>{t.save}</button>
-          <button type="button" className="btn-link" onClick={() => setCreating(false)}>{t.cancel}</button>
+          <button type="submit" className="btn-primary" disabled={saving || !title.trim()}>{t.save}</button>
+          <button type="button" className="btn-link" disabled={saving} onClick={() => setCreating(false)}>{t.cancel}</button>
         </form>
       )}
 
@@ -85,7 +94,7 @@ export function Cases() {
       {error && <p className="alert alert-danger" role="alert">{error}</p>}
 
       <section className="card list-card case-list" aria-label={t.cases}>
-        {rows === null ? <p className="muted pad">{t.loading}</p>
+        {rows === null ? <p className="muted pad" style={{ minHeight: "8rem" }} aria-busy="true">{t.loading}</p>
           : shown.length === 0 ? <p className="muted pad">{rows.length === 0 ? t.noCases : t.nothingHere}</p>
             : (
               <ul className="queue">
