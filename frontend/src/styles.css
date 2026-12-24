@@ -375,6 +375,15 @@ html[lang="hi"] .answer-h { letter-spacing: 0; font-size: 14px; }
   padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface-soft); font-size: 14px;
 }
 
+.source-card { display: flex; flex-direction: column; gap: 4px; }
+.source-card p { margin: 0; }
+.source-head { font-weight: 600; color: var(--brand); }
+.source-title { font-family: "Source Serif 4", serif; }
+.source-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+.source-tag { font-size: 12px; padding: 1px 8px; border: 1px solid var(--line); border-radius: 999px; background: #fff; }
+.source-note { font-size: 13px; padding: 6px 8px; border-radius: 6px; color: var(--danger); background: var(--danger-bg); border: 1px solid var(--danger-line); }
+.source-excerpt { margin: 2px 0; padding-left: 10px; border-left: 3px solid var(--gold); font-size: 13px; color: inherit; }
+
 .case-law { margin-top: 14px; display: flex; flex-direction: column; gap: 8px; }
 /* Indian Kanoon logo: never scaled (API terms) */
 .ik-logo img { display: block; max-width: none; width: auto; height: auto; }

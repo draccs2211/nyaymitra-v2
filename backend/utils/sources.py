@@ -5,7 +5,8 @@ Shared by the analysis prompt (so the model knows which Act and section each
 source text belongs to) and the sources list shown with every answer, so the
 two always name a document the same way.
 """
-from typing import Dict
+import re
+from typing import Dict, List
 
 
 def act_name(act: str) -> str:
@@ -47,3 +48,68 @@ def source_label(metadata: Dict, *, with_status: bool = True) -> str:
         if m.get("repealed_by"):
             label += f" (repealed {m.get('repealed_from', '')}; replaced by {act_name(m['repealed_by'])})"
     return label
+
+
+# ── Detail of one source, for the citation card under an answer ──────────────────
+# Everything comes from the corpus document itself (metadata and its own text), never from the model.
+# Notes our corpus files carry inside a section's text: a court's ruling or status ("[NOTE: ...]"), an
+# India Code footnote (s.66A IT Act struck down), and an amendment NyayMitra applied (Motor Vehicles Act 2019).
+_NOTE_RE = re.compile(r"\[(?:NOTE: |India Code footnote|Amended by|Substituted by|Inserted by|Omitted by)[^\]]*\]")
+_REPEAL_RE = re.compile(r"\[Repealed[^\]]*\]")
+MAX_EXCERPT_CHARS = 280
+MAX_VERSION_CHARS = 220
+MAX_NOTE_CHARS = 320
+
+
+def _cut(text: str, limit: int) -> str:
+    text = " ".join((text or "").split())
+    if len(text) <= limit:
+        return text
+    return text[:limit].rsplit(" ", 1)[0].rstrip(",;:") + " …"
+
+
+def _body(content: str, metadata: Dict) -> str:
+    """The document's text without its heading line ("Act — Section N: Title (part k/n)")."""
+    lines = (content or "").split("\n")
+    act = metadata.get("act") or ""
+    if lines and act and (lines[0].startswith(act) or lines[0].startswith(act_name(act))):
+        lines = lines[1:]
+    return "\n".join(lines)
+
+
+def source_detail(doc: Dict) -> Dict:
+    """
+    The citation card of one corpus document: what it is (Act, section, title), what NyayMitra's copy says about
+    its status (repeal, a court's ruling, an applied amendment: nothing is claimed when the copy says nothing),
+    where the text comes from (`source_name`) and its opening words.
+    """
+    m = doc.get("metadata") or {}
+    doc_type = m.get("doc_type", "")
+    body = _body(doc.get("content") or "", m)
+    notes = list(dict.fromkeys(_cut(n.strip("[]").removeprefix("NOTE: "), MAX_NOTE_CHARS)
+                               for n in _NOTE_RE.findall(body)))
+    excerpt = _cut(_REPEAL_RE.sub("", _NOTE_RE.sub("", body)), MAX_EXCERPT_CHARS)
+    topic = (m.get("topic") or "").replace("_", " ").strip()
+    return {
+        "label": source_label(m),
+        "kind": {"statute_section": "provision", "ipc_section": "old_ipc"}.get(doc_type, "summary"),
+        "act": act_name(m.get("act", "")),
+        "section": (m.get("section") or "").strip(),
+        "title": topic[:1].upper() + topic[1:],
+        "jurisdiction": m.get("jurisdiction") or "IN",
+        "repealed_by": act_name(m.get("repealed_by") or ""),
+        "repealed_from": m.get("repealed_from") or "",
+        "notes": notes,
+        "excerpt": excerpt,
+        "version": _cut(m.get("source_name") or "", MAX_VERSION_CHARS),
+    }
+
+
+def source_details(documents: List[Dict], limit: int) -> List[Dict]:
+    """Cards for the documents, one per source label (as in the sources list), in order."""
+    out: List[Dict] = []
+    for doc in documents:
+        card = source_detail(doc)
+        if all(c["label"] != card["label"] for c in out):
+            out.append(card)
+    return out[:limit]

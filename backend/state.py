@@ -80,6 +80,7 @@ class NyayMitraState(TypedDict):
     hallucination_detected: bool
     human_approval_needed: bool
     verified_sources: List[str]
+    source_details: List[dict]              # citation cards (utils.sources.source_detail)
 
     # Human approval (LangGraph interrupt)
     approval_status: str             # not_required / pending / approved / rejected
@@ -159,6 +160,7 @@ def initial_state(**overrides) -> NyayMitraState:
         "hallucination_detected": False,
         "human_approval_needed": False,
         "verified_sources": [],
+        "source_details": [],
         "approval_status": "not_required",
         "approval": {},
         "dlsa_offices": [],

@@ -1,4 +1,4 @@
-import type { CaseLaw, QueryResponse } from "../lib/api";
+import type { CaseLaw, QueryResponse, SourceDetail } from "../lib/api";
 import { CARD_HEADINGS, inlineBold, parseAnswer } from "../lib/answer";
 import { humanize } from "../lib/draft";
 import { useI18n } from "../lib/i18n";
@@ -103,14 +103,39 @@ export function CaseLawList({ cases }: { cases: CaseLaw[] }) {
   );
 }
 
+/** One source with what NyayMitra's copy says about it: title, status notes, opening words, where the text is from. */
+export function SourceCard({ card }: { card: SourceDetail }) {
+  const { t } = useI18n();
+  const where = /^[A-Za-z]/.test(card.section) ? card.section : `${t.sourceSection} ${card.section}`;
+  const tags = [
+    card.jurisdiction && card.jurisdiction !== "IN" ? t.sourceOnly(card.jurisdiction.replace(/^IN-/, "")) : "",
+    card.repealed_by || card.repealed_from ? t.sourceRepealed(card.repealed_by, card.repealed_from) : "",
+    card.kind === "summary" ? t.sourceSummary : card.kind === "old_ipc" ? t.sourceOldIpc : "",
+  ].filter(Boolean);
+  return (
+    <li className="source-card">
+      <p className="source-head">{card.section ? `${card.act} — ${where}` : card.label}</p>
+      {card.title && <p className="source-title">{card.title}</p>}
+      {tags.length > 0 && <p className="source-tags">{tags.map((x) => <span key={x} className="source-tag">{x}</span>)}</p>}
+      {card.notes.map((n) => <p key={n} className="source-note" role="note">{n}</p>)}
+      {card.excerpt && <blockquote className="source-excerpt">{card.excerpt}</blockquote>}
+      {card.version && <p className="muted small">{t.sourceVersion}: {card.version}</p>}
+    </li>
+  );
+}
+
 export function SourcesPanel({ result }: { result: QueryResponse }) {
   const { t } = useI18n();
   const degraded = Object.entries(result.source_status).filter(([, v]) => v !== "ok");
+  const cards = new Map((result.source_details ?? []).map((c) => [c.label, c]));
   return (
     <section className="card">
       <h2 className="h-serif h-small">{t.sources}</h2>
       {result.sources.length ? (
-        <ul className="source-list">{result.sources.map((s, i) => <li key={i}>{s}</li>)}</ul>
+        <ul className="source-list">{result.sources.map((s, i) => {
+          const card = cards.get(s);
+          return card ? <SourceCard key={i} card={card} /> : <li key={i}>{s}</li>;
+        })}</ul>
       ) : (
         <p className="muted">{t.noSources}</p>
       )}

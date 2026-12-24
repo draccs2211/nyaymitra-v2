@@ -41,6 +41,21 @@ export interface CaseFacts {
   items: FactItem[];
 }
 
+/** Citation card of one corpus source, built from the corpus document only (backend utils/sources.source_detail). */
+export interface SourceDetail {
+  label: string;                       // the entry of `sources` it belongs to
+  kind: "provision" | "old_ipc" | "summary";
+  act: string;
+  section: string;
+  title: string;
+  jurisdiction: string;                // "IN" or e.g. "IN-UP"
+  repealed_by: string;
+  repealed_from: string;
+  notes: string[];                     // a court's ruling, an India Code footnote, an amendment NyayMitra applied
+  excerpt: string;                     // the opening words of the text
+  version: string;                     // where NyayMitra's copy of the text comes from
+}
+
 export interface QueryResponse {
   session_id: string;
   response: string;
@@ -50,6 +65,8 @@ export interface QueryResponse {
   uncertainties: string[];
   questions_for_lawyer: string[];
   sources: string[];
+  /** One card per entry of `sources` that is a corpus document (none for "no provision found"). */
+  source_details?: SourceDetail[];
   next_steps: string[];
   has_document: boolean;
   document_hindi: string | null;

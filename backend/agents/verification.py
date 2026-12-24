@@ -7,7 +7,7 @@ from backend.config import CONFIDENCE_THRESHOLD
 from backend.agents.schemas import VerificationOutput, to_state
 from backend.agents.analysis import context_documents
 from backend.agents.guardian import build_lawyer_alert
-from backend.utils.sources import source_label  # noqa: F401  (re-exported for callers/tests)
+from backend.utils.sources import source_details, source_label  # noqa: F401  (source_label re-exported for callers/tests)
 from langsmith import traceable
 import logging
 
@@ -191,6 +191,8 @@ def verification_agent(state: NyayMitraState) -> dict:
         human_approval_needed=human_approval_needed,
         approval_status="pending" if human_approval_needed else "not_required",
         verified_sources=sources,
+        # one card per corpus source (Act, section, title, status notes, text version, opening words)
+        source_details=source_details(documents, MAX_SOURCES) if documents else [],
         final_response=enhanced_response,
         urgent_alert=localized_alert,
     ))

@@ -888,6 +888,7 @@ class VerificationOutput(_Base):
     human_approval_needed: bool
     approval_status: Literal["not_required", "pending"]
     verified_sources: List[str] = Field(default_factory=list)
+    source_details: List[Dict[str, Any]] = Field(default_factory=list)   # utils.sources.source_detail
     final_response: str
     urgent_alert: Optional[str] = None      # set only when rebuilt in the answer's language
 

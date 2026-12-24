@@ -208,6 +208,7 @@ class QueryResponse(BaseModel):
     uncertainties: List[str] = []
     questions_for_lawyer: List[str] = []
     sources: List[str]
+    source_details: List[dict] = []         # citation cards, one per entry of `sources` that is a corpus document
     next_steps: List[str]
     has_document: bool
     document_hindi: Optional[str] = None
@@ -278,6 +279,7 @@ def _to_response(result: dict, session_id: str, response_time_ms: int) -> QueryR
         uncertainties=(result.get("case_analysis") or {}).get("uncertainties", []),
         questions_for_lawyer=(result.get("case_analysis") or {}).get("questions_for_lawyer", []),
         sources=result.get("verified_sources", []),
+        source_details=result.get("source_details", []),
         next_steps=result.get("next_steps", []),
         has_document=bool(result.get("draft_document")),
         document_hindi=result.get("document_hindi"),
