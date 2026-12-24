@@ -114,6 +114,16 @@ def build_sources_list(documents: List[Dict], law_found: bool = True, act_in_lib
     return sources
 
 
+def _corpus() -> List[Dict]:
+    """Every indexed chunk, for the citation cards (a section's notes can sit in any of its chunks)."""
+    try:
+        from backend.rag.hybrid_search import hybrid_rag
+        return hybrid_rag.corpus_docs()
+    except Exception as e:          # cards then read the chunk given to the analysis only
+        logger.warning(f"Corpus not available for citation cards: {type(e).__name__}")
+        return []
+
+
 @traceable(name="Verification Agent")
 def verification_agent(state: NyayMitraState) -> dict:
     final_response = state.get("final_response", "")
@@ -198,7 +208,7 @@ def verification_agent(state: NyayMitraState) -> dict:
         approval_status="pending" if human_approval_needed else "not_required",
         verified_sources=sources,
         # one card per corpus source (Act, section, title, status notes, text version, opening words)
-        source_details=source_details(documents, MAX_SOURCES) if documents else [],
+        source_details=source_details(documents, MAX_SOURCES, _corpus()) if documents else [],
         final_response=enhanced_response,
         urgent_alert=localized_alert,
     ))

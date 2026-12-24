@@ -77,18 +77,26 @@ def _body(content: str, metadata: Dict) -> str:
     return "\n".join(lines)
 
 
-def source_detail(doc: Dict) -> Dict:
+def _notes(text: str) -> List[str]:
+    return [_cut(n.strip("[]").removeprefix("NOTE: "), MAX_NOTE_CHARS) for n in _NOTE_RE.findall(text)]
+
+
+def source_detail(doc: Dict, parts: List[Dict] = ()) -> Dict:
     """
     The citation card of one corpus document: what it is (Act, section, title), what NyayMitra's copy says about
     its status (repeal, a court's ruling, an applied amendment: nothing is claimed when the copy says nothing),
     where the text comes from (`source_name`) and its opening words.
+
+    parts: every chunk of the section in part order. A note can sit in any of them (IT Act s.66A: the
+    struck-down footnote is in the third of three chunks, 2026-12-24), so the notes come from all parts and
+    the opening words from the first; without parts only `doc` is read.
     """
     m = doc.get("metadata") or {}
     doc_type = m.get("doc_type", "")
-    body = _body(doc.get("content") or "", m)
-    notes = list(dict.fromkeys(_cut(n.strip("[]").removeprefix("NOTE: "), MAX_NOTE_CHARS)
-                               for n in _NOTE_RE.findall(body)))
-    excerpt = _cut(_REPEAL_RE.sub("", _NOTE_RE.sub("", body)), MAX_EXCERPT_CHARS)
+    chunks = list(parts) or [doc]
+    bodies = [_body(c.get("content") or "", c.get("metadata") or m) for c in chunks]
+    notes = list(dict.fromkeys(n for b in bodies for n in _notes(b)))
+    excerpt = _cut(_REPEAL_RE.sub("", _NOTE_RE.sub("", bodies[0])), MAX_EXCERPT_CHARS)
     topic = (m.get("topic") or "").replace("_", " ").strip()
     return {
         "label": source_label(m),
@@ -105,11 +113,16 @@ def source_detail(doc: Dict) -> Dict:
     }
 
 
-def source_details(documents: List[Dict], limit: int) -> List[Dict]:
-    """Cards for the documents, one per source label (as in the sources list), in order."""
+def source_details(documents: List[Dict], limit: int, corpus: List[Dict] = ()) -> List[Dict]:
+    """Cards for the documents, one per source label (as in the sources list), in order. corpus: every indexed
+    chunk, so a statute section's card reads all its parts (`source_detail`)."""
+    from backend.rag.provisions import normalize_section, section_chunks
     out: List[Dict] = []
     for doc in documents:
-        card = source_detail(doc)
+        m = doc.get("metadata") or {}
+        parts = section_chunks(m.get("act", ""), normalize_section(m.get("section", "")), corpus) \
+            if corpus and m.get("doc_type") == "statute_section" and m.get("act") and m.get("section") else []
+        card = source_detail(doc, parts)
         if all(c["label"] != card["label"] for c in out):
             out.append(card)
     return out[:limit]

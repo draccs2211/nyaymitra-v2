@@ -72,3 +72,38 @@ def test_no_cards_without_corpus_sources():
     st.update(final_response="**Answer**\nNothing found.", law_match="none")
     out = verification_agent(st)
     assert out["source_details"] == [] and out["verified_sources"]          # the "no provision" line, not a card
+
+
+IT = "The Information Technology Act, 2000"
+
+
+def it_part(n, text):
+    doc = section(IT, "66A", "Punishment for sending offensive messages through communication service, etc.", text)
+    doc["id"] = f"it-66A-{n}"
+    doc["content"] = doc["content"].replace("etc.\n", f"etc. (part {n}/3)\n", 1)
+    return doc
+
+
+IT_PARTS = [it_part(1, "Any person who sends, by means of a computer resource or a communication device ..."),
+            it_part(2, "(c) any electronic mail or electronic mail message ..."),
+            it_part(3, "Explanation.--For the purposes of this section ...\n[India Code footnote to section 66A: "
+                       "Section 66A has been struck down by Supreme Court's Order dated 24th March, 2015.]")]
+
+
+def test_a_note_in_another_part_of_the_section_is_shown():
+    """IT Act s.66A (corpus, 2026-12-24): the struck-down footnote is in the last of three chunks;
+    the search may give the first one only."""
+    card = source_details([IT_PARTS[0]], MAX_SOURCES, corpus=[*IT_PARTS, S138])[0]
+    assert card["notes"] == ["India Code footnote to section 66A: Section 66A has been struck down by "
+                             "Supreme Court's Order dated 24th March, 2015."]
+    assert card["excerpt"].startswith("Any person who sends")       # opening words from the first part
+
+
+def test_verification_reads_the_whole_section_from_the_corpus(monkeypatch):
+    from backend.agents import verification
+    monkeypatch.setattr(verification, "_corpus", lambda: [*IT_PARTS, S138])
+    st = initial_state(user_query="offensive message")
+    st.update(final_response="**Answer**\nSection 66A.", research_results=[IT_PARTS[1]], law_match="found")
+    out = verification.verification_agent(st)
+    assert "struck down" in out["source_details"][0]["notes"][0]
+    assert out["source_details"][0]["excerpt"].startswith("Any person who sends")
