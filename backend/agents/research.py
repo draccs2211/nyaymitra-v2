@@ -73,8 +73,12 @@ def _kanoon_words(text: str) -> str:
 # values are allowed). Without a filter Indian Kanoon also returns sections of Acts and Constitution
 # articles, which are not case law (live check 2026-12-09). Owner's choice 2026-12-24: the Supreme
 # Court, the High Court of the state the lawyer chose (all High Courts for central law only) and the
-# tribunals (consumer commissions are tribunals there); district courts are left out.
-KANOON_DOCTYPES = "supremecourt,highcourts,tribunals"
+# tribunals of laws in the corpus; district courts are left out. Live check 2026-12-24: all tribunals
+# (`tribunals`) brought 2 tax tribunals (CESTAT, ITAT) into 5 results on a tenant's deposit, so only
+# the consumer commissions (Consumer Protection Act), the Central Administrative Tribunal and the
+# National Green Tribunal are searched.
+TRIBUNAL_DOCTYPES = "consumer,cat,greentribunal"
+KANOON_DOCTYPES = f"supremecourt,highcourts,{TRIBUNAL_DOCTYPES}"
 HIGH_COURT_DOCTYPES = {
     "IN-UP": "allahabad,lucknow",            # Allahabad High Court and its Lucknow bench
     "IN-DL": "delhi",
@@ -95,7 +99,7 @@ HIGH_COURT_DOCTYPES = {
 def case_law_doctypes(jurisdiction: str) -> str:
     """The courts searched for a question: the state's High Court when the lawyer chose a state."""
     high_court = HIGH_COURT_DOCTYPES.get((jurisdiction or "").upper())
-    return f"supremecourt,{high_court},tribunals" if high_court else KANOON_DOCTYPES
+    return f"supremecourt,{high_court},{TRIBUNAL_DOCTYPES}" if high_court else KANOON_DOCTYPES
 
 
 def case_law_query(state: NyayMitraState) -> str:
