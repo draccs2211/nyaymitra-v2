@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
-import { useState } from "react";
+import { StrictMode, useState } from "react";
 import { vi } from "vitest";
-import { appendSpoken, MAX_RECORDING_SECONDS, VoiceInput } from "../components/VoiceInput";
+import { appendSpoken, MAX_RECORDING_SECONDS, PhraseOrder, VoiceActivity, VoiceInput } from "../components/VoiceInput";
 import { api } from "../lib/api";
 
 class FakeRecorder {
@@ -33,6 +33,18 @@ function Box({ initial = "" }: { initial?: string }) {
   );
 }
 
+// Web Audio stand-in: `level` is the loudness the analyser reports
+let level = 0;
+class FakeAudioContext {
+  resume() { return Promise.resolve(); }
+  close() { return Promise.resolve(); }
+  createAnalyser() {
+    return { fftSize: 1024, connect() {}, getFloatTimeDomainData(buf: Float32Array) { buf.fill(level); } };
+  }
+  createMediaStreamSource() { return { connect() {} }; }
+}
+const wa = window as unknown as { AudioContext?: unknown };
+
 const box = () => (screen.getByLabelText("question") as HTMLTextAreaElement).value;
 
 describe("Speak instead of typing (recording -> /api/transcribe)", () => {
@@ -54,12 +66,14 @@ describe("Speak instead of typing (recording -> /api/transcribe)", () => {
     expect(screen.queryByRole("button", { name: /Speak/ })).toBeNull();
   });
 
-  it("records, sends the audio on Stop and puts the words in the box without asking", async () => {
+  it("records, sends the audio on Stop and puts the words in the box without asking (StrictMode)", async () => {
+    // StrictMode runs effects twice: the first version never sent the audio there (owner's test 2026-12-24)
     const spy = vi.spyOn(api, "transcribe").mockResolvedValue({ text: "got a cheque that bounced" });
-    render(<Box initial="My client" />);
+    render(<StrictMode><Box initial="My client" /></StrictMode>);
     fireEvent.click(screen.getByRole("button", { name: /Speak/ }));
     await screen.findByRole("button", { name: /Stop/ });
     expect(screen.getByRole("status").textContent).toContain("sent to OpenAI");
+    expect(spy).not.toHaveBeenCalled();                         // no Web Audio in jsdom: sent at Stop
 
     fireEvent.click(screen.getByRole("button", { name: /Stop/ }));
     await waitFor(() => expect(box()).toBe("My client got a cheque that bounced"));
@@ -104,6 +118,70 @@ describe("Speak instead of typing (recording -> /api/transcribe)", () => {
     await screen.findByRole("button", { name: /Stop/ });
     await act(async () => { vi.advanceTimersByTime(MAX_RECORDING_SECONDS * 1000); });
     await waitFor(() => expect(box()).toBe("long"));
+  });
+
+  it("writes each phrase into the box when the speaker pauses, while still listening", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    wa.AudioContext = FakeAudioContext;
+    const said = ["My client's cheque bounced.", "What can he do?"];
+    const spy = vi.spyOn(api, "transcribe").mockImplementation(async () => ({ text: said.shift() ?? "" }));
+    try {
+      render(<StrictMode><Box /></StrictMode>);
+      fireEvent.click(screen.getByRole("button", { name: /Speak/ }));
+      await screen.findByRole("button", { name: /Stop/ });
+      level = 0.2;                                               // speaking for a second
+      await act(async () => { vi.advanceTimersByTime(1000); });
+      level = 0;                                                 // pause
+      await act(async () => { vi.advanceTimersByTime(900); });
+      await waitFor(() => expect(box()).toBe("My client's cheque bounced."));
+      expect(screen.getByRole("button", { name: /Stop/ })).toBeTruthy();   // still recording
+
+      await act(async () => { vi.advanceTimersByTime(3000); });  // silence only: nothing is sent
+      expect(spy).toHaveBeenCalledTimes(1);
+
+      level = 0.2;
+      await act(async () => { vi.advanceTimersByTime(800); });
+      fireEvent.click(screen.getByRole("button", { name: /Stop/ }));       // the last phrase, sent at Stop
+      await waitFor(() => expect(box()).toBe("My client's cheque bounced. What can he do?"));
+      expect(spy).toHaveBeenCalledTimes(2);
+      await screen.findByRole("button", { name: /Speak/ });
+    } finally {
+      delete wa.AudioContext;
+      level = 0;
+    }
+  });
+
+  it("sends the recording at Stop when no speech was measured (quiet microphone)", async () => {
+    wa.AudioContext = FakeAudioContext;
+    const spy = vi.spyOn(api, "transcribe").mockResolvedValue({ text: "quiet words" });
+    try {
+      render(<Box />);
+      fireEvent.click(screen.getByRole("button", { name: /Speak/ }));
+      fireEvent.click(await screen.findByRole("button", { name: /Stop/ }));
+      await waitFor(() => expect(box()).toBe("quiet words"));
+      expect(spy).toHaveBeenCalledTimes(1);
+    } finally {
+      delete wa.AudioContext;
+    }
+  });
+
+  it("voice activity cuts after a pause, ignores clicks, and orders phrases", () => {
+    const v = new VoiceActivity();
+    for (let i = 0; i < 2; i++) v.step(0.3, 100);                // 200 ms: a click
+    let state = "";
+    for (let i = 0; i < 10; i++) state = v.step(0, 100);
+    expect(state).toBe("silent");                                // too short to send
+    expect(v.reset()).toBe(false);
+    for (let i = 0; i < 5; i++) v.step(0.3, 100);
+    const states = Array.from({ length: 7 }, () => v.step(0, 100));
+    expect(states[6]).toBe("cut");
+    expect(v.reset()).toBe(true);
+
+    const o = new PhraseOrder();
+    const a = o.take(), b = o.take();
+    expect(o.finish(b, "second")).toEqual([]);                   // waits for the first
+    expect(o.finish(a, "first")).toEqual(["first", "second"]);
+    expect(o.pending()).toBe(0);
   });
 
   it("joins words with one space and keeps the length limit", () => {

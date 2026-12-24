@@ -292,6 +292,8 @@ input.compact { min-height: 36px; font-size: 13px; }
 .voice-lang { min-height: 36px; border: 1px solid var(--line-input); border-radius: 999px; background: #fff; font-size: 13px; padding: 0 8px; color: var(--brand); }
 .voice-status { flex-basis: 100%; }
 .voice-error { color: var(--danger); }
+.voice-dot { display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--line-input); vertical-align: middle; }
+.voice-dot-on { background: var(--danger-btn); }
 .attachments { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 4px 14px 12px; list-style: none; }
 .attachment {
   display: inline-flex; align-items: center; gap: 8px; max-width: 100%; padding: 6px 6px 6px 12px;
