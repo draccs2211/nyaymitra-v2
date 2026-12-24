@@ -4,6 +4,7 @@ domain: criminal
 jurisdiction: IN
 source_url: https://vault.drishtijudiciary.com/english_file_uploads/1742307191_The_Protection_of_Children_from_Sexual_Offences_Act_2012.pdf
 source_name: India Code text with amendment footnotes (last update 28-02-2023, includes the 2019 amendments), as reproduced by Drishti Judiciary; not taken from the India Code site itself, so check later amendments there. References to the IPC and CrPC are as printed (now BNS 2023 and BNSS 2023)
+source_short: India Code text as reproduced by Drishti Judiciary, updated to 28-02-2023 (not from the India Code site)
 date: 2012-06-19
 ---
 

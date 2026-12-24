@@ -4,6 +4,7 @@ domain: property
 jurisdiction: IN-UP
 source_url: https://act.legalquery.in/pdf?j=uttar-pradesh&a=uttar-pradesh-regulation-of-urban-premises-tenancy-act-2021
 source_name: U.P. Act No. 16 of 2021, English translation published in the Uttar Pradesh Extraordinary Gazette of 24 August 2021 (No. 788(2)/LXXIX-V-1-21-1-ka-16-2021); scanned India Code copy, text by OCR checked against the page images
+source_short: UP Gazette of 24 August 2021, English translation (scanned; text checked by hand)
 date: 2021-08-24
 ---
 

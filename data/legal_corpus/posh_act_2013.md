@@ -4,6 +4,7 @@ domain: labor
 jurisdiction: IN
 source_url: https://indiacode.gov.in/server/api/core/bitstreams/2a5ab29a-5f3e-4893-803e-a29aba53f640/content
 source_name: India Code (official text, as on 1 August 2026)
+source_short: India Code (text as on 1 August 2026)
 date: 2013-04-22
 ---
 

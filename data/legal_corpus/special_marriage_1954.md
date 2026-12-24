@@ -4,6 +4,7 @@ domain: family
 jurisdiction: IN
 source_url: https://shaadi.haryana.gov.in/content/pdfs/Special%20Marriage%20Act,%201954.pdf
 source_name: India Code-format text with amendment footnotes (includes Act 6 of 2019), as published by the Haryana Government (shaadi.haryana.gov.in); not taken from the India Code site itself, so check later amendments there. Sections and the First Schedule (prohibited degrees); the Second to Fifth Schedules (forms) are not included. References to the IPC and CrPC are as printed (now BNS 2023 and BNSS 2023)
+source_short: India Code-format print, Haryana Government site (not from the India Code site)
 date: 1954-10-09
 ---
 

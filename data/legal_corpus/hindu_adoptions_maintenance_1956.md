@@ -4,6 +4,7 @@ domain: family
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/
 source_name: India Code (official text, as on 1 June 2026)
+source_short: India Code (text as on 1 June 2026)
 date: 1956-12-21
 ---
 

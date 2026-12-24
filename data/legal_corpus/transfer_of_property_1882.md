@@ -4,6 +4,7 @@ domain: property
 jurisdiction: IN
 source_url: https://indiacode.nic.in/handle/123456789/2338
 source_name: India Code (official text)
+source_short: India Code
 date: 1882
 ---
 

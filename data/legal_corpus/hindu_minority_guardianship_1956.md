@@ -4,6 +4,7 @@ domain: family
 jurisdiction: IN
 source_url: https://dms.hp.gov.in/ViewPDF.aspx?fn=8wkn2U6MbXU4kheIOIdgc4FMEV3nRyHBsFllL%2Bb6jNawGSXAdY5VsUHtK7aG4Val&ot=2LiD6ggCMIp9mzvYCQJmrg%3D%3D
 source_name: Act No. 32 of 1956, India Code text with amendment footnotes, as published by the Government of Himachal Pradesh
+source_short: India Code text, Government of Himachal Pradesh print
 date: 1956-08-25
 ---
 

@@ -4,6 +4,7 @@ domain: labor
 jurisdiction: IN
 source_url: https://egazette.gov.in/WriteReadData/2020/222112.pdf
 source_name: Gazette of India (Act No. 37 of 2020), as enacted; in force from 21 November 2025
+source_short: Gazette of India (Act 37 of 2020, as enacted)
 date: 2020-09-28
 ---
 

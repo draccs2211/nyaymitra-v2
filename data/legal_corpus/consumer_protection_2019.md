@@ -4,6 +4,7 @@ domain: consumer
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/bitstream/123456789/18964/1/cpa.pdf
 source_name: India Code (official text)
+source_short: India Code
 date: 2019-08-09
 ---
 

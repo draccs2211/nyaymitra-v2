@@ -4,6 +4,7 @@ domain: labor
 jurisdiction: IN
 source_url: https://www.labour.gov.in/static/uploads/2025/07/682a44b5426bff2c1f4943ee1b2fd566.pdf
 source_name: Gazette of India (Act No. 35 of 2020), as enacted; in force from 21 November 2025; s.104(1) substituted and s.104(1A) inserted by the Industrial Relations Code (Amendment) Act, 2026 (Act No. 1 of 2026, Gazette CG-DL-E-16022026-270186), deemed in force from 21 November 2025
+source_short: Gazette of India (Act 35 of 2020, as enacted; s.104 as amended in 2026)
 date: 2020-09-28
 ---
 

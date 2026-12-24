@@ -4,6 +4,7 @@ domain: constitutional
 jurisdiction: IN
 source_url: https://legislative.gov.in/
 source_name: Legislative Department, Ministry of Law and Justice (pocket edition, text as on 1 May 2026, up to the Constitution (One Hundred and Sixth Amendment) Act, 2023)
+source_short: Legislative Department, Ministry of Law and Justice (text as on 1 May 2026)
 date: 1950-01-26
 ---
 

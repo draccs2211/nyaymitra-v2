@@ -23,6 +23,7 @@ domain: criminal
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/handle/...      # exact page of this Act
 source_name: India Code (official text)
+source_short: India Code                                  # shown to the lawyer on the citation card
 date: 2023-12-25
 ---
 
@@ -72,6 +73,7 @@ Metadata fields (validated by `backend/rag/metadata.py`):
 | `court`, `date`, `source_url` | for `case_law` | never add a judgment without its source |
 | `jurisdiction` | no (default `IN`) | `IN` or `IN-XX` |
 | `source_name`, `topic` | no | |
+| `source_short` | no (Act files) | `source_name` in a few words, shown on the citation card under an answer: keep what a lawyer must know (official or not, older print, as-on date), leave out internal notes (who supplied the file, scripts, "check later") |
 | `repealed_from`, `repealed_by` | no (both or neither) | repealed law: ISO date it stopped applying and the replacing Act's title. The analysis labels such sources `[REPEALED ...]` and must not present them as current law |
 
 Unknown keys, invalid values, duplicate text and missing required fields fail validation

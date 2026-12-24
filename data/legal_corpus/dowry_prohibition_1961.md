@@ -4,6 +4,7 @@ domain: general
 jurisdiction: IN
 source_url: https://wcd.gov.in/documents/uploaded/1716183891.pdf
 source_name: Act No. 28 of 1961, India Code text with amendment footnotes, as published by the Ministry of Women and Child Development; older print (s.1(2) still has the Jammu and Kashmir exception), check later amendments on India Code
+source_short: India Code text, Ministry of Women and Child Development print (older print: check later amendments)
 date: 1961-05-20
 ---
 

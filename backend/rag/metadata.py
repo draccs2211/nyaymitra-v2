@@ -36,6 +36,7 @@ class DocMetadata(BaseModel):
     date: str = ""              # judgment / enactment date if known (ISO)
     source_url: str = ""        # authoritative source; "" if none
     source_name: str = ""       # who authored this text, e.g. curated summary vs official
+    source_short: str = ""      # the same in a few words for the lawyer (citation card); no internal notes
     jurisdiction: str = "IN"    # IN (central) or IN-<state>
     topic: str = ""             # free-text tag for guidance docs
     # Repealed law: the date it stopped applying and the Act that replaced it (both or neither).

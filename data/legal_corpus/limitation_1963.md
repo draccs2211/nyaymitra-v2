@@ -4,6 +4,7 @@ domain: general
 jurisdiction: IN
 source_url: https://sclsc.gov.in/theme/front/pdf/ACTS%20FINAL/THE%20INDIAN%20LIMITATION%20ACT.pdf
 source_name: Act No. 36 of 1963 with its Schedule, India Code text with amendment footnotes, as published by the Supreme Court Legal Services Committee; older print (s.1(2) still has the Jammu and Kashmir exception), check later amendments on India Code
+source_short: India Code text, Supreme Court Legal Services Committee print (older print: check later amendments)
 date: 1963-10-05
 ---
 

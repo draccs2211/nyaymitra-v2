@@ -109,7 +109,7 @@ def source_detail(doc: Dict, parts: List[Dict] = ()) -> Dict:
         "repealed_from": m.get("repealed_from") or "",
         "notes": notes,
         "excerpt": excerpt,
-        "version": _cut(m.get("source_name") or "", MAX_VERSION_CHARS),
+        "version": _cut(m.get("source_short") or m.get("source_name") or "", MAX_VERSION_CHARS),
     }
 
 

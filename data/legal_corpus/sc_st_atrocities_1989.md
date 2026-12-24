@@ -4,6 +4,7 @@ domain: criminal
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/
 source_name: India Code (official text, as on 21 September 2025)
+source_short: India Code (text as on 21 September 2025)
 date: 1989-09-11
 ---
 

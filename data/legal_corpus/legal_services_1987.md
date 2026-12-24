@@ -4,6 +4,7 @@ domain: general
 jurisdiction: IN
 source_url: https://cdnbbsr.s3waas.gov.in/s32e45f93088c7db59767efef516b306aa/uploads/2025/04/202504081796627129.pdf
 source_name: Act No. 39 of 1987, India Code text with amendment footnotes, as published on a Government of India (S3WaaS) site
+source_short: India Code text, Government of India (S3WaaS) site
 date: 1987-10-11
 ---
 

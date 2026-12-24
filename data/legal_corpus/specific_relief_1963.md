@@ -4,6 +4,7 @@ domain: civil
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/
 source_name: India Code (official text, as on 30 August 2026)
+source_short: India Code (text as on 30 August 2026)
 date: 1963-12-13
 ---
 

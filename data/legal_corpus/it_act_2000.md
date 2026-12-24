@@ -4,6 +4,7 @@ domain: criminal
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/bitstream/123456789/13116/1/it_act_2000_updated.pdf
 source_name: India Code (official text), updated print; amendment footnotes up to the Finance Act, 2017 (Act 7 of 2017) - later amendments not in this print
+source_short: India Code (amendments up to 2017 only)
 date: 2000-06-09
 ---
 

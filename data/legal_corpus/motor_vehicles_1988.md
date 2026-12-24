@@ -4,6 +4,7 @@ domain: general
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/bitstream/123456789/9460/1/a1988-59.pdf
 source_name: India Code print of the Motor Vehicles Act, 1988 (amendments to 2015) with the Motor Vehicles (Amendment) Act, 2019 (32 of 2019) applied by NyayMitra from the Gazette of India of 9 August 2019 (scripts/mv_amendment_2019.py); not an official consolidated text; commencement of each 2019 change and later amendments not checked; First Schedule (traffic sign pictures) left out
+source_short: India Code print with the 2019 amendments applied by NyayMitra (not an official consolidated text)
 date: 2019-08-09
 ---
 

@@ -215,6 +215,7 @@ def read_act_markdown(path: Path) -> List[dict]:
                     "date": header.get("date", ""),
                     "source_url": header.get("source_url", ""),
                     "source_name": header.get("source_name", "Official text"),
+                    "source_short": header.get("source_short", ""),
                     "jurisdiction": header.get("jurisdiction", "IN"),
                     "topic": title,
                 },

@@ -4,6 +4,7 @@ domain: civil
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/
 source_name: India Code-format text with amendment footnotes (includes the Negotiable Instruments (Amendment) Act, 2018: ss.143A and 148), from a PDF supplied by the owner; the exact India Code page was not recorded, so check later amendments there. References to the IPC and CrPC are as printed (now BNS 2023 and BNSS 2023)
+source_short: India Code-format print, including the 2018 amendments (check later amendments)
 date: 1881-12-09
 ---
 

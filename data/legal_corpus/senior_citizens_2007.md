@@ -4,6 +4,7 @@ domain: family
 jurisdiction: IN
 source_url: https://sclsc.gov.in/theme/front/pdf/ACTS%20FINAL/THE-MAINTENANCE-AND-WELFARE-OF-PARENTS-AND-SENIOR-CITIZENS-ACT-2007.pdf
 source_name: Text of the Act as enacted (Act 56 of 2007), as reprinted for information in the Karnataka Gazette of 26 June 2008, Part IV; not the India Code text, so check India Code for later changes (for example the extent clause after the Jammu and Kashmir Reorganisation Act, 2019). References to the IPC and CrPC are as printed (now BNS 2023 and BNSS 2023)
+source_short: Act as enacted, Karnataka Gazette reprint of 26 June 2008 (not the India Code text)
 date: 2007-12-29
 ---
 

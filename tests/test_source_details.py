@@ -107,3 +107,24 @@ def test_verification_reads_the_whole_section_from_the_corpus(monkeypatch):
     out = verification.verification_agent(st)
     assert "struck down" in out["source_details"][0]["notes"][0]
     assert out["source_details"][0]["excerpt"].startswith("Any person who sends")
+
+
+def test_the_card_shows_the_short_source_name():
+    doc = section(NI, "138", "Dishonour", "Where any cheque ...",
+                  source_name="India Code-format text ..., from a PDF supplied by the owner; check later",
+                  source_short="India Code-format print, including the 2018 amendments")
+    assert source_detail(doc)["version"] == "India Code-format print, including the 2018 amendments"
+    assert source_detail(S138)["version"] == "India Code print"          # no short name: the full one
+
+
+def test_every_act_file_has_a_short_source_name_for_lawyers():
+    from pathlib import Path
+    for path in sorted(Path("data/legal_corpus").glob("*.md")):
+        if path.name == "README.md":
+            continue
+        header = path.read_text(encoding="utf-8").split("---")[1]
+        short = [line.split(":", 1)[1].strip() for line in header.splitlines() if line.startswith("source_short:")]
+        assert len(short) == 1 and short[0], path.name
+        assert len(short[0]) <= 120, path.name
+        # internal notes stay in source_name, not on the lawyer's screen
+        assert not any(w in short[0].lower() for w in ("owner", ".py", "not recorded")), path.name

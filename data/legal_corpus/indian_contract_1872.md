@@ -4,6 +4,7 @@ domain: civil
 jurisdiction: IN
 source_url: https://www.indiacode.nic.in/
 source_name: India Code (official text; print without an 'as on' date, amendments to Act 34 of 2019)
+source_short: India Code (print without an 'as on' date)
 date: 1872-04-25
 ---
 
