@@ -5,8 +5,8 @@ import { AttachmentList, FILE_ACCEPT, useAttachments } from "../components/Attac
 import { DraftPanel } from "../components/DraftPanel";
 import { VoiceInput } from "../components/VoiceInput";
 import { EMPTY_FACTS, FactsPanel, toFacts } from "../components/FactsPanel";
-import { Progress } from "../components/Progress";
-import { api, ApiError, type CaseFacts, type CaseRow, type QueryResponse } from "../lib/api";
+import { Progress, stageIndex } from "../components/Progress";
+import { api, ApiError, NetworkError, type CaseFacts, type CaseRow, type QueryResponse } from "../lib/api";
 import { fmtDate } from "../lib/format";
 import { useI18n } from "../lib/i18n";
 import { JURISDICTIONS } from "../lib/jurisdictions";
@@ -31,6 +31,11 @@ export function Workspace() {
   const [caseTitle, setCaseTitle] = useState("");
   const [busy, setBusy] = useState(false);
   const [stage, setStage] = useState<string | null>(null);
+  const [startedAt, setStartedAt] = useState<number | undefined>(undefined);
+  // the question whose request timed out or lost the connection: "Try again" sends it once more
+  const [retryQ, setRetryQ] = useState("");
+  const [savingCase, setSavingCase] = useState(false);
+  const savingCaseRef = useRef(false);   // a second click in the same moment, before the state is drawn
   const [result, setResult] = useState<QueryResponse | null>(saved.result ?? null);
   // The latest draft stays on screen while other questions are asked, so "make it firmer" has something to point at
   const [draft, setDraft] = useState<QueryResponse | null>(saved.draft ?? (saved.result?.has_document ? saved.result : null));
@@ -129,6 +134,7 @@ export function Workspace() {
     setAsked("");
     setStage(null);
     setError("");
+    setRetryQ("");
     setQuery("");
     setCaseId("");
     setParams({}, { replace: true });
@@ -140,13 +146,18 @@ export function Workspace() {
   };
 
   const saveCase = async () => {
-    if (!caseTitle.trim()) return;
+    if (!caseTitle.trim() || savingCaseRef.current) return;   // a double click must not make two cases
+    savingCaseRef.current = true;
+    setSavingCase(true);
     try {
       await createCase(caseTitle.trim());
       setCreating(false);
       setCaseTitle("");
     } catch (err) {
       setError((err as Error).message);
+    } finally {
+      savingCaseRef.current = false;
+      setSavingCase(false);
     }
   };
 
@@ -156,10 +167,27 @@ export function Workspace() {
     const runId = crypto.randomUUID();       // lets us poll progress while the query runs
     setBusy(true);
     setError("");
+    setRetryQ("");
     setStage("screening");
-    const timer = setInterval(() => {
-      api.runProgress(runId).then((p) => setStage(p.stage)).catch(() => { /* not started yet */ });
-    }, POLL_MS);
+    setStartedAt(Date.now());
+    // One progress request at a time: the next one is sent a second after the last reply, so a slow
+    // server is not sent a pile of them. A reply for an earlier stage than the one shown (an older
+    // request answered late) is ignored: the stages never move backwards.
+    let polling = true;
+    let shown = stageIndex("screening");
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const poll = async () => {
+      try {
+        const p = await api.runProgress(runId);
+        const i = stageIndex(p.stage);
+        if (polling && i >= shown) {
+          shown = i;
+          setStage(p.stage);
+        }
+      } catch { /* not started yet */ }
+      if (polling) timer = setTimeout(() => void poll(), POLL_MS);
+    };
+    timer = setTimeout(() => void poll(), POLL_MS);
     try {
       // "Make it firmer" must work on the draft with the blanks the lawyer has typed in
       const typed = filledDraft.current;
@@ -185,10 +213,17 @@ export function Workspace() {
       setFactsStatus(res.facts_status ?? "");
       files.clearDone();                    // they stay on the case; the box is ready for the next question
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : (err as Error).message);
+      if (err instanceof NetworkError) {
+        setError(err.timedOut ? t.queryTimedOut : t.queryNetworkError);
+        setRetryQ(q);
+      } else {
+        setError(err instanceof ApiError ? err.message : (err as Error).message);
+      }
     } finally {
-      clearInterval(timer);
+      polling = false;
+      clearTimeout(timer);
       setStage(null);
+      setStartedAt(undefined);
       setBusy(false);
     }
   };
@@ -279,10 +314,11 @@ export function Workspace() {
                 <span className="inline">
                   <label htmlFor="case-new" className="sr-only">{t.caseTitle}</label>
                   <input id="case-new" className="compact" placeholder={t.caseTitle} value={caseTitle} maxLength={300}
-                    autoFocus onChange={(e) => setCaseTitle(e.target.value)}
+                    autoFocus readOnly={savingCase} onChange={(e) => setCaseTitle(e.target.value)}
                     onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void saveCase(); } }} />
-                  <button type="button" className="btn-secondary btn-compact" onClick={() => void saveCase()}>{t.save}</button>
-                  <button type="button" className="btn-link" onClick={() => setCreating(false)}>{t.cancel}</button>
+                  <button type="button" className="btn-secondary btn-compact" disabled={savingCase}
+                    onClick={() => void saveCase()}>{savingCase ? t.savingCase : t.save}</button>
+                  <button type="button" className="btn-link" disabled={savingCase} onClick={() => setCreating(false)}>{t.cancel}</button>
                 </span>
               ) : (
                 <span className="inline">
@@ -309,10 +345,16 @@ export function Workspace() {
           {busy && (
             <section className="card working" aria-live="polite">
               <p className="label-strong">{t.workingTitle}</p>
-              <Progress stage={stage} />
+              <Progress stage={stage} startedAt={startedAt} />
             </section>
           )}
-          {error && <p className="alert alert-danger" role="alert">{error}</p>}
+          {error && (retryQ ? (
+            <div className="alert alert-danger alert-retry" role="alert">
+              <p>{error}</p>
+              <button type="button" className="btn-secondary btn-compact" disabled={busy}
+                onClick={() => void ask(retryQ)}>{t.retry}</button>
+            </div>
+          ) : <p className="alert alert-danger" role="alert">{error}</p>)}
 
           {result ? (
             <AnswerView result={result} question={asked} />

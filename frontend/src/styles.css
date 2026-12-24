@@ -558,3 +558,12 @@ html[lang="hi"] .auth-eyebrow { letter-spacing: 0; font-size: 13px; }
   .legal-table dt { padding-bottom: 4px; }
   .legal-table dd { padding-top: 0; background: var(--surface-soft); }
 }
+
+/* Waiting for an answer: seconds so far and the usual wait, under the stages */
+.progress-time { display: flex; flex-wrap: wrap; gap: 4px 12px; margin: 0; }
+.progress-elapsed { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--brand); min-width: 4ch; }
+/* A request that timed out or lost the connection: the message and "Try again" side by side */
+.alert-retry { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 14px; }
+.alert-retry > p { margin: 0; }
+/* A page whose code is still loading: hold the space so nothing jumps when it arrives */
+.route-loading { min-height: 60vh; }

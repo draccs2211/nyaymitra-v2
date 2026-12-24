@@ -412,6 +412,12 @@ const en = {
   confirmDeleteReview: "Delete the saved review of this file?",
   reviewSavedOn: (d: string) => `Saved review of ${d}`,
   reviewSavedTag: "review saved",
+  // waiting for an answer
+  elapsedSeconds: (s: number) => `${s} s`,
+  answerTimeHint: "Answers usually take about 30–60 seconds.",
+  queryTimedOut: "No answer after 3 minutes. The server may be busy: your question is still in the box, try again.",
+  queryNetworkError: "The connection dropped before the answer arrived. Check your internet and try again.",
+  savingCase: "Saving…",
 };
 
 type Labels = typeof en;
@@ -815,6 +821,11 @@ const hi: Labels = {
   confirmDeleteReview: "इस फ़ाइल की सहेजी समीक्षा हटाएँ?",
   reviewSavedOn: (d: string) => `${d} की सहेजी समीक्षा`,
   reviewSavedTag: "समीक्षा सहेजी",
+  elapsedSeconds: (s: number) => `${s} सेकंड`,
+  answerTimeHint: "उत्तर में आमतौर पर लगभग 30–60 सेकंड लगते हैं।",
+  queryTimedOut: "3 मिनट में उत्तर नहीं आया। सर्वर व्यस्त हो सकता है: आपका प्रश्न बॉक्स में है, फिर से प्रयास करें।",
+  queryNetworkError: "उत्तर आने से पहले कनेक्शन टूट गया। इंटरनेट जाँचें और फिर से प्रयास करें।",
+  savingCase: "सहेजा जा रहा है…",
 };
 
 export type Lang = "en" | "hi";

@@ -449,6 +449,24 @@ export class ApiError extends Error {
   }
 }
 
+/** A question longer than this gets no answer on screen (the server's run is not cancelled). */
+export const QUERY_TIMEOUT_MS = 180_000;
+
+/** The request never got an HTTP reply: it timed out (`timedOut`) or the connection dropped. */
+export class NetworkError extends Error {
+  constructor(public timedOut: boolean, message: string) {
+    super(message);
+    this.name = "NetworkError";
+  }
+}
+
+/** Like AbortSignal.timeout, but its timer can be cleared once the reply is in. */
+function timeoutSignal(ms: number): { signal: AbortSignal; clear: () => void } {
+  const c = new AbortController();
+  const id = setTimeout(() => c.abort(new DOMException("The request timed out", "TimeoutError")), ms);
+  return { signal: c.signal, clear: () => clearTimeout(id) };
+}
+
 // The token lives in sessionStorage: it ends with the tab, which suits shared office machines.
 const TOKEN_KEY = "nyaymitra.token";
 /** The research screen's current matter (lib/workspaceStore.ts); removed with the token. */
@@ -578,7 +596,25 @@ export const api = {
   },
   me: () => request<Me>("/api/auth/me"),
   logout: () => post<{ status: string }>("/api/auth/logout"),
-  query: (data: QueryRequest) => post<QueryResponse>("/api/query", data),
+  /** Only this call has a time limit: a run can take a minute, a stuck one should not spin forever. */
+  async query(data: QueryRequest): Promise<QueryResponse> {
+    const { signal, clear } = timeoutSignal(QUERY_TIMEOUT_MS);
+    try {
+      const res = await request<QueryResponse | null>("/api/query", {
+        method: "POST", body: JSON.stringify(data), signal,
+      });
+      // the limit ran out while the body was being read (request() reads a failed body as null)
+      if (res === null && signal.aborted) throw new NetworkError(true, "The request timed out");
+      return res as QueryResponse;
+    } catch (e) {
+      if (e instanceof NetworkError) throw e;
+      if (e instanceof ApiError) throw e;
+      const name = (e as { name?: string } | null)?.name;
+      throw new NetworkError(name === "TimeoutError" || name === "AbortError", (e as Error)?.message ?? String(e));
+    } finally {
+      clear();
+    }
+  },
   runProgress: (runId: string) => request<RunProgress>(`/api/runs/${encodeURIComponent(runId)}`),
   approvals: (status: ApprovalStatus | "all" = "pending") =>
     request<ApprovalRow[]>(`/api/approvals?status=${status}`),

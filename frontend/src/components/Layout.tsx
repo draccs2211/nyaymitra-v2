@@ -1,9 +1,17 @@
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { Link, NavLink, Outlet, useLocation } from "react-router-dom";
 import { api } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { useI18n } from "../lib/i18n";
 import { LangToggle } from "./LangToggle";
+
+export const BADGE_REFRESH_MS = 60_000;
+
+/** Shown while a page's code loads; the height keeps the footer and side menu from jumping. */
+export function RouteFallback() {
+  const { t } = useI18n();
+  return <div className="route-loading" aria-busy="true"><p className="muted pad">{t.loading}</p></div>;
+}
 
 export function Layout() {
   const { t } = useI18n();
@@ -11,9 +19,19 @@ export function Layout() {
   const [pending, setPending] = useState<number | null>(null);
   const location = useLocation();
 
+  // The badge needs the whole pending list, so it is not fetched on every page change: once at the
+  // start, when the review queue is opened or left (a decision there changes the count), and every minute.
+  const onReview = location.pathname.startsWith("/review");
   useEffect(() => {
     api.approvals("pending").then((rows) => setPending(rows.length)).catch(() => setPending(null));
-  }, [location.pathname]);
+  }, [onReview]);
+  useEffect(() => {
+    const id = setInterval(() => {
+      if (document.visibilityState === "hidden") return;
+      api.approvals("pending").then((rows) => setPending(rows.length)).catch(() => undefined);
+    }, BADGE_REFRESH_MS);
+    return () => clearInterval(id);
+  }, []);
 
   const initials = (user?.name ?? "")
     .split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join("");
@@ -47,7 +65,7 @@ export function Layout() {
           </p>
         </nav>
         <main className="content">
-          <Outlet />
+          <Suspense fallback={<RouteFallback />}><Outlet /></Suspense>
         </main>
       </div>
     </div>
