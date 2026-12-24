@@ -249,10 +249,14 @@ class TestVersioning:
         from backend.rag.hybrid_search import hybrid_rag
         versioning.reset_corpus_fingerprint()
         first = versioning.corpus_fingerprint()
+        # the in-memory keyword index holds the same IDs as Chroma: same hash as reading them from Chroma
+        assert first == versioning._sha(*sorted(hybrid_rag.collection.get(include=[])["ids"]))
         monkeypatch.setattr(hybrid_rag.collection, "get", lambda **kw: {"ids": ["changed"]})
-        assert versioning.corpus_fingerprint() == first          # cached within TTL
-        versioning.reset_corpus_fingerprint()
+        assert versioning.corpus_fingerprint() == first          # no Chroma read inside a query
+        monkeypatch.setattr(hybrid_rag, "bm25_ids", ["changed"])  # index reloaded (a new list)
         assert versioning.corpus_fingerprint() != first          # recomputed
+        monkeypatch.undo()
+        assert versioning.corpus_fingerprint() == first
         versioning.reset_corpus_fingerprint()
 
     def test_cache_version_format(self):

@@ -19,7 +19,11 @@ import os
 import re
 import threading
 import time
+from contextlib import contextmanager
+from contextvars import ContextVar
 from datetime import datetime, timezone
+
+import numpy as np
 
 logger = logging.getLogger("nyaymitra.rag")
 
@@ -34,6 +38,31 @@ WITHIN_ACT_CHUNKS = 25      # chunks per expected Act added to the list when Coh
 # SMA s.5 (notice of intended marriage) was in neither the RRF list nor the Act's best 25 chunks for "what is the
 # first formal step?" (answer eval 2026-12-17); 16 of the 33 Acts have 60 sections or fewer
 INDEX_MAX_SECTIONS = 60
+_corpus_lock = threading.Lock()     # one build of the cached corpus list at a time (corpus_docs)
+
+
+# Query vectors of the search running in this context (search / retrieve): the same query text was embedded
+# once in `retrieve` and again for every expected Act in `retrieve_within`. Nothing is kept after the search.
+_query_vectors: ContextVar[Optional[Dict[str, List[float]]]] = ContextVar("query_vectors", default=None)
+
+
+def top_indices(scores, k: int) -> List[int]:
+    """
+    Positions of the k highest scores, highest first, equal scores in position order: the same list as
+    sorted(range(len(scores)), key=lambda i: scores[i], reverse=True)[:k] (Python's sort is stable, also
+    with reverse), without sorting every chunk's score. Every score equal to the k-th highest is a
+    candidate, so ties at the cut are decided by position exactly as the full sort does.
+    """
+    scores = np.asarray(scores, dtype=float)
+    n = len(scores)
+    if k <= 0 or n == 0:
+        return []
+    if k >= n:
+        candidates = np.arange(n)
+    else:
+        candidates = np.flatnonzero(scores >= np.partition(scores, n - k)[n - k])
+    ordered = candidates[np.lexsort((candidates, -scores[candidates]))]
+    return ordered[:k].tolist()
 
 
 def tokenize(text: str) -> List[str]:
@@ -108,6 +137,7 @@ class HybridRAG:
         self.bm25_ids: List[str] = []            # list index → canonical_id
         self.bm25_metas: List[Dict] = []         # list index → metadata
         self._neighbours = None                  # section order per Act, built on first use
+        self._corpus_cache = None                # corpus_docs() list + section index, built on first use
 
         self.collection = None
         self._init_collection()
@@ -186,6 +216,7 @@ class HybridRAG:
             self.bm25_ids = cache["ids"]
             self.bm25_metas = cache.get("metas") or [{} for _ in self.bm25_ids]
             self._neighbours = None
+            self._corpus_cache = None
             logger.info(f"BM25 index loaded from disk — {len(self.bm25_docs)} docs")
         except Exception as e:
             logger.warning(f"BM25 load failed: {e}")
@@ -201,6 +232,7 @@ class HybridRAG:
         self.bm25_ids = []
         self.bm25_metas = []
         self._neighbours = None
+        self._corpus_cache = None
 
         for doc in docs:
             canonical_id = doc["id"]
@@ -228,9 +260,34 @@ class HybridRAG:
         ])
 
     def corpus_docs(self) -> List[Dict]:
-        """Every indexed chunk as {'id','content','metadata'} (in-memory BM25 copy, no DB call)."""
-        return [{"id": i, "content": c, "metadata": m}
-                for i, c, m in zip(self.bm25_ids, self.bm25_docs, self.bm25_metas)]
+        """
+        Every indexed chunk as {'id','content','metadata'} (in-memory BM25 copy, no DB call). Built once per
+        index load: a question asked for it 6-7 times, a new list of ~12,000 dicts each time. A new list is
+        returned each call (the chunk dicts are shared: read them, do not change them); it carries the
+        section index that `provisions.section_chunks` uses instead of scanning every chunk.
+        """
+        from backend.rag.provisions import CorpusDocs, CorpusIndex
+        src = (self.bm25_ids, self.bm25_docs, self.bm25_metas)
+        cache = getattr(self, "_corpus_cache", None)
+        if not self._corpus_cache_valid(cache, src):
+            with _corpus_lock:
+                cache = getattr(self, "_corpus_cache", None)
+                if not self._corpus_cache_valid(cache, src):
+                    docs = [{"id": i, "content": c, "metadata": m} for i, c, m in zip(*src)]
+                    cache = (src, tuple(len(x) for x in src), docs, CorpusIndex(docs))
+                    self._corpus_cache = cache
+        return CorpusDocs(cache[2], cache[3])
+
+    @staticmethod
+    def _corpus_cache_valid(cache, src) -> bool:
+        """The cache was built from these very lists (the index is replaced, never edited, on a reload)."""
+        return (cache is not None and all(a is b for a, b in zip(cache[0], src))
+                and cache[1] == tuple(len(x) for x in src))
+
+    def warm_corpus(self) -> None:
+        """Build the corpus list, its section index and the section order now (call at service startup)."""
+        self.corpus_docs()
+        self._section_order()
 
     # ── Neighbouring sections ─────────────────────────────────────────────────
 
@@ -325,7 +382,25 @@ class HybridRAG:
     # ── Embeddings ────────────────────────────────────────────────────────────
 
     def get_embedding(self, text: str) -> List[float]:
-        return self.embedding_model.encode(text).tolist()
+        memo = _query_vectors.get()
+        if memo is not None and text in memo:
+            return memo[text]
+        vector = self.embedding_model.encode(text).tolist()
+        if memo is not None:
+            memo[text] = vector
+        return vector
+
+    @contextmanager
+    def _same_search(self):
+        """Within this block each query text is embedded once (see _query_vectors); nested blocks share it."""
+        if _query_vectors.get() is not None:
+            yield
+            return
+        token = _query_vectors.set({})
+        try:
+            yield
+        finally:
+            _query_vectors.reset(token)
 
     # ── Dense Search ──────────────────────────────────────────────────────────
 
@@ -368,14 +443,8 @@ class HybridRAG:
         if not tokenized_query:
             return []
         scores = self.bm25_index.get_scores(tokenized_query)
-        top_indices = sorted(
-            range(len(scores)),
-            key=lambda i: scores[i],
-            reverse=True
-        )[:top_k]
-
         docs = []
-        for idx in top_indices:
+        for idx in top_indices(scores, top_k):
             if scores[idx] > 0:
                 canonical_id = self.bm25_ids[idx]     # ← canonical ID (not numeric!)
                 docs.append({
@@ -422,22 +491,31 @@ class HybridRAG:
         """Statute sections of the given corpus Acts only: dense + sparse per query, fused with RRF, per Act."""
         out: List[Dict] = []
         queries = [q for q in dict.fromkeys((q or "").strip() for q in queries) if q]
-        for act in acts:
-            rows = [i for i, m in enumerate(self.bm25_metas or [])
-                    if m.get("act") == act and m.get("doc_type") == "statute_section"]
-            if not rows or not self.bm25_index:
-                continue
-            lists = []
-            for q in queries:
-                found = self.collection.query(query_embeddings=[self.get_embedding(q)], n_results=min(top_k, len(rows)),
-                                              where={"$and": [{"act": act}, {"doc_type": "statute_section"}]})
-                lists.append([{"id": i, "content": c, "metadata": m, "source": "dense"}
-                              for i, c, m in zip(found["ids"][0], found["documents"][0], found["metadatas"][0])])
-                scores = self.bm25_index.get_scores(tokenize(q))
-                best = sorted(rows, key=lambda i: scores[i], reverse=True)[:top_k]
-                lists.append([{"id": self.bm25_ids[i], "content": self.bm25_docs[i], "metadata": self.bm25_metas[i],
-                               "source": "sparse"} for i in best if scores[i] > 0])
-            out += self.fuse(lists)[:top_k]
+        if not self.bm25_index:
+            return out
+        rows_by_act: Dict[Any, List[int]] = {}
+        for i, m in enumerate(self.bm25_metas or []):
+            if m.get("doc_type") == "statute_section":
+                rows_by_act.setdefault(m.get("act"), []).append(i)
+        bm25_scores: Dict[str, Any] = {}       # per query, the same for every Act
+        with self._same_search():               # each query embedded once, not once per Act
+            for act in acts:
+                rows = rows_by_act.get(act)
+                if not rows:
+                    continue
+                lists = []
+                for q in queries:
+                    found = self.collection.query(query_embeddings=[self.get_embedding(q)], n_results=min(top_k, len(rows)),
+                                                  where={"$and": [{"act": act}, {"doc_type": "statute_section"}]})
+                    lists.append([{"id": i, "content": c, "metadata": m, "source": "dense"}
+                                  for i, c, m in zip(found["ids"][0], found["documents"][0], found["metadatas"][0])])
+                    if q not in bm25_scores:
+                        bm25_scores[q] = np.asarray(self.bm25_index.get_scores(tokenize(q)), dtype=float)
+                    scores = bm25_scores[q]
+                    best = [rows[j] for j in top_indices(scores[rows], top_k)]
+                    lists.append([{"id": self.bm25_ids[i], "content": self.bm25_docs[i], "metadata": self.bm25_metas[i],
+                                   "source": "sparse"} for i in best if scores[i] > 0])
+                out += self.fuse(lists)[:top_k]
         return out
 
     def retrieve(self, queries: List[str], top_k: int = TOP_K_RESULTS) -> List[Dict]:
@@ -553,6 +631,12 @@ class HybridRAG:
         Cohere's monthly limit used up (2026-12-17) the expected provision was among the first 5 in only 32 of 48
         labelled questions, among the first 25 plus 12 within its own Act in 45.
         """
+        with self._same_search():       # retrieve_within reuses the query vectors of retrieve
+            return self._search(query, legal_domain, top_k, extra_queries, jurisdiction, rerank_query,
+                                rerank_top_k, unranked_top_k, acts)
+
+    def _search(self, query, legal_domain, top_k, extra_queries, jurisdiction, rerank_query, rerank_top_k,
+                unranked_top_k, acts) -> List[Dict]:
         fused = self.retrieve([query] + list(extra_queries or []), top_k)
         fused = filter_by_jurisdiction(fused, jurisdiction)
         # Next to the fused hits in RRF order, so without Cohere the RRF top is unchanged

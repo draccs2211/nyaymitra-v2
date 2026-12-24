@@ -5,6 +5,7 @@ from fastapi.responses import JSONResponse, Response
 from sqlalchemy import func, text
 from sqlalchemy.orm import Session
 from pydantic import BaseModel, Field, field_validator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
 from typing import Dict, Literal, Optional, List
 from datetime import datetime
@@ -16,7 +17,7 @@ import uuid
 import time
 
 from backend.config import (
-    ALLOW_OPEN_SIGNUP, CORS_ORIGINS, DAILY_TOKEN_BUDGET, IS_PRODUCTION, STORE_QUERY_TEXT,
+    ALLOW_OPEN_SIGNUP, API_THREADS, CORS_ORIGINS, DAILY_TOKEN_BUDGET, IS_PRODUCTION, STORE_QUERY_TEXT,
     RATE_LIMIT_APPROVAL_PER_MIN, RATE_LIMIT_AUTH_PER_MIN, RATE_LIMIT_QUERY_PER_MIN,
 )
 from backend.database.connection import get_db, get_db_factory, init_db
@@ -68,6 +69,11 @@ async def lifespan(app: FastAPI):
     if IS_PRODUCTION:
         from backend.utils.file_store import require_key
         require_key()
+    # Pipeline runs, progress polls and other blocking calls all go through asyncio.to_thread. The default
+    # pool has min(32, cores + 4) threads (6-8 on a small server), so a few running questions could hold every
+    # thread and progress polls queued behind them.
+    executor = ThreadPoolExecutor(max_workers=API_THREADS, thread_name_prefix="nyaymitra")
+    asyncio.get_running_loop().set_default_executor(executor)
     if not IS_PRODUCTION:
         try:
             init_db()
@@ -101,7 +107,25 @@ async def lifespan(app: FastAPI):
             logger.info("Embedding model warmed up")
         except Exception as e:
             logger.warning("Model warm-up failed: %s", e)
-    yield
+        try:
+            await asyncio.to_thread(warm_up_lookups)
+            logger.info("Corpus lookups and fingerprints built")
+        except Exception as e:
+            logger.warning("Lookup warm-up failed: %s", type(e).__name__)
+    try:
+        yield
+    finally:
+        executor.shutdown(wait=False)
+
+
+def warm_up_lookups() -> None:
+    """What the first question would otherwise build: corpus list and section index, section order, cache
+    fingerprints (source of the answer modules, corpus IDs), the Limitation Act's Articles."""
+    from backend import limitation, versioning
+    from backend.rag.hybrid_search import hybrid_rag
+    hybrid_rag.warm_corpus()
+    versioning.cache_version()
+    limitation.articles()
 
 
 def api_docs_urls(is_production: bool) -> dict:

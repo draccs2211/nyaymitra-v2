@@ -85,6 +85,11 @@ RATE_LIMIT_BACKEND = os.getenv("RATE_LIMIT_BACKEND", "redis").strip().lower()
 # tables created at startup), "memory" = lost on restart. Postgres by default in production.
 CHECKPOINTER = os.getenv("CHECKPOINTER", "postgres" if IS_PRODUCTION else "memory").strip().lower()
 DATABASE_URL = os.getenv("DATABASE_URL", "postgresql://postgres:password@localhost/nyaymitra")
+# Threads for blocking work (pipeline runs, progress polls, file and database calls via asyncio.to_thread)
+API_THREADS = int(os.getenv("API_THREADS", "32"))
+# Database connections (Postgres only): kept open + extra under load; checked before use (pre-ping)
+DB_POOL_SIZE = int(os.getenv("DB_POOL_SIZE", "10"))
+DB_MAX_OVERFLOW = int(os.getenv("DB_MAX_OVERFLOW", "20"))
 
 # Auth
 # No fallback: a missing/weak key must stop the app (see require_secret_key()).

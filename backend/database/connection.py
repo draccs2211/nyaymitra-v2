@@ -1,11 +1,21 @@
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
-from backend.config import DATABASE_URL
+from backend.config import DATABASE_URL, DB_MAX_OVERFLOW, DB_POOL_SIZE
 from backend.database.models import Base
 import redis
 from backend.config import REDIS_URL
 
-engine = create_engine(DATABASE_URL, echo=False)
+
+def engine_options(url: str) -> dict:
+    """Postgres: a larger pool (the API runs up to API_THREADS blocking calls at once; SQLAlchemy's default
+    is 5 + 10) and a connection checked before use, so one closed by the server or a restart of the
+    database is replaced instead of failing a request. SQLite (tests) keeps its own defaults."""
+    if url.startswith("postgres"):
+        return {"pool_pre_ping": True, "pool_size": DB_POOL_SIZE, "max_overflow": DB_MAX_OVERFLOW}
+    return {}
+
+
+engine = create_engine(DATABASE_URL, echo=False, **engine_options(DATABASE_URL))
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 

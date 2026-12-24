@@ -47,10 +47,16 @@ def resolve_act(name: str, corpus_acts: List[str], cutoff: float = 0.85) -> Opti
     return candidates[close[0]] if close else None
 
 
+def _statute_acts(docs: List[dict]) -> List[str]:
+    """The Acts that have statute sections in docs, in corpus order."""
+    return list(dict.fromkeys(m["act"] for m in ((d.get("metadata") or {}) for d in docs)
+                              if m.get("act") and m.get("doc_type") == "statute_section"))
+
+
 def acts_in_library(names: List[str], docs: List[dict]) -> List[str]:
     """The corpus Acts (with their sections, not only a note about them) among the named ones."""
-    held = list(dict.fromkeys(m["act"] for m in ((d.get("metadata") or {}) for d in docs)
-                              if m.get("act") and m.get("doc_type") == "statute_section"))
+    index = _index_of(docs)
+    held = list(index.statute_acts) if index else _statute_acts(docs)
     return list(dict.fromkeys(a for a in (resolve_act(n, held) for n in names) if a))
 
 
@@ -93,8 +99,45 @@ def _part_number(doc: dict) -> int:
     return int(m.group(1)) if m else 0
 
 
+class CorpusIndex:
+    """
+    Lookups over the whole corpus, built once per index load (`hybrid_rag.corpus_docs()`): a question
+    looks up 15-25 sections, and each scan of the ~12,000 chunks normalised every chunk's section label.
+    Gives exactly what the scans give: same chunks, same order (corpus order, then part number).
+    """
+    __slots__ = ("size", "sections", "acts", "statute_acts")
+
+    def __init__(self, docs: List[dict]):
+        self.size = len(docs)
+        groups: Dict[Tuple[Optional[str], str], List[dict]] = {}
+        for d in docs:
+            m = d.get("metadata") or {}
+            groups.setdefault((m.get("act"), normalize_section(m.get("section", ""))), []).append(d)
+        self.sections = {k: tuple(sorted(v, key=_part_number)) for k, v in groups.items()}
+        self.acts = sorted({(d.get("metadata") or {}).get("act", "") for d in docs} - {""})
+        self.statute_acts = tuple(_statute_acts(docs))
+
+
+class CorpusDocs(list):
+    """The corpus chunk list from `hybrid_rag.corpus_docs()`, carrying its CorpusIndex. Any other list of
+    docs (tests, a slice, a filtered list) is scanned as before."""
+    __slots__ = ("index",)
+
+    def __init__(self, docs, index: CorpusIndex):
+        super().__init__(docs)
+        self.index = index
+
+
+def _index_of(docs) -> Optional[CorpusIndex]:
+    index = getattr(docs, "index", None)
+    return index if isinstance(index, CorpusIndex) and len(docs) == index.size else None
+
+
 def section_chunks(act: str, section: str, docs: List[dict]) -> List[dict]:
     """Chunks of one section of one Act, in part order (docs: {'id','content','metadata'})."""
+    index = _index_of(docs)
+    if index is not None:
+        return list(index.sections.get((act, section), ()))
     hits = [d for d in docs
             if (d.get("metadata") or {}).get("act") == act
             # spaces ignored: corpus "Article 113" == cited "ARTICLE113" (normalize_section)
@@ -225,7 +268,8 @@ def referenced_sections(shown: List[dict], docs: List[dict], exclude: List[dict]
 
 def lookup_cited(provisions: List[dict], docs: List[dict]) -> Tuple[List[dict], List[str]]:
     """-> (chunks of every resolved provision, 'Act s.N' labels that are not in the corpus)."""
-    corpus_acts = sorted({(d.get("metadata") or {}).get("act", "") for d in docs} - {""})
+    index = _index_of(docs)
+    corpus_acts = list(index.acts) if index else sorted({(d.get("metadata") or {}).get("act", "") for d in docs} - {""})
     found: List[dict] = []
     unresolved: List[str] = []
     seen = set()

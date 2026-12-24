@@ -270,6 +270,10 @@ def _config(run_id: str) -> dict:
 
 async def _snapshot_result(run_id: str) -> dict:
     snap = await asyncio.to_thread(nyaymitra_graph.get_state, _config(run_id))
+    return _result_of(snap, run_id)
+
+
+def _result_of(snap, run_id: str) -> dict:
     result = dict(snap.values)
     result["run_id"] = run_id
     if "human_approval" in (snap.next or ()):
@@ -317,7 +321,7 @@ async def get_run(run_id: str) -> Optional[dict]:
     snap = await asyncio.to_thread(nyaymitra_graph.get_state, _config(run_id))
     if not snap.values:
         return None
-    return await _snapshot_result(run_id)
+    return _result_of(snap, run_id)          # one read of the run state, not two
 
 
 # Human-readable stage for progress UIs, keyed by the node about to run.

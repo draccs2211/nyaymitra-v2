@@ -178,6 +178,33 @@ class TestResearchAgent:
         assert [r["id"] for r in out["research_results"]] == ["ipc_section:a", "legal_guidance:b"]
         assert [s["id"] for s in out["ipc_sections"]] == ["ipc_section:a"]   # corpus only
 
+    def test_case_law_search_runs_while_the_library_is_searched(self, research, monkeypatch):
+        """Started first (it needs only the orchestrator's terms): the library search here waits until
+        Indian Kanoon was called, which would time out if Kanoon still came after it."""
+        import threading
+        called = threading.Event()
+
+        async def fake(server, tool, args=None, **kw):
+            if server == "indiankanoon":
+                called.set()
+                return {"status": "success", "results": [{"title": "A v B", "url": "u", "tid": 7}]}
+            return {"status": "not_found"}
+
+        def search(q, d=None, **kw):
+            assert called.wait(10), "case-law search did not start before the library search"
+            return RAG
+        monkeypatch.setattr(research, "call_tool", fake)
+        monkeypatch.setattr(research.hybrid_rag, "search", search)
+        out = research.research_agent(make_state(user_query="deposit", search_terms_en="security deposit"))
+        assert out["source_status"]["indian_kanoon"] == "ok" and [c["tid"] for c in out["kanoon_cases"]] == ["7"]
+
+    def test_case_law_error_still_raised(self, research, monkeypatch):
+        async def broken(query, doctypes=None):
+            raise RuntimeError("bug")
+        monkeypatch.setattr(research, "_search_case_law", broken)
+        with pytest.raises(RuntimeError):
+            research.research_agent(make_state(user_query="deposit", search_terms_en="security deposit"))
+
     def test_no_sections_means_legal_reference_skipped(self, research, monkeypatch):
         monkeypatch.setattr(research.hybrid_rag, "search", lambda q, d=None, **kw: RAG[1:])
         out = research.research_agent(make_state(user_query="deposit"))

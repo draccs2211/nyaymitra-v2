@@ -11,8 +11,10 @@ Research Agent - NyayMitra 2.0
    when e.g. no case law was searched.
 """
 import asyncio
+import contextvars
 import re
-from typing import Dict, List, Tuple
+import threading
+from typing import Callable, Dict, List, Tuple
 
 from langsmith import traceable
 import logging
@@ -211,11 +213,35 @@ def _combine(statuses: List[str]) -> str:
     return "ok"
 
 
-async def _gather_mcp(kanoon_query: str, sections: List[str], doctypes: str = KANOON_DOCTYPES):
-    return await asyncio.gather(
-        _search_case_law(kanoon_query, doctypes),
-        *[_lookup_ipc(s) for s in sections],
-    )
+async def _gather_ipc(sections: List[str]):
+    return await asyncio.gather(*[_lookup_ipc(s) for s in sections])
+
+
+def start_case_law_search(query: str, doctypes: str = KANOON_DOCTYPES) -> Callable[[], Tuple[List[dict], str]]:
+    """
+    Start the Indian Kanoon search now, on a helper thread, and return a function that waits for its
+    (cases, status). It needs only the orchestrator's terms (case_law_query), so it runs while the
+    library is searched and the relevance check and document screening are made, instead of after them.
+    The same single call as before (no retry: every search is billed); an error is raised by the wait.
+    """
+    context = contextvars.copy_context()        # request id for the logs, tracing
+    box: Dict[str, object] = {}
+
+    def runner() -> None:
+        try:
+            box["result"] = context.run(asyncio.run, _search_case_law(query, doctypes))
+        except BaseException as e:              # re-raised by wait()
+            box["error"] = e
+
+    thread = threading.Thread(target=runner, name="case-law-search", daemon=True)
+    thread.start()
+
+    def wait() -> Tuple[List[dict], str]:
+        thread.join()
+        if "error" in box:
+            raise box["error"]
+        return box["result"]
+    return wait
 
 
 # Session factory for searching case files; None = the app's database (tests set their own)
@@ -292,6 +318,8 @@ def keep_relevant(query: str, query_en: str, matter: str, pool: List[dict],
 def research_agent(state: NyayMitraState) -> dict:
     query = state.get("user_query", "")
     domain = state.get("legal_domain", "general")
+    # Case law first: it is independent of the library search below and the slowest outside call
+    case_law = start_case_law_search(case_law_query(state), case_law_doctypes(state.get("jurisdiction") or "IN"))
 
     # Original query + orchestrator's English rewrite + statutory terms, fused (helps
     # Hindi/Hinglish and informal wording against statute text; see retrieval_eval.py).
@@ -328,8 +356,8 @@ def research_agent(state: NyayMitraState) -> dict:
                                      hybrid_rag.corpus_docs(), exclude=cited)
     sections = ipc_sections_to_lookup(query, rag_results)
 
-    (kanoon_cases, kanoon_status), *ipc_lookups = run_sync(_gather_mcp(
-        case_law_query(state), sections, case_law_doctypes(state.get("jurisdiction") or "IN")))
+    ipc_lookups = run_sync(_gather_ipc(sections)) if sections else []
+    kanoon_cases, kanoon_status = case_law()
     mcp_sections = [doc for doc, _ in ipc_lookups if doc]
 
     # Statutory references: corpus IPC docs from this search + MCP IPC->BNS mappings

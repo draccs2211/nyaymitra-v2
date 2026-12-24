@@ -15,10 +15,8 @@ from functools import lru_cache
 
 from backend.config import LLM_MODEL
 
-_CORPUS_TTL = 60.0
-
 _lock = threading.Lock()
-_corpus_cache = {"value": None, "at": 0.0}
+_corpus_cache = {"value": None, "key": None, "at": 0.0}
 
 
 def _sha(*parts: str, n: int = 12) -> str:
@@ -75,25 +73,32 @@ def pipeline_fingerprint() -> str:
 
 
 def corpus_fingerprint() -> str:
-    """Hash of the sorted canonical doc IDs (content hashes). Cached briefly."""
-    now = time.monotonic()
-    with _lock:
-        if _corpus_cache["value"] and now - _corpus_cache["at"] < _CORPUS_TTL:
-            return _corpus_cache["value"]
+    """
+    Hash of the sorted canonical doc IDs (content hashes), from the in-memory BM25 copy of the corpus: the
+    same IDs as Chroma (the index is rebuilt from the whole collection on every load, and at startup when
+    the counts differ), so the same hash, without reading every ID from Chroma once a minute inside a
+    query. Computed once per index load. A corpus loaded by another process counts from the API restart
+    that DEPLOY.md asks for (until then the API also searches its old keyword index).
+    """
     from backend.rag.hybrid_search import hybrid_rag
     try:
-        ids = sorted(hybrid_rag.collection.get(include=[])["ids"])
-        value = _sha(*ids)
+        ids = hybrid_rag.bm25_ids
+        key = (ids, len(ids))
+        with _lock:
+            if _corpus_cache["value"] and _corpus_cache["key"] is not None \
+                    and _corpus_cache["key"][0] is ids and _corpus_cache["key"][1] == key[1]:
+                return _corpus_cache["value"]
+        value = _sha(*sorted(ids))
     except Exception:
-        value = "unknown"
+        return "unknown"
     with _lock:
-        _corpus_cache.update(value=value, at=now)
+        _corpus_cache.update(value=value, key=key, at=time.monotonic())
     return value
 
 
 def reset_corpus_fingerprint() -> None:
     with _lock:
-        _corpus_cache.update(value=None, at=0.0)
+        _corpus_cache.update(value=None, key=None, at=0.0)
 
 
 def cache_version() -> str:
