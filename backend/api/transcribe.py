@@ -11,6 +11,7 @@ daily budget as a non-question `query_logs` row (`TRANSCRIBE`).
 import logging
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from openai import OpenAI
 from sqlalchemy.orm import Session
 
@@ -71,7 +72,9 @@ async def transcribe(
         raise HTTPException(status_code=415, detail="Unsupported audio type")
     if language not in LANGUAGES:
         raise HTTPException(status_code=422, detail="language must be en, hi or empty")
-    if config.DAILY_TOKEN_BUDGET and tokens_used_today(db, current_user) >= config.DAILY_TOKEN_BUDGET:
+    # the database and OpenAI calls block: they run in the thread pool so the one API worker keeps serving
+    # other requests (progress polls, the next phrase) meanwhile (speed audit 2026-12-24)
+    if config.DAILY_TOKEN_BUDGET and await run_in_threadpool(tokens_used_today, db, current_user) >= config.DAILY_TOKEN_BUDGET:
         raise HTTPException(status_code=429, detail="Daily AI usage limit reached for your firm. "
                                                     "It resets at 00:00 UTC.")
     audio = await _read_audio(request)
@@ -82,12 +85,13 @@ async def transcribe(
                 "prompt": LEGAL_TERMS_PROMPT, "response_format": "json"}
         if language:
             args["language"] = language
-        response = get_client(OpenAI).audio.transcriptions.create(**args)
+        client = get_client(OpenAI)
+        response = await run_in_threadpool(lambda: client.audio.transcriptions.create(**args))
     except Exception as e:                       # the audio and its text are never logged
         logger.warning(f"Transcription failed: {type(e).__name__}")
         raise HTTPException(status_code=502, detail="Speech could not be turned into text. Try again, or type.")
     finally:
         del audio
     text = " ".join(str(getattr(response, "text", "") or "").split())
-    record_tokens(db, current_user, TRANSCRIBE, _tokens(response), chars=len(text))
+    await run_in_threadpool(record_tokens, db, current_user, TRANSCRIBE, _tokens(response), len(text))
     return {"text": text}

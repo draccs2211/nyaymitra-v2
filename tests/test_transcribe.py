@@ -94,3 +94,11 @@ def test_daily_budget_reached(client, monkeypatch):
 def test_not_a_question_in_history():
     from backend.utils.usage import NOT_QUESTIONS
     assert TRANSCRIBE in NOT_QUESTIONS
+
+
+def test_waiting_for_openai_does_not_block_other_requests():
+    """One API worker serves everyone: the OpenAI call must not run on the event loop (speed audit 2026-12-24)."""
+    import inspect
+    src = inspect.getsource(transcribe.transcribe)
+    assert "run_in_threadpool(lambda: client.audio.transcriptions.create" in src
+    assert "await run_in_threadpool(tokens_used_today" in src and "await run_in_threadpool(record_tokens" in src
