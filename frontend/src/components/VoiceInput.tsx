@@ -1,34 +1,24 @@
 import { useEffect, useRef, useState } from "react";
+import { api } from "../lib/api";
 import { useI18n } from "../lib/i18n";
 
 /*
- * Speak instead of typing (owner's choice 2026-12-24: the browser's own speech recognition, free, no
- * package). Chrome sends the audio to Google's speech service and Edge to Microsoft's: the notice says so
- * while it listens, and the Privacy Policy draft lists it. The words only go into the box: the lawyer reads
- * and corrects them and asks as usual (a misheard name or section number would change the answer).
- * Shown only where the browser has the Web Speech API (not in Firefox).
+ * Speak instead of typing. Owner's choice 2026-12-24: the browser's own speech recognition was too slow, so the
+ * recording goes to /api/transcribe (OpenAI's transcription model). Press "Speak", talk, press "Stop": the words
+ * are put into the box. They are never asked by themselves: the lawyer reads and corrects them first (a misheard
+ * name or section number would change the answer). The audio is not stored anywhere. Shown only where the
+ * browser can record (MediaRecorder + microphone access).
  */
 
-type SpeechLang = "en-IN" | "hi-IN";
+type SpeechLang = "" | "en" | "hi";
+type Phase = "idle" | "recording" | "transcribing";
 
-interface RecognitionResult { isFinal: boolean; 0: { transcript: string } }
-interface RecognitionEvent { resultIndex: number; results: ArrayLike<RecognitionResult> }
-interface Recognition {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((e: RecognitionEvent) => void) | null;
-  onerror: ((e: { error: string }) => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-  abort: () => void;
-}
-type RecognitionCtor = new () => Recognition;
+/** Longest recording, so one press cannot run for ever (a minute of speech is ~0.25 MB). */
+export const MAX_RECORDING_SECONDS = 120;
 
-export function speechRecognition(): RecognitionCtor | null {
-  const w = window as unknown as { SpeechRecognition?: RecognitionCtor; webkitSpeechRecognition?: RecognitionCtor };
-  return w.SpeechRecognition ?? w.webkitSpeechRecognition ?? null;
+export function canRecord(): boolean {
+  return typeof window !== "undefined" && typeof window.MediaRecorder !== "undefined"
+    && !!navigator.mediaDevices?.getUserMedia;
 }
 
 /** Joins spoken words to what is already typed, with one space between them. */
@@ -44,72 +34,97 @@ export function VoiceInput({ onText, disabled, maxLength }: {
   disabled?: boolean;
   maxLength: number;
 }) {
-  const { t, lang } = useI18n();
-  const [speechLang, setSpeechLang] = useState<SpeechLang>(lang === "hi" ? "hi-IN" : "en-IN");
-  const [listening, setListening] = useState(false);
-  const [interim, setInterim] = useState("");
+  const { t } = useI18n();
+  const [speechLang, setSpeechLang] = useState<SpeechLang>("");
+  const [phase, setPhase] = useState<Phase>("idle");
+  const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState("");
-  const rec = useRef<Recognition | null>(null);
+  const recorder = useRef<MediaRecorder | null>(null);
+  const stream = useRef<MediaStream | null>(null);
+  const timer = useRef<number | null>(null);
+  const cancelled = useRef(false);
 
-  useEffect(() => () => rec.current?.abort(), []);
-  useEffect(() => { if (disabled) rec.current?.stop(); }, [disabled]);
+  const release = () => {
+    if (timer.current !== null) window.clearInterval(timer.current);
+    timer.current = null;
+    stream.current?.getTracks().forEach((track) => track.stop());
+    stream.current = null;
+  };
 
-  const Ctor = speechRecognition();
-  if (!Ctor) return null;
+  useEffect(() => {
+    if (phase === "recording" && seconds >= MAX_RECORDING_SECONDS) recorder.current?.stop();
+  }, [phase, seconds]);
 
-  const start = () => {
-    setError("");
-    const r = new Ctor();
-    r.lang = speechLang;
-    r.continuous = true;
-    r.interimResults = true;
-    r.onresult = (e) => {
-      let pending = "";
-      for (let i = e.resultIndex; i < e.results.length; i++) {
-        const res = e.results[i];
-        if (res.isFinal) {
-          const words = res[0].transcript;
-          onText((current) => appendSpoken(current, words, maxLength));
-        } else {
-          pending += res[0].transcript;
-        }
-      }
-      setInterim(pending);
-    };
-    r.onerror = (e) => {
-      setError(e.error === "not-allowed" || e.error === "service-not-allowed" ? t.voiceDenied
-        : e.error === "no-speech" || e.error === "aborted" ? "" : t.voiceFailed);
-    };
-    r.onend = () => { setListening(false); setInterim(""); rec.current = null; };
-    rec.current = r;
+  useEffect(() => () => {
+    cancelled.current = true;
+    if (recorder.current?.state === "recording") recorder.current.stop();
+    release();
+  }, []);
+
+  if (!canRecord()) return null;
+
+  const stop = () => {
+    if (recorder.current?.state === "recording") recorder.current.stop();
+  };
+
+  const send = async (audio: Blob) => {
+    setPhase("transcribing");
     try {
-      r.start();
-      setListening(true);
-    } catch {
-      setError(t.voiceFailed);
-      rec.current = null;
+      const { text } = await api.transcribe(audio, speechLang);
+      if (!cancelled.current) {
+        if (text.trim()) onText((current) => appendSpoken(current, text, maxLength));
+        else setError(t.voiceNothing);
+      }
+    } catch (e) {
+      if (!cancelled.current) setError(e instanceof Error && e.message ? e.message : t.voiceFailed);
+    } finally {
+      if (!cancelled.current) setPhase("idle");
     }
   };
 
-  const stop = () => rec.current?.stop();
+  const start = async () => {
+    setError("");
+    try {
+      stream.current = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      setError(t.voiceDenied);
+      return;
+    }
+    const chunks: Blob[] = [];
+    const rec = new MediaRecorder(stream.current);
+    rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
+    rec.onstop = () => {
+      release();
+      recorder.current = null;
+      const audio = new Blob(chunks, { type: rec.mimeType || chunks[0]?.type || "audio/webm" });
+      if (!cancelled.current && audio.size) void send(audio);
+      else if (!cancelled.current) setPhase("idle");
+    };
+    recorder.current = rec;
+    rec.start();
+    setSeconds(0);
+    setPhase("recording");
+    timer.current = window.setInterval(() => setSeconds((s) => s + 1), 1000);
+  };
 
+  const recording = phase === "recording";
+  const busy = phase === "transcribing";
   return (
     <span className="voice">
-      <button type="button" className={`btn-secondary btn-compact btn-voice${listening ? " btn-voice-on" : ""}`}
-        aria-pressed={listening} title={t.voiceNotice} disabled={disabled && !listening}
-        onClick={listening ? stop : start}>
-        <MicIcon />{listening ? t.voiceStop : t.voiceStart}
+      <button type="button" className={`btn-secondary btn-compact btn-voice${recording ? " btn-voice-on" : ""}`}
+        aria-pressed={recording} title={t.voiceNotice} disabled={busy || (disabled && !recording)}
+        onClick={recording ? stop : () => void start()}>
+        <MicIcon />{recording ? `${t.voiceStop} ${seconds}s` : busy ? t.voiceWriting : t.voiceStart}
       </button>
       <label className="sr-only" htmlFor="voice-lang">{t.voiceLanguage}</label>
-      <select id="voice-lang" className="voice-lang" value={speechLang} disabled={listening}
+      <select id="voice-lang" className="voice-lang" value={speechLang} disabled={recording || busy}
         onChange={(e) => setSpeechLang(e.target.value as SpeechLang)}>
-        <option value="en-IN">English</option>
-        <option value="hi-IN">हिन्दी</option>
+        <option value="">{t.voiceAuto}</option>
+        <option value="en">English</option>
+        <option value="hi">हिन्दी</option>
       </select>
-      {listening && (
-        <span className="voice-status muted small" role="status">
-          {t.voiceNotice}{interim && <> · <em>{interim}</em></>}
-        </span>
+      {(recording || busy) && (
+        <span className="voice-status muted small" role="status">{recording ? t.voiceNotice : t.voiceWriting}</span>
       )}
       {error && <span className="voice-status small voice-error" role="alert">{error}</span>}
     </span>

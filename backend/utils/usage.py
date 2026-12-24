@@ -13,8 +13,9 @@ DOCUMENT_PROVISIONS = "document_provisions"
 LIMITATION_SUGGEST = "limitation_suggest"
 CASE_CONTRADICTIONS = "case_contradictions"
 AGREEMENT_REVIEW = "agreement_review"
+TRANSCRIBE = "transcribe"              # speech turned into text for the question box
 NOT_QUESTIONS = (DOCUMENT_FACTS, CASE_TIMELINE, DOCUMENT_PROVISIONS, LIMITATION_SUGGEST, CASE_CONTRADICTIONS,
-                 AGREEMENT_REVIEW)
+                 AGREEMENT_REVIEW, TRANSCRIBE)
 # SQL filter: query_logs rows that are questions (counted in history, admin and analytics)
 IS_QUESTION = or_(QueryLog.legal_domain.is_(None), QueryLog.legal_domain.notin_(NOT_QUESTIONS))
 

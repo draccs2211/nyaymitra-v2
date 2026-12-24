@@ -555,6 +555,15 @@ const patch = <T>(path: string, data: unknown) => request<T>(path, { method: "PA
 const seg = encodeURIComponent;
 
 export const api = {
+  /** Speech to text for the question box: the recording as the raw body; nothing is stored. */
+  transcribe(audio: Blob, language: "" | "en" | "hi") {
+    const q = language ? `?language=${language}` : "";
+    return request<{ text: string }>(`/api/transcribe${q}`, {
+      method: "POST",
+      body: audio,
+      headers: { "Content-Type": audio.type || "audio/webm" },
+    });
+  },
   login(email: string, password: string) {
     // OAuth2 password form (backend uses OAuth2PasswordRequestForm)
     const form = new URLSearchParams({ username: email, password });

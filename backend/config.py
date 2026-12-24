@@ -64,6 +64,10 @@ MAX_UPLOAD_PAGES = int(os.getenv("MAX_UPLOAD_PAGES", "50"))
 MAX_FILES_PER_CASE = int(os.getenv("MAX_FILES_PER_CASE", "100"))
 RATE_LIMIT_UPLOAD_PER_MIN = int(os.getenv("RATE_LIMIT_UPLOAD_PER_MIN", "20"))
 OCR_WORKERS = int(os.getenv("OCR_WORKERS", "2"))          # files processed at the same time
+
+# Speak instead of typing (/api/transcribe): OpenAI's transcription model; a recording is ~0.25 MB a minute (webm/opus)
+TRANSCRIBE_MODEL = os.getenv("TRANSCRIBE_MODEL", "gpt-4o-mini-transcribe")
+MAX_AUDIO_MB = int(os.getenv("MAX_AUDIO_MB", "5"))
 # Text extraction runs on the server only (poppler + Tesseract command-line tools).
 # POPPLER_BIN: folder with pdfinfo/pdftotext/pdftoppm (empty = the folder of pdftoppm on PATH).
 # TESSDATA_DIR: Tesseract language models (empty = data/tessdata if present, else Tesseract's own).
@@ -112,6 +116,7 @@ CORS_ORIGINS = [
 RATE_LIMIT_AUTH_PER_MIN = int(os.getenv("RATE_LIMIT_AUTH_PER_MIN", "10"))
 RATE_LIMIT_QUERY_PER_MIN = int(os.getenv("RATE_LIMIT_QUERY_PER_MIN", "20"))
 RATE_LIMIT_APPROVAL_PER_MIN = int(os.getenv("RATE_LIMIT_APPROVAL_PER_MIN", "60"))
+RATE_LIMIT_TRANSCRIBE_PER_MIN = int(os.getenv("RATE_LIMIT_TRANSCRIBE_PER_MIN", "20"))
 ALGORITHM = "HS256"
 ACCESS_TOKEN_EXPIRE_MINUTES = int(os.getenv("ACCESS_TOKEN_EXPIRE_MINUTES", str(8 * 60)))   # 8 h
 INVITE_TTL_DAYS = int(os.getenv("INVITE_TTL_DAYS", "7"))

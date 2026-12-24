@@ -28,6 +28,7 @@ from backend.versioning import cache_version
 from backend.database.models import Approval, User, Firm, Case, CaseFile, Document, QueryLog, RevokedToken
 from backend.api.firms import router as firms_router
 from backend.api.case_files import router as case_files_router
+from backend.api.transcribe import router as transcribe_router
 from backend.api.timeline import router as timeline_router
 from backend.api.contradictions import router as contradictions_router
 from backend.api.limitation import articles_router as limitation_articles_router, next_deadline, router as limitation_router
@@ -120,6 +121,7 @@ app = FastAPI(
 
 app.include_router(firms_router)
 app.include_router(case_files_router)
+app.include_router(transcribe_router)
 app.include_router(timeline_router)
 app.include_router(contradictions_router)
 app.include_router(limitation_articles_router)

@@ -21,6 +21,7 @@ os.environ["APP_ENV"] = "test"
 os.environ["RATE_LIMIT_BACKEND"] = "memory"
 
 _LLM_MODULES = (
+    "backend.api.transcribe",
     "backend.agents.guardian",
     "backend.agents.orchestrator",
     "backend.agents.analysis",
