@@ -8,6 +8,22 @@ verdicts), drafts documents, and routes anything risky to a senior for approval.
 > Status: pilot-ready for 1–5 firms (API + React frontend, Docker deployment with HTTPS and
 > encrypted backups). Legal content still needs lawyer review (see **Known limitations**).
 
+## Table of Contents
+
+- [About the Project]
+- [Key Features]
+- [How It Works]
+- [Technology Stack]
+- [Quick Start (Local Development)]
+- [Run with Docker (Pilot Deployment)]
+- [Configuration]
+- [Operations]
+- [System Architecture]
+- [Project Flowchart]
+- [API Overview]
+- [Testing]
+- [Known Limitations]
+
 ## How it works
 
 ```text
@@ -22,6 +38,19 @@ request ──► │                 ├─► dispatch ─► research ─► 
   guard flags any provision not present in the retrieved sources.
 - **Verification**: confidence, citation checks, disclaimers. Low confidence, unverified
   citations or any drafted document pause the run for **human approval** (LangGraph interrupt).
+
+## Technology used->
+Category	            Technologies
+Backend	              Python, FastAPI
+Frontend	            React
+AI orchestration	    LangGraph
+LLM	                  GPT-4o-mini
+Vector database	      ChromaDB
+Retrieval	            BM25, RRF
+Reranking	            Cohere
+Deployment	          Docker, Caddy
+Database	            PostgreSQL
+Cache	                Redis
 
 ## Quick start (local development)
 
@@ -96,6 +125,20 @@ All settings are environment variables; `.env.example` documents each one. The i
 
 Logs are JSON in production, carry an `X-Request-ID`, and mask emails, phone, Aadhaar and PAN
 numbers. Client text is never written to logs, the audit trail or (in production) LangSmith traces.
+
+## System Architecture
+
+![NyayMitra System Architecture](docs/images/architecture.jpg)
+
+System Architecture->
+The system architecture illustrates NyayMitra's overall technical structure, highlighting the interaction between its core components, backend services, frontend interface, and supporting technologies. It provides a high-level overview of how the different modules integrate to deliver a cohesive and scalable platform.
+
+## Project Flowchart
+
+![NyayMitra Project Flowchart](docs/images/flowchart.png)
+
+Project Flowchart->
+The project flowchart presents the end-to-end operational workflow of NyayMitra, outlining the sequence of processes, decision points, and interactions involved in the system. It offers a clear understanding of how user requests are processed and translated into meaningful outcomes.
 
 ## API overview
 
